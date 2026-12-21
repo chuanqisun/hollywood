@@ -1,5 +1,6 @@
 import { html, render } from "lit";
 import "./style.css";
+import "./app.component.css";
 import { component } from "./ui-kit";
 
 const AppComponent = component(() => {

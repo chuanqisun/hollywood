@@ -2,199 +2,248 @@
 applyTo: "**/*.component.ts"
 ---
 
-# Quick Reference
+# Component Guide
 
-A utility to create reactive components using RxJS observables and lit-html templates.
+Build reactive UI components with RxJS and `lit` using three primitives from `ui-kit`:
 
-## Basic Usage
+- `component(renderFn)` — defines a reusable component with isolated per-instance state.
+- `observe(stream$)` — binds an RxJS observable to text, attributes, properties, or child templates. Streams with an initial value (such as `BehaviorSubject` or `startWith`) render immediately, and subscriptions clean up automatically on unmount.
+- `withEffect(template, ...effects$)` — runs one or more side-effect streams while the component is mounted and unsubscribes automatically on unmount.
 
-### Minimum example (static template)
+The examples below form a composable set of orthogonal building blocks — each introduces one capability and composes directly into the final `App`:
+
+1. **Pure presentation** (`EmptyState`, `Badge`) — static markup and immutable props
+2. **Reactive display** (`TaskProgress`) — `observe()` with derived streams
+3. **Local state & effects** (`FocusTimer`) — `BehaviorSubject`, `Subject`, and multiple mounted effects
+4. **Controlled children** (`FilterButton`, `TaskRow`) — streams down, callbacks up
+5. **Dynamic structure** (`TaskList`) — keyed lists (`repeat`) and conditional switching
+6. **Composition** (`App`) — hoisting shared state and assembling the whole screen
+
+All examples assume standard imports:
 
 ```typescript
-const Hello = component(() => html`<div>Hello World</div>`);
+import { html, nothing } from "lit";
+import { repeat } from "lit/directives/repeat.js";
+import { BehaviorSubject, EMPTY, Subject, combineLatest, interval, map, switchMap, tap, type Observable } from "rxjs";
+import { component, observe, withEffect } from "./ui-kit";
 
-// Usage
-html`${Hello()}`;
+type Task = { id: string; title: string; done: boolean };
+type Filter = "all" | "active" | "done";
 ```
 
-### Component with props
+---
+
+## 1. Pure Presentation (Static & Immutable Props)
+
+Use `component(() => ...)` when a component needs no props, and snapshot props for immutable data that will not change over the component's lifetime.
 
 ```typescript
-const Greeting = component((props: { name: string }) => html`<div>Hello ${props.name}</div>`);
+const EmptyState = component(() => html`<p class="empty-state">No tasks to show.</p>`);
 
-// Usage
-html`${Greeting({ name: "Alice" })}`;
+const Badge = component((props: { label: string }) => html`<span class="badge">${props.label}</span>`);
 ```
 
-### Component with dynamic template
+---
+
+## 2. Reactive Display (`observe` & Derived Streams)
+
+Pass observables as props when data changes over time. Bind `observe()` directly to the exact text or attribute it updates, and keep `map` / `combineLatest` derivations scoped to that binding.
 
 ```typescript
-const Clock = component(() => {
-  const duration = interval();
-  return html`${observe(duration)} ms has elapsed`;
+const TaskProgress = component((props: { done$: Observable<number>; total$: Observable<number> }) => {
+  const counts$ = combineLatest([props.done$, props.total$]);
+  const label$ = counts$.pipe(map(([done, total]) => `${done} / ${total} done`));
+  const class$ = counts$.pipe(map(([done, total]) => (total > 0 && done === total ? "progress is-complete" : "progress")));
+
+  return html`<span class=${observe(class$)}>${observe(label$)}</span>`;
 });
 ```
 
-## Reactive Component Pattern
+---
 
-Components should follow this structure:
+## 3. Local State & Mounted Effects (`withEffect`)
+
+Structure stateful components into four parts: **state**, **actions**, **effects**, and **template**. Pass all effects directly to `withEffect(template, ...effects$)` — long-lived streams (like timers or subscriptions) start on mount and clean up automatically on unmount.
 
 ```typescript
-export const Counter = component((props: { initial: number }) => {
+const FocusTimer = component((props: { label: string }) => {
   // 1. Internal state
-  const count$ = new BehaviorSubject<number>(props.initial);
+  const seconds$ = new BehaviorSubject(0);
+  const running$ = new BehaviorSubject(false);
 
-  // 2. Actions (user interactions)
-  const increment$ = new Subject<void>();
+  // 2. Actions
+  const toggle$ = new Subject<void>();
+  const reset$ = new Subject<void>();
 
-  // 3. Effects (state changes)
-  const incrementEffect$ = increment$.pipe(tap(() => count$.next(count$.value + 1)));
+  // 3. Effects
+  const toggleEffect$ = toggle$.pipe(tap(() => running$.next(!running$.value)));
+  const resetEffect$ = reset$.pipe(tap(() => seconds$.next(0)));
+  const tickEffect$ = running$.pipe(
+    switchMap((running) => (running ? interval(1000) : EMPTY)),
+    tap(() => seconds$.next(seconds$.value + 1)),
+  );
 
-  // 4. Combine state and template
-  const template = html` <div>
-    <span>${observe(count$)}</span>
-    <button @click=${() => increment$.next()}>+</button>
-  </div>`;
-
-  return withEffect(template, incrementEffect$);
-});
-```
-
-## Nesting Components
-
-Components can be nested by calling them within templates:
-
-```typescript
-const Main = component(() => {
+  // 4. Template + mounted effects
   const template = html`
-    <section>
-      <h1>My App</h1>
-      ${Counter({ initial: 0 })} ${Counter({ initial: 5 })}
-    </section>
+    <div class="focus-timer">
+      ${Badge({ label: props.label })}
+      <span>${observe(seconds$)}s</span>
+      <button @click=${() => toggle$.next()}>${observe(running$.pipe(map((on) => (on ? "Pause" : "Start"))))}</button>
+      <button ?disabled=${observe(seconds$.pipe(map((s) => s === 0)))} @click=${() => reset$.next()}>Reset</button>
+    </div>
   `;
-  return template;
+
+  return withEffect(template, toggleEffect$, resetEffect$, tickEffect$);
 });
 ```
 
-## Granular Interactivity
+Each mounted occurrence keeps its own independent state (e.g., `${FocusTimer({ label: "Focus" })} ${FocusTimer({ label: "Break" })}`).
 
-Keep each interaction and reactive binding in the smallest component that owns the affected UI:
+---
 
-- A component that renders an interactive control should define its action stream and effect, or receive a focused callback when the state is owned elsewhere.
-- Observe a source next to the text, attribute, or child component that it changes.
-- Prefer several focused `observe()` bindings over one combined stream that recreates a large template.
-- Do not combine unrelated state only to render an entire component or application subtree.
+## 4. Controlled Children (Streams Down, Callbacks Up)
 
-Use `combineLatest` when one derived value genuinely depends on multiple sources. Keep that derived stream scoped to the smallest affected binding or child component.
+When the parent owns state, pass observables (or immutable items) down and callbacks up. Inline callbacks from the parent never reset a child's state and always invoke the latest handler — whether invoked inside a wrapper or bound directly like `@click=${props.onRemove}`.
 
 ```typescript
-const Toolbar = component((props: { activeTool$: Observable<Tool>; onSelectTool: (tool: Tool) => void }) => {
+// Reactive prop + parameterized callback
+const FilterButton = component((props: { value: Filter; active$: Observable<Filter>; onSelect: (value: Filter) => void }) => {
+  const isActive$ = props.active$.pipe(map((active) => active === props.value));
+
   return html`
     <button
-      class=${observe(props.activeTool$.pipe(map((activeTool) => (activeTool === "select" ? "is-active" : ""))))}
-      @click=${() => props.onSelectTool("select")}
+      class=${observe(isActive$.pipe(map((active) => (active ? "is-active" : ""))))}
+      ?disabled=${observe(isActive$)}
+      @click=${() => props.onSelect(props.value)}
     >
-      Select
+      ${props.value}
     </button>
   `;
 });
-```
 
-Avoid observing one stream of complete templates:
-
-```typescript
-// Avoid: every state change recreates the whole component subtree.
-const view$ = combineLatest([activeTool$, document$, selection$]).pipe(
-  map(
-    ([activeTool, document, selection]) => html`
-      <main>
-        <header>Active tool: ${activeTool}</header>
-        <section>${document.title}</section>
-        <aside>${selection.size} selected</aside>
-      </main>
-    `,
-  ),
-);
-
-return html`${observe(view$)}`;
-```
-
-## Prefer Reactive Props
-
-When a child component displays reactive state, pass the observable to the child. The child should observe the value at the binding it owns. Do not have a parent observe the value, rebuild the child, and pass a snapshot prop.
-
-```typescript
-// Preferred: the child owns the reactive binding.
-const Status = component((props: { status$: Observable<string> }) => {
-  return html`<span>${observe(props.status$)}</span>`;
-});
-
-const App = component((props: { status$: Observable<string> }) => {
-  return html`${Status({ status$: props.status$ })}`;
-});
-```
-
-```typescript
-// Avoid: the parent observes state only to pass a snapshot to the child.
-const SnapshotStatus = component((props: { status: string }) => {
-  return html`<span>${props.status}</span>`;
-});
-
-const App = component((props: { status$: Observable<string> }) => {
-  const statusView$ = props.status$.pipe(map((status) => SnapshotStatus({ status })));
-  return html`${observe(statusView$)}`;
-});
-```
-
-Snapshot props are still appropriate for immutable data that is not expected to change during the component instance's lifetime. Event callbacks are appropriate when the parent owns the state transition; passing reactive state does not require moving that ownership into the child.
-
-## External State Hoisting Pattern
-
-To share state between components without coupling, create state in the parent component and pass it to child components:
-
-```typescript
-// Child component receives external state
-const Counter = component((props: { count$: Observable<number>; onIncrement: () => void }) => {
+// Immutable item prop + direct callback bindings
+const TaskRow = component((props: { task: Task; onToggle: () => void; onRemove: () => void }) => {
   return html`
-    <div>
-      <span>Count: ${observe(props.count$)}</span>
-      <button @click=${props.onIncrement}>+</button>
-    </div>
+    <li class=${props.task.done ? "is-done" : ""}>
+      <input type="checkbox" .checked=${props.task.done} @change=${props.onToggle} />
+      <span>${props.task.title}</span>
+      <button @click=${props.onRemove}>Delete</button>
+    </li>
   `;
-});
-
-// Parent component creates and manages state
-const App = component(() => {
-  // 1. Create state in parent
-  const count$ = new BehaviorSubject<number>(0);
-  const increment$ = new Subject<void>();
-
-  // 2. Handle effects
-  const incrementEffect$ = increment$.pipe(tap(() => count$.next(count$.value + 1)));
-
-  // 3. Pass state to child components
-  const template = html`
-    <section>
-      <h1>App (Count: ${observe(count$)})</h1>
-      ${Counter({
-        count$,
-        onIncrement: () => increment$.next(),
-      })}
-    </section>
-  `;
-
-  return withEffect(template, incrementEffect$);
 });
 ```
 
-## Key Concepts
+---
 
-- **Factory function**: Receives props and returns a TemplateResult
-- **Static or reactive**: Return a template directly for static content, or an Observable for reactive content
-- **Props are optional**: Use `component(() => ...)` for no props
-- **Reactive**: Use RxJS observables for state management when needed
-- **Memoized**: Components are automatically memoized based on prop changes
-- **Side effects**: Use the `withEffect(template, effect$)` wrapper
-- **Granular interactivity**: Keep actions, effects, and reactive bindings in the smallest component that owns the affected UI
-- **Granular reactivity**: Observe each source near the binding it changes instead of observing one complex stream of complete templates
-- **Reactive props**: Pass observables to children that render reactive state instead of observing in the parent and passing snapshots
+## 5. Dynamic Structure (Keyed Lists & Conditional Views)
+
+Use `repeat()` with a stable key for dynamic lists so unchanged rows stay mounted, and switch conditionally between components or `nothing` to mount/unmount subtrees cleanly.
+
+```typescript
+const TaskList = component((props: { tasks$: Observable<Task[]>; onToggle: (id: string) => void; onRemove: (id: string) => void }) => {
+  const list$ = props.tasks$.pipe(
+    map((tasks) =>
+      tasks.length === 0
+        ? EmptyState()
+        : html`
+            <ul class="task-list">
+              ${repeat(
+                tasks,
+                (task) => task.id,
+                (task) =>
+                  TaskRow({
+                    task,
+                    onToggle: () => props.onToggle(task.id),
+                    onRemove: () => props.onRemove(task.id),
+                  }),
+              )}
+            </ul>
+          `,
+    ),
+  );
+
+  return html`${observe(list$)}`;
+});
+```
+
+---
+
+## 6. Composition (Hoisting State & Assembling the Screen)
+
+Hoist shared state to the nearest common parent, derive stable observable props once, and compose the building blocks together:
+
+```typescript
+const App = component(() => {
+  // 1. Hoisted shared state
+  const tasks$ = new BehaviorSubject<Task[]>([
+    { id: "1", title: "Write eigen examples", done: false },
+    { id: "2", title: "Ship ui-kit", done: true },
+  ]);
+  const filter$ = new BehaviorSubject<Filter>("all");
+  const showTimer$ = new BehaviorSubject(false);
+
+  // 2. Derived streams (defined once so child observable props stay stable)
+  const visibleTasks$ = combineLatest([tasks$, filter$]).pipe(
+    map(([tasks, filter]) => tasks.filter((t) => (filter === "active" ? !t.done : filter === "done" ? t.done : true))),
+  );
+  const doneCount$ = tasks$.pipe(map((tasks) => tasks.filter((t) => t.done).length));
+  const totalCount$ = tasks$.pipe(map((tasks) => tasks.length));
+
+  // 3. Actions & effects
+  const toggleTask$ = new Subject<string>();
+  const removeTask$ = new Subject<string>();
+  const setFilter$ = new Subject<Filter>();
+  const toggleTimer$ = new Subject<void>();
+
+  const toggleTaskEffect$ = toggleTask$.pipe(tap((id) => tasks$.next(tasks$.value.map((t) => (t.id === id ? { ...t, done: !t.done } : t)))));
+  const removeTaskEffect$ = removeTask$.pipe(tap((id) => tasks$.next(tasks$.value.filter((t) => t.id !== id))));
+  const setFilterEffect$ = setFilter$.pipe(tap((filter) => filter$.next(filter)));
+  const toggleTimerEffect$ = toggleTimer$.pipe(tap(() => showTimer$.next(!showTimer$.value)));
+
+  // 4. High-level composition
+  const template = html`
+    <main class="app">
+      <header>
+        ${TaskProgress({ done$: doneCount$, total$: totalCount$ })}
+        <button @click=${() => toggleTimer$.next()}>${observe(showTimer$.pipe(map((show) => (show ? "Hide Timer" : "Focus Timer"))))}</button>
+      </header>
+
+      ${observe(showTimer$.pipe(map((show) => (show ? FocusTimer({ label: "Focus" }) : nothing))))}
+
+      <nav>${(["all", "active", "done"] as const).map((value) => FilterButton({ value, active$: filter$, onSelect: (f) => setFilter$.next(f) }))}</nav>
+
+      ${TaskList({
+        tasks$: visibleTasks$,
+        onToggle: (id) => toggleTask$.next(id),
+        onRemove: (id) => removeTask$.next(id),
+      })}
+    </main>
+  `;
+
+  return withEffect(template, toggleTaskEffect$, removeTaskEffect$, setFilterEffect$, toggleTimerEffect$);
+});
+```
+
+---
+
+## Rules & Anti-Patterns
+
+### Props & State Lifecycle
+
+- **State persists** as long as a component's non-function props remain unchanged.
+- **Changing a non-function prop resets the component** (re-initializing its internal state). Pass an `Observable` for data that changes over time, and define derived observables once rather than creating `.pipe(...)` inline inside a parent stream that re-emits.
+- **Inline callbacks are safe**: New function references never reset child state and always call the latest handler (even when destructured or passed directly to `@click=${props.onAction}`).
+
+### Avoid Coarse Template Streams & Parent-Observed Snapshots
+
+Keep `observe()` next to the exact binding it updates, and pass observables directly to children instead of observing them in the parent:
+
+```typescript
+// Avoid: combining unrelated state to recreate an entire subtree on every change.
+const view$ = combineLatest([tasks$, filter$, showTimer$]).pipe(map(([tasks, filter, showTimer]) => html`<main>...</main>`));
+return html`${observe(view$)}`;
+
+// Avoid: observing in the parent only to pass a changing snapshot prop to a child.
+const progress$ = doneCount$.pipe(map((done) => SnapshotProgress({ done })));
+return html`${observe(progress$)}`;
+```
