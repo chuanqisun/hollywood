@@ -4,7 +4,7 @@ applyTo: "**/*.component.ts"
 
 # Component Guide
 
-Build reactive UI components with RxJS and `lit` using three primitives from `ui-kit`:
+Build reactive UI components with RxJS and `lit-html` using three primitives from `ui-kit`:
 
 - `component(renderFn)` — defines a reusable component with isolated per-instance state.
 - `observe(stream$)` — binds an RxJS observable to text, attributes, properties, or child templates. Streams with an initial value (such as `BehaviorSubject` or `startWith`) render immediately, and subscriptions clean up automatically on unmount.
@@ -22,8 +22,8 @@ The examples below form a composable set of orthogonal building blocks — each 
 All examples assume standard imports:
 
 ```typescript
-import { html, nothing } from "lit";
-import { repeat } from "lit/directives/repeat.js";
+import { html, nothing } from "lit-html";
+import { repeat } from "lit-html/directives/repeat.js";
 import { BehaviorSubject, EMPTY, Subject, combineLatest, interval, map, switchMap, tap, type Observable } from "rxjs";
 import { component, observe, withEffect } from "./ui-kit";
 

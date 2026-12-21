@@ -1,10 +1,10 @@
-import { noChange, type TemplateResult } from "lit";
-import { AsyncDirective, directive } from "lit/async-directive.js";
-import { ignoreElements, merge, mergeWith, of, type Observable } from "rxjs";
+import { noChange, type TemplateResult } from "lit-html";
+import { AsyncDirective, directive } from "lit-html/async-directive.js";
+import { Observable, type Unsubscribable } from "rxjs";
 
 class ObserveDirective extends AsyncDirective {
   private observable: Observable<unknown> | undefined;
-  private unsubscribe: (() => void) | undefined;
+  private sub: Unsubscribable | undefined;
   private gen = 0;
 
   render(observable: Observable<unknown>) {
@@ -39,14 +39,14 @@ class ObserveDirective extends AsyncDirective {
       sub.unsubscribe();
       return noChange;
     }
-    this.unsubscribe = () => sub.unsubscribe();
+    this.sub = sub;
     return syncValue;
   }
 
   private cleanup(): void {
     this.gen += 1;
-    this.unsubscribe?.();
-    this.unsubscribe = undefined;
+    this.sub?.unsubscribe();
+    this.sub = undefined;
   }
 
   disconnected(): void {
@@ -66,6 +66,13 @@ class ObserveDirective extends AsyncDirective {
 export const observe = directive(ObserveDirective);
 
 export function withEffect(template: TemplateResult, ...effects$: Observable<unknown>[]): TemplateResult {
-  const combined$ = effects$.length === 1 ? effects$[0] : merge(...effects$);
-  return observe(of(template).pipe(mergeWith(combined$.pipe(ignoreElements())))) as TemplateResult;
+  return observe(
+    new Observable((subscriber) => {
+      subscriber.next(template);
+      for (const effect$ of effects$) {
+        if (subscriber.closed) return;
+        subscriber.add(effect$.subscribe({ error: (err) => subscriber.error(err) }));
+      }
+    }),
+  ) as TemplateResult;
 }

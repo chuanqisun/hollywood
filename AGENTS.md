@@ -2,7 +2,4 @@
 - Follow [Coding Guide](./docs/agent-instructions/coding.instructions.md) for implementing code.
 - Follow [Components Guide](./docs/agent-instructions/component.instructions.md) for implementing UI components.
 - Follow [Style Guide](./docs/agent-instructions/style.instructions.md) for implementing CSS.
-- At the end of each round of implementation, make sure to refactor the code
-  - Keep systems decoupled, so future change only touches minimum surface
-  - Remove one of hacks, if something is repeating, refactor them into shared area.
-  - Avoid kitchen sink "utils", "helpers". Co-locate one-off code with their nearest system.
+- Follow [Refactor Guide](./docs/agent-instructions/refactor.instructions.md) for on-demand refactor tasks.

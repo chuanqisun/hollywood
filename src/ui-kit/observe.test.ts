@@ -1,6 +1,6 @@
-import { html, noChange } from "lit";
-import { PartType } from "lit/directive.js";
-import { getDirectiveClass, isDirectiveResult } from "lit/directive-helpers.js";
+import { html, noChange } from "lit-html";
+import { PartType } from "lit-html/directive.js";
+import { getDirectiveClass, isDirectiveResult } from "lit-html/directive-helpers.js";
 import { BehaviorSubject, Observable, Subject, of, tap } from "rxjs";
 import { describe, expect, it, vi } from "vitest";
 import { observe, withEffect } from "./observe";
@@ -70,6 +70,29 @@ function createObserveSlot(options?: { connected?: boolean }) {
   };
 }
 
+function track<T>(source$: Observable<T>) {
+  let active = 0;
+  let subscribes = 0;
+  const observable$ = new Observable<T>((subscriber) => {
+    active += 1;
+    subscribes += 1;
+    const sub = source$.subscribe(subscriber);
+    return () => {
+      active -= 1;
+      sub.unsubscribe();
+    };
+  });
+  return {
+    observable$,
+    get active() {
+      return active;
+    },
+    get subscribes() {
+      return subscribes;
+    },
+  };
+}
+
 describe("observe", () => {
   it("returns synchronous initial emissions directly from render without calling setValue", () => {
     const count$ = new BehaviorSubject(42);
@@ -129,24 +152,18 @@ describe("observe", () => {
   });
 
   it("unsubscribes from the previous observable and subscribes to the new one when swapped", () => {
-    let unsubscribedFirst = false;
     const first$ = new Subject<string>();
-    const trackedFirst$ = new Observable<string>((subscriber) => {
-      const sub = first$.subscribe(subscriber);
-      return () => {
-        unsubscribedFirst = true;
-        sub.unsubscribe();
-      };
-    });
+    const trackedFirst = track(first$);
     const second$ = new BehaviorSubject("second-init");
     const slot = createObserveSlot();
 
-    slot.render(observe(trackedFirst$));
+    slot.render(observe(trackedFirst.observable$));
     first$.next("a");
     expect(slot.currentValue).toBe("a");
+    expect(trackedFirst.active).toBe(1);
 
     const returned = slot.render(observe(second$));
-    expect(unsubscribedFirst).toBe(true);
+    expect(trackedFirst.active).toBe(0);
     expect(returned).toBe("second-init");
 
     first$.next("stale");
@@ -157,23 +174,15 @@ describe("observe", () => {
   });
 
   it("unsubscribes on disconnect and ignores emissions while disconnected", () => {
-    let activeSubscriptions = 0;
     const subject$ = new BehaviorSubject("init");
-    const tracked$ = new Observable<string>((subscriber) => {
-      activeSubscriptions += 1;
-      const sub = subject$.subscribe(subscriber);
-      return () => {
-        activeSubscriptions -= 1;
-        sub.unsubscribe();
-      };
-    });
+    const tracked = track(subject$);
     const slot = createObserveSlot();
 
-    expect(slot.render(observe(tracked$))).toBe("init");
-    expect(activeSubscriptions).toBe(1);
+    expect(slot.render(observe(tracked.observable$))).toBe("init");
+    expect(tracked.active).toBe(1);
 
     slot.disconnect();
-    expect(activeSubscriptions).toBe(0);
+    expect(tracked.active).toBe(0);
 
     subject$.next("while-disconnected");
     expect(slot.setValueCalls).toEqual([]);
@@ -306,25 +315,15 @@ describe("withEffect", () => {
   it("subscribes to multiple effects and unsubscribes from all of them on disconnect", () => {
     const a$ = new Subject<string>();
     const b$ = new Subject<number>();
-    let activeEffects = 0;
-
-    const track = <T>(src$: Observable<T>, fn: (v: T) => void) =>
-      new Observable<T>((subscriber) => {
-        activeEffects += 1;
-        const sub = src$.pipe(tap(fn)).subscribe(subscriber);
-        return () => {
-          activeEffects -= 1;
-          sub.unsubscribe();
-        };
-      });
-
     const onA = vi.fn();
     const onB = vi.fn();
+    const trackedA = track(a$.pipe(tap(onA)));
+    const trackedB = track(b$.pipe(tap(onB)));
     const template = html`<div>multi</div>`;
     const slot = createObserveSlot();
 
-    expect(slot.render(withEffect(template, track(a$, onA), track(b$, onB)))).toBe(template);
-    expect(activeEffects).toBe(2);
+    expect(slot.render(withEffect(template, trackedA.observable$, trackedB.observable$))).toBe(template);
+    expect(trackedA.active + trackedB.active).toBe(2);
 
     a$.next("x");
     b$.next(9);
@@ -333,7 +332,7 @@ describe("withEffect", () => {
     expect(slot.setValueCalls).toEqual([]);
 
     slot.disconnect();
-    expect(activeEffects).toBe(0);
+    expect(trackedA.active + trackedB.active).toBe(0);
 
     a$.next("ignored");
     b$.next(99);
@@ -341,7 +340,7 @@ describe("withEffect", () => {
     expect(onB).toHaveBeenCalledTimes(1);
 
     slot.reconnect();
-    expect(activeEffects).toBe(2);
+    expect(trackedA.active + trackedB.active).toBe(2);
     expect(slot.setValueCalls).toEqual([template]);
 
     a$.next("resumed");
@@ -356,5 +355,51 @@ describe("withEffect", () => {
     expect(() => slot.disconnect()).not.toThrow();
     slot.reconnect();
     expect(slot.setValueCalls).toEqual([template]);
+  });
+
+  it("tears down all effects cleanly if an effect triggers disconnect re-entrantly during subscribe", () => {
+    const slot = createObserveSlot();
+    let firstTornDown = false;
+    let secondTornDown = false;
+
+    const first$ = new Observable<void>(() => {
+      slot.disconnect();
+      return () => {
+        firstTornDown = true;
+      };
+    });
+    const second$ = new Observable<void>(() => () => {
+      secondTornDown = true;
+    });
+
+    const returned = slot.render(withEffect(html`<div>reentrant</div>`, first$, second$));
+
+    expect(returned).toBe(noChange);
+    expect(firstTornDown).toBe(true);
+    expect(secondTornDown).toBe(true);
+  });
+
+  it("tears down prior effects and skips remaining effects if an effect errors synchronously", () => {
+    let firstTornDown = false;
+    const thirdSubscribed = vi.fn();
+
+    const first$ = new Observable<void>(() => () => {
+      firstTornDown = true;
+    });
+    const failing$ = new Observable<void>((subscriber) => {
+      subscriber.error(new Error("effect boom"));
+    });
+    const third$ = new Observable<void>(() => {
+      thirdSubscribed();
+    });
+
+    const directiveResult = withEffect(html`<div>err</div>`, first$, failing$, third$);
+    const { values } = directiveResult as unknown as { values: [Observable<unknown>] };
+    const onError = vi.fn();
+    values[0].subscribe({ error: onError });
+
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(firstTornDown).toBe(true);
+    expect(thirdSubscribed).not.toHaveBeenCalled();
   });
 });
