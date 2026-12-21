@@ -3,6 +3,7 @@ import { Directive, directive } from "lit/directive.js";
 
 class ComponentDirective extends Directive {
   private prevFactory: unknown;
+  private prevHasParams = false;
   private prevDeps: unknown[] | undefined;
   private latestProps: Record<string, unknown> = {};
   private propsProxy: Record<string, unknown> | undefined;
@@ -12,6 +13,12 @@ class ComponentDirective extends Directive {
     const deps: unknown[] = [];
 
     for (const k of Object.keys(this.latestProps)) delete this.latestProps[k];
+    const factoryChanged = this.prevFactory !== factory;
+    if (factoryChanged) {
+      this.latestProps = {};
+      this.propsProxy = undefined;
+    }
+
     if (params) {
       for (const [k, v] of Object.entries(params)) {
         this.latestProps[k] = v;
@@ -19,12 +26,18 @@ class ComponentDirective extends Directive {
       }
     }
 
-    const factoryChanged = this.prevFactory !== factory;
-    const changed = factoryChanged || !this.prevDeps || this.prevDeps.length !== deps.length || deps.some((d, i) => !Object.is(d, this.prevDeps![i]));
+    const hasParams = params !== undefined;
+    const changed =
+      factoryChanged ||
+      this.prevHasParams !== hasParams ||
+      !this.prevDeps ||
+      this.prevDeps.length !== deps.length ||
+      deps.some((d, i) => !Object.is(d, this.prevDeps![i]));
     if (changed) {
       this.prevFactory = factory;
+      this.prevHasParams = hasParams;
       this.prevDeps = deps;
-      if (params && (!this.propsProxy || factoryChanged)) {
+      if (params && !this.propsProxy) {
         this.propsProxy = new Proxy(this.latestProps, {
           get: (target, prop) => {
             const val = Reflect.get(target, prop);
