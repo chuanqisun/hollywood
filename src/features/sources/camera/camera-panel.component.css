@@ -1,0 +1,23 @@
+.camera-panel {
+  .dim-input {
+    width: 68px;
+  }
+
+  .controls-list {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  .sub-meta {
+    font-size: var(--fs-sm);
+
+    summary {
+      cursor: pointer;
+    }
+
+    p {
+      margin: var(--sp-2) 0 0;
+    }
+  }
+}

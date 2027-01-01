@@ -1,0 +1,22 @@
+.source-panel {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--col-min)), 1fr));
+  gap: var(--sp-5);
+  padding: var(--sp-3) var(--sp-4) var(--sp-4);
+  align-items: start;
+
+  .panel-preview-col,
+  .panel-controls-col {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .panel-preview-col {
+    gap: var(--sp-2);
+  }
+
+  .panel-controls-col {
+    gap: var(--sp-4);
+  }
+}

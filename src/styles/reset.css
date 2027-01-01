@@ -1,0 +1,19 @@
+* {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: var(--fs-base);
+  line-height: 1.4;
+}
+
+abbr[title] {
+  text-decoration: underline dotted;
+  cursor: help;
+}

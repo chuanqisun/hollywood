@@ -1,0 +1,257 @@
+.camera-assist-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  user-select: none;
+
+  .reticle-layer {
+    position: absolute;
+    inset: 0;
+    pointer-events: auto;
+    cursor: crosshair;
+  }
+
+  .reticle-box {
+    position: absolute;
+    border: 1px solid var(--line-hi);
+    background: var(--bg-subtle);
+    cursor: move;
+
+    &.is-draft {
+      border-style: dashed;
+    }
+  }
+
+  .reticle-cross {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 10px;
+    height: 10px;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+
+    &::before,
+    &::after {
+      content: "";
+      position: absolute;
+      background: var(--line-strong);
+    }
+
+    &::before {
+      left: 0;
+      right: 0;
+      top: 50%;
+      height: 1px;
+    }
+
+    &::after {
+      top: 0;
+      bottom: 0;
+      left: 50%;
+      width: 1px;
+    }
+  }
+
+  .reticle-close {
+    position: absolute;
+    top: -1px;
+    right: -1px;
+    padding: 0 var(--sp-2);
+    line-height: 16px;
+    font-size: var(--fs-sm);
+    border: 1px solid var(--line-strong);
+    background: var(--bg-overlay-hi);
+    color: var(--fg-hi);
+    cursor: pointer;
+  }
+
+  .reticle-resize {
+    position: absolute;
+    right: -3px;
+    bottom: -3px;
+    width: 10px;
+    height: 10px;
+    border: 1px solid var(--line-hi);
+    background: var(--bg-overlay-hi);
+    cursor: nwse-resize;
+  }
+
+  .side-slider {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    display: flex;
+    padding: var(--sp-2);
+    background: var(--bg-overlay);
+    pointer-events: auto;
+
+    &.is-left {
+      left: 0;
+      border-right: 1px solid var(--line);
+    }
+
+    &.is-right {
+      right: 0;
+      border-left: 1px solid var(--line);
+    }
+  }
+
+  .slider-rail {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--sp-2);
+    width: 56px;
+    height: 100%;
+
+    &.is-manual .rail-fill {
+      background: var(--bg-fill-hi);
+    }
+
+    &.is-manual .rail-thumb {
+      background: var(--fg-hi);
+    }
+  }
+
+  .mode-btn {
+    width: 100%;
+    padding: 1px var(--sp-2);
+    font-size: var(--fs-xs);
+    font-family: var(--font-mono);
+
+    &.is-manual {
+      font-weight: 700;
+    }
+  }
+
+  .rail-track {
+    position: relative;
+    flex: 1;
+    width: 28px;
+    border: 1px solid var(--line-dim);
+    background: var(--bg-subtle);
+    cursor: ns-resize;
+    touch-action: none;
+
+    &.is-disabled {
+      cursor: default;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: var(--fs-2xs);
+    }
+  }
+
+  .rail-fill {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: var(--bg-fill);
+    pointer-events: none;
+  }
+
+  .rail-ticks {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+
+    .tick {
+      position: absolute;
+      left: 0;
+      width: 6px;
+      height: 1px;
+      background: var(--line-mid);
+
+      &.is-major {
+        width: 12px;
+        background: var(--line-strong);
+      }
+    }
+
+    &.is-right .tick {
+      left: auto;
+      right: 0;
+    }
+  }
+
+  .rail-thumb {
+    position: absolute;
+    left: -2px;
+    right: -2px;
+    height: 2px;
+    transform: translateY(1px);
+    background: var(--line-strong);
+    pointer-events: none;
+  }
+
+  .rail-readout {
+    font-size: var(--fs-2xs);
+    white-space: nowrap;
+    text-align: center;
+  }
+
+  .meter-box {
+    position: absolute;
+    top: var(--sp-2);
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-1);
+    padding: 3px 6px;
+    background: var(--bg-overlay);
+    pointer-events: auto;
+
+    &.is-top-left {
+      left: 69px;
+    }
+
+    &.is-top-right {
+      right: 69px;
+    }
+
+    canvas {
+      display: block;
+      width: 164px;
+    }
+  }
+
+  .meter-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    font-size: var(--fs-xs);
+  }
+
+  .shp-val {
+    color: var(--c-ok);
+  }
+
+  .pk-btn {
+    all: unset;
+    cursor: pointer;
+    color: var(--fg-muted);
+    font-size: var(--fs-xs);
+  }
+
+  .meter-flags {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--sp-2);
+  }
+
+  .flag-under {
+    color: var(--c-info);
+    font-weight: 700;
+  }
+
+  .flag-over {
+    color: var(--c-over);
+    font-weight: 700;
+  }
+
+  .flag-ok {
+    color: var(--c-ok);
+  }
+}

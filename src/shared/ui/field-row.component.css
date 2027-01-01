@@ -1,0 +1,47 @@
+.field-row {
+  display: grid;
+  grid-template-columns: var(--label-w) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--sp-3);
+  font-size: var(--fs-md);
+
+  .field-label {
+    color: var(--fg-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .field-control {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--sp-2) var(--sp-3);
+    min-width: 0;
+
+    &.is-slider {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) var(--val-w);
+      align-items: center;
+      gap: var(--sp-3);
+    }
+
+    input[type="text"],
+    select {
+      max-width: 100%;
+    }
+  }
+
+  .slider-val {
+    text-align: right;
+    font-size: var(--fs-sm);
+    white-space: nowrap;
+  }
+
+  .check-label {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--sp-2);
+    white-space: nowrap;
+  }
+}

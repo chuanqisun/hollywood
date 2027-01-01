@@ -1,0 +1,118 @@
+import type { PhotoFormat, SourceKind } from "../../shared/media-types";
+import type { RecordedStem } from "../outputs/output-feed";
+
+export interface SessionManifest {
+  readonly schemaVersion: 1;
+  readonly sessionId: string;
+  readonly startedAtIso: string;
+  readonly endedAtIso: string;
+  readonly durationMs: number;
+  readonly stems: readonly SessionManifestStem[];
+}
+
+export interface SessionManifestStem {
+  readonly filename: string;
+  readonly sourceId: string;
+  readonly sourceKind: SourceKind;
+  readonly sourceLabel: string;
+  readonly trackKind: "video" | "audio";
+  readonly mimeType: string;
+  readonly sizeBytes: number;
+  readonly durationMs: number;
+  readonly transform?: {
+    readonly flipH: boolean;
+    readonly flipV: boolean;
+    readonly rotation: number;
+    readonly mode: "raw" | "baked";
+    readonly ffmpegFilter: string | null;
+  };
+  readonly width?: number;
+  readonly height?: number;
+  readonly sampleRate?: number;
+  readonly channelCount?: number;
+}
+
+export function sanitizeFilenamePart(input: string, fallback = "source"): string {
+  const cleaned = input
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 48);
+  return cleaned || fallback;
+}
+
+export function createSessionStamp(date: Date = new Date()): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}-${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}`;
+}
+
+export function resolveMediaExtension(mimeType: string, trackKind: "video" | "audio"): string {
+  const lower = mimeType.toLowerCase();
+  if (lower.includes("wav")) return "wav";
+  if (lower.includes("mp4")) return trackKind === "audio" ? "m4a" : "mp4";
+  if (lower.includes("ogg")) return "ogg";
+  if (lower.includes("x-matroska") || lower.includes("mkv")) return "mkv";
+  return "webm";
+}
+
+export function resolvePhotoExtension(format: PhotoFormat | string): string {
+  const lower = format.toLowerCase();
+  if (lower.includes("jpeg") || lower.includes("jpg")) return "jpg";
+  if (lower.includes("webp")) return "webp";
+  return "png";
+}
+
+export function buildStemFilename(sessionId: string, sourceLabel: string, trackKind: "video" | "audio", mimeType: string, suffix?: string): string {
+  const safeLabel = sanitizeFilenamePart(sourceLabel, "track");
+  const safeSuffix = suffix ? `-${sanitizeFilenamePart(suffix)}` : "";
+  const ext = resolveMediaExtension(mimeType, trackKind);
+  return `${sessionId}_${safeLabel}${safeSuffix}.${ext}`;
+}
+
+export function buildPhotoFilename(sourceLabel: string, format: PhotoFormat | string, date: Date = new Date()): string {
+  const stamp = createSessionStamp(date);
+  const safeLabel = sanitizeFilenamePart(sourceLabel, "camera");
+  const ext = resolvePhotoExtension(format);
+  return `${stamp}_${safeLabel}.${ext}`;
+}
+
+export function buildSessionManifest(params: {
+  readonly sessionId: string;
+  readonly startedAtIso: string;
+  readonly endedAtIso: string;
+  readonly durationMs: number;
+  readonly stems: readonly RecordedStem[];
+}): SessionManifest {
+  return {
+    schemaVersion: 1,
+    sessionId: params.sessionId,
+    startedAtIso: params.startedAtIso,
+    endedAtIso: params.endedAtIso,
+    durationMs: params.durationMs,
+    stems: params.stems.map((stem) => ({
+      filename: stem.filename,
+      sourceId: stem.sourceId,
+      sourceKind: stem.sourceKind,
+      sourceLabel: stem.sourceLabel,
+      trackKind: stem.trackKind,
+      mimeType: stem.mimeType,
+      sizeBytes: stem.sizeBytes,
+      durationMs: stem.durationMs,
+      ...(stem.transform && stem.transformMode
+        ? {
+            transform: {
+              flipH: stem.transform.flipH,
+              flipV: stem.transform.flipV,
+              rotation: stem.transform.rotation,
+              mode: stem.transformMode,
+              ffmpegFilter: stem.ffmpegFilter ?? null,
+            },
+          }
+        : {}),
+      ...(stem.width !== undefined ? { width: stem.width } : {}),
+      ...(stem.height !== undefined ? { height: stem.height } : {}),
+      ...(stem.sampleRate !== undefined ? { sampleRate: stem.sampleRate } : {}),
+      ...(stem.channelCount !== undefined ? { channelCount: stem.channelCount } : {}),
+    })),
+  };
+}

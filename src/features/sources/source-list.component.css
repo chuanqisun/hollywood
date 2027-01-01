@@ -1,0 +1,15 @@
+.source-list {
+  .source-list-items {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  .empty-state {
+    padding: var(--sp-4);
+
+    p {
+      margin: 0 0 var(--sp-2);
+    }
+  }
+}

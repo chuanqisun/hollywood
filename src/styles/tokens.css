@@ -1,0 +1,59 @@
+:root {
+  color-scheme: dark;
+
+  /* Surfaces */
+  --bg-stage: #0b0b0d;
+  --bg-overlay: rgba(12, 12, 14, 0.84);
+  --bg-overlay-hi: rgba(12, 12, 14, 0.92);
+  --bg-subtle: rgba(255, 255, 255, 0.04);
+  --bg-fill: rgba(255, 255, 255, 0.12);
+  --bg-fill-hi: rgba(255, 255, 255, 0.24);
+  --bg-backdrop: rgba(0, 0, 0, 0.62);
+
+  /* Borders */
+  --line: color-mix(in srgb, currentColor 14%, transparent);
+  --line-dim: rgba(255, 255, 255, 0.22);
+  --line-mid: rgba(255, 255, 255, 0.35);
+  --line-hover: rgba(255, 255, 255, 0.45);
+  --line-strong: rgba(255, 255, 255, 0.65);
+  --line-hi: rgba(255, 255, 255, 0.85);
+
+  /* Foreground */
+  --fg-muted: color-mix(in srgb, currentColor 58%, transparent);
+  --fg-dim: rgba(255, 255, 255, 0.72);
+  --fg-hi: #ffffff;
+  --fg-inv: #0b0b0d;
+  --bg-inv: #ffffff;
+  --fg-badge: #e4e4e7;
+
+  /* Status */
+  --c-danger: #e5484d;
+  --c-ok: #4ade80;
+  --c-info: #60a5fa;
+  --c-over: #f87171;
+
+  /* Spacing */
+  --sp-1: 2px;
+  --sp-2: 4px;
+  --sp-3: 8px;
+  --sp-4: 12px;
+  --sp-5: 18px;
+
+  /* Typography */
+  --font-sans: system-ui, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --fs-2xs: 10px;
+  --fs-xs: 11px;
+  --fs-sm: 12px;
+  --fs-md: 13px;
+  --fs-base: 14px;
+
+  /* Geometry */
+  --thumb-w: 96px;
+  --thumb-h: 54px;
+  --label-w: 112px;
+  --val-w: 62px;
+  --col-min: 420px;
+  --stage-min: 240px;
+  --stage-max: 440px;
+}

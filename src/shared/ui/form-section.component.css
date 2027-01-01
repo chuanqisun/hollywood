@@ -1,0 +1,23 @@
+.form-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+
+  .section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--sp-3);
+    font-size: var(--fs-xs);
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--fg-muted);
+  }
+
+  .section-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--sp-2);
+  }
+}

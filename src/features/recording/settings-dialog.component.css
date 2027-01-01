@@ -1,0 +1,91 @@
+.settings-dialog {
+  width: min(560px, calc(100vw - 24px));
+  max-height: min(85dvh, 680px);
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--line);
+  background: Canvas;
+  color: CanvasText;
+
+  &[open] {
+    display: flex;
+    flex-direction: column;
+  }
+
+  &::backdrop {
+    background: var(--bg-backdrop);
+  }
+
+  .dialog-head,
+  .dialog-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--sp-3);
+    padding: var(--sp-3) var(--sp-4);
+    flex-shrink: 0;
+  }
+
+  .dialog-head {
+    border-bottom: 1px solid var(--line);
+  }
+
+  .dialog-body {
+    overflow: auto;
+    padding: var(--sp-4);
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-5);
+  }
+
+  .dialog-foot {
+    border-top: 1px solid var(--line);
+    font-size: var(--fs-sm);
+  }
+
+  .device-profile-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-2);
+    width: 100%;
+  }
+
+  .device-profile-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--sp-3);
+    font-size: var(--fs-sm);
+  }
+
+  .device-profile-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .shortcut-list {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+
+    .field-row {
+      align-items: baseline;
+    }
+  }
+
+  .shortcut-key {
+    font-size: var(--fs-sm);
+    color: var(--fg-muted);
+  }
+
+  .repo-link {
+    text-decoration: none;
+
+    &:hover {
+      color: CanvasText;
+      text-decoration: underline;
+    }
+  }
+}

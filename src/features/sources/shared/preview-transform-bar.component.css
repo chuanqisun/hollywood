@@ -1,0 +1,36 @@
+.preview-transform-bar {
+  position: absolute;
+  left: 50%;
+  bottom: var(--sp-3);
+  transform: translateX(-50%);
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: 3px;
+  background: var(--bg-overlay);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms ease;
+
+  button {
+    font-size: var(--fs-sm);
+    padding: var(--sp-1) var(--sp-3);
+    border: 1px solid var(--line-dim);
+    background: transparent;
+    color: var(--fg-dim);
+    cursor: pointer;
+
+    &:hover {
+      color: var(--fg-hi);
+      border-color: var(--line-hover);
+    }
+
+    &.is-on {
+      background: var(--bg-inv);
+      color: var(--fg-inv);
+      border-color: var(--bg-inv);
+      font-weight: 600;
+    }
+  }
+}

@@ -1,0 +1,29 @@
+.audio-panel {
+  .meter-stage {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-2);
+    padding: var(--sp-3);
+    background: var(--bg-stage);
+    width: 100%;
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 196px;
+    }
+  }
+
+  .meter-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--sp-2) var(--sp-3);
+    font-size: var(--fs-sm);
+  }
+
+  .clip-alert {
+    color: var(--c-danger);
+  }
+}

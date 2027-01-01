@@ -1,0 +1,15 @@
+.technical-details {
+  font-size: var(--fs-sm);
+
+  summary {
+    cursor: pointer;
+    color: var(--fg-muted);
+  }
+
+  .raw-json {
+    margin: var(--sp-2) 0 0;
+    max-height: 160px;
+    overflow: auto;
+    font-size: var(--fs-xs);
+  }
+}
