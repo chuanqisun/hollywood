@@ -42,10 +42,10 @@
   }
 
   .drawer {
+    display: flex;
+    flex-direction: column;
     border-bottom: 1px solid var(--border);
-    padding: var(--sp-2) var(--sp-3);
     max-height: 220px;
-    overflow: auto;
     background: var(--bg-surface);
   }
 
@@ -54,7 +54,8 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--sp-2);
-    margin-bottom: var(--sp-1);
+    padding: var(--sp-2) var(--sp-3) var(--sp-1);
+    flex-shrink: 0;
   }
 
   .drawer-actions {
@@ -65,12 +66,16 @@
 
   .drawer-empty {
     margin: 0;
+    padding: 0 var(--sp-3) var(--sp-2);
   }
 
   .notification-list {
     list-style: none;
     margin: 0;
-    padding: 0;
+    padding: 0 var(--sp-3) var(--sp-2);
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
     display: flex;
     flex-direction: column;
     gap: 2px;

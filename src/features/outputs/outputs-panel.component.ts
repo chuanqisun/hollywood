@@ -21,7 +21,8 @@ export const OutputsPanel = component((props: OutputsPanelProps) => {
   const headerView$ = combineLatest([outputs.items$, outputs.exportFolderName$, outputs.exportingStatus$]).pipe(
     map(([items, folderName, exportStatus]) => {
       const counts = countOutputMediaFiles(items);
-      const exportLabel = exportStatus ?? (folderName ? `Export All → ${folderName}` : "Export All");
+      const exportLabel = exportStatus ?? "Export All";
+      const exportTitle = folderName ? `Export all recordings and photos to ${folderName}` : "Export all recordings and photos into a local folder";
 
       return html`
         <div class="block-head">
@@ -37,7 +38,7 @@ export const OutputsPanel = component((props: OutputsPanelProps) => {
                     <button
                       type="button"
                       ?disabled=${exportStatus !== null}
-                      title="Export all recordings and photos into a local folder"
+                      title=${exportTitle}
                       @click=${() => void outputs.exportItems(outputs.items$.value)}
                     >
                       ${exportLabel}
