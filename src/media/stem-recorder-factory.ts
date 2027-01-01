@@ -1,7 +1,8 @@
 import type { PlannedStemJob, StemRecorderCallbacks, StemRecorderFactory, StemRecorderInstance } from "../core/parallel-recorder";
 import type { SourceEntry, VideoTransform } from "../core/types";
+import { downsampleWaveformPeaks } from "../core/wav-encoder";
 import type { AudioEngine } from "./audio-engine";
-import { createBakedCanvasStream, type BakedCanvasHandle } from "./canvas-transform";
+import { captureVideoStreamThumbnail, createBakedCanvasStream, type BakedCanvasHandle } from "./canvas-transform";
 
 export function createBrowserStemRecorderFactory(audioEngine: AudioEngine): StemRecorderFactory {
   return {
@@ -28,6 +29,10 @@ export function createBrowserStemRecorderFactory(audioEngine: AudioEngine): Stem
 
       const recorder = new MediaRecorder(targetStream, options);
       let recordedBytes = 0;
+      let paused = false;
+      let thumbnailPromise: Promise<string | null> | null = null;
+      let audioPeakTimer: ReturnType<typeof setInterval> | null = null;
+      const audioPeaks: number[] = [];
 
       recorder.ondataavailable = (event: BlobEvent) => {
         if (event.data && event.data.size > 0) {
@@ -36,32 +41,62 @@ export function createBrowserStemRecorderFactory(audioEngine: AudioEngine): Stem
         }
       };
 
+      const startVisualCapture = () => {
+        if (job.trackKind !== "audio") {
+          const thumbTransform = job.transformMode === "raw" ? (job.transform ?? null) : null;
+          thumbnailPromise = captureVideoStreamThumbnail(targetStream, thumbTransform);
+        } else {
+          const branch = audioEngine.getBranch(entry.id);
+          if (branch) {
+            audioPeaks.push(branch.sampleMeter().peak);
+            audioPeakTimer = setInterval(() => {
+              if (!paused) {
+                audioPeaks.push(branch.sampleMeter().peak);
+              }
+            }, 100);
+          }
+        }
+      };
+
       return {
         start(timesliceMs: number) {
+          paused = false;
           recorder.start(Math.max(250, timesliceMs));
+          startVisualCapture();
         },
         pause() {
+          paused = true;
           if (recorder.state === "recording") recorder.pause();
         },
         resume() {
+          paused = false;
           if (recorder.state === "paused") recorder.resume();
         },
         stop() {
           return new Promise((resolve) => {
-            const finalize = () => {
+            const finalize = async () => {
+              if (audioPeakTimer !== null) {
+                clearInterval(audioPeakTimer);
+                audioPeakTimer = null;
+              }
+              const thumbnailDataUrl = thumbnailPromise ? await thumbnailPromise.catch(() => null) : null;
               bakedHandle?.stop();
               bakedHandle = null;
               resolve({
                 blob: null,
                 sizeBytes: recordedBytes,
                 mimeType: recorder.mimeType || job.mimeType,
+                thumbnailDataUrl,
+                waveformPeaks: job.trackKind === "audio" ? downsampleWaveformPeaks(audioPeaks, 40) : undefined,
               });
             };
             if (recorder.state === "inactive") {
-              finalize();
+              void finalize();
               return;
             }
-            recorder.onstop = finalize;
+            recorder.onstop = () => {
+              void finalize();
+            };
             recorder.stop();
           });
         },

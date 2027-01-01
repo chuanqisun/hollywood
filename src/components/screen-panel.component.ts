@@ -2,7 +2,7 @@ import { html, nothing } from "lit-html";
 import { createRef, ref } from "lit-html/directives/ref.js";
 import { combineLatest, distinctUntilChanged, map, Observable } from "rxjs";
 import { IDENTITY_TRANSFORM, buildCssTransform, buildFfmpegFilter, computePreviewFitScale, rotateTransform, toggleFlipH, toggleFlipV } from "../core/transform";
-import type { ScreenCaptureOptionsInput, ScreenSourceState, SourceEntry, TransformRecordMode, VideoContentHint, VideoTransform } from "../core/types";
+import type { PhotoFormat, ScreenSourceState, SourceEntry, TransformRecordMode, VideoContentHint, VideoTransform } from "../core/types";
 import { createVideoBinding } from "../core/video-binding";
 import { component, observe, withEffect } from "../ui-kit";
 import "./screen-panel.component.css";
@@ -20,9 +20,10 @@ export interface ScreenPanelProps {
   readonly videoMimeTypes: readonly string[];
   readonly isRecordingOrPaused$: Observable<boolean>;
   readonly onRename: (label: string) => void;
-  readonly onUpdateCaptureOptions: (patch: Partial<ScreenCaptureOptionsInput>) => void;
   readonly onRecapture: () => void;
-  readonly onUpdateRecordingSettings: (patch: Partial<Pick<ScreenSourceState, "videoMimeType" | "videoBitsPerSecond" | "pausePreviewOnRec">>) => void;
+  readonly onUpdateRecordingSettings: (
+    patch: Partial<Pick<ScreenSourceState, "videoMimeType" | "videoBitsPerSecond" | "pausePreviewOnRec" | "photoFormat">>,
+  ) => void;
   readonly onSetTransform: (transform: VideoTransform) => void;
   readonly onSetTransformMode: (mode: TransformRecordMode) => void;
   readonly onSetContentHint: (hint: VideoContentHint) => void;
@@ -88,11 +89,6 @@ export const ScreenPanel = component((props: ScreenPanelProps) => {
     ),
   );
 
-  const captureOpts$ = state$.pipe(
-    map((s) => s.captureOptions),
-    distinctUntilChanged(),
-  );
-
   const template = html`
     <div class="screen-panel">
       <div class="preview-col">
@@ -138,6 +134,20 @@ export const ScreenPanel = component((props: ScreenPanelProps) => {
             Reset
           </button>
           <button type="button" @click=${() => props.onSnapFrame(videoBinding.element$.value as HTMLVideoElement | null)}>Snap Frame</button>
+          <select
+            title="Still frame snapshot image format"
+            .value=${observe(
+              state$.pipe(
+                map((s) => s.photoFormat),
+                distinctUntilChanged(),
+              ),
+            )}
+            @change=${(e: Event) => props.onUpdateRecordingSettings({ photoFormat: (e.target as HTMLSelectElement).value as PhotoFormat })}
+          >
+            <option value="image/png" title="Portable Network Graphics (lossless — crisp text and UI)">PNG</option>
+            <option value="image/webp" title="Web Picture format (compact)">WebP</option>
+            <option value="image/jpeg" title="Joint Photographic Experts Group">JPEG</option>
+          </select>
         </div>
 
         <div class="mono muted note">${observe(ffmpegHint$)}</div>
@@ -248,79 +258,6 @@ export const ScreenPanel = component((props: ScreenPanelProps) => {
         </div>
 
         ${observe(zoomControls$)}
-
-        <details class="sub-details">
-          <summary>Capture Picker Options (for Re-pick)</summary>
-          <div class="inline-row">
-            <label>
-              Surface
-              <select
-                .value=${observe(captureOpts$.pipe(map((o) => o.displaySurface)))}
-                @change=${(e: Event) =>
-                  props.onUpdateCaptureOptions({ displaySurface: (e.target as HTMLSelectElement).value as ScreenCaptureOptionsInput["displaySurface"] })}
-              >
-                <option value="auto">Auto</option>
-                <option value="monitor">Monitor</option>
-                <option value="window">Window</option>
-                <option value="browser">Tab</option>
-              </select>
-            </label>
-
-            <label>
-              Cursor
-              <select
-                .value=${observe(captureOpts$.pipe(map((o) => o.cursor)))}
-                @change=${(e: Event) => props.onUpdateCaptureOptions({ cursor: (e.target as HTMLSelectElement).value as ScreenCaptureOptionsInput["cursor"] })}
-              >
-                <option value="always">Always</option>
-                <option value="motion">Motion</option>
-                <option value="never">Never</option>
-              </select>
-            </label>
-
-            <label>
-              Window audio
-              <select
-                .value=${observe(captureOpts$.pipe(map((o) => o.windowAudio)))}
-                @change=${(e: Event) =>
-                  props.onUpdateCaptureOptions({ windowAudio: (e.target as HTMLSelectElement).value as ScreenCaptureOptionsInput["windowAudio"] })}
-              >
-                <option value="window">Window</option>
-                <option value="system">System</option>
-                <option value="exclude">Exclude</option>
-              </select>
-            </label>
-
-            <label>
-              <input
-                type="checkbox"
-                .checked=${observe(captureOpts$.pipe(map((o) => o.requestAudio)))}
-                @change=${(e: Event) => props.onUpdateCaptureOptions({ requestAudio: (e.target as HTMLInputElement).checked })}
-              />
-              Request audio
-            </label>
-
-            <label title="Filter out audio originating from this recorder page itself to prevent echo loops">
-              <input
-                type="checkbox"
-                .checked=${observe(captureOpts$.pipe(map((o) => o.restrictOwnAudio)))}
-                @change=${(e: Event) => props.onUpdateCaptureOptions({ restrictOwnAudio: (e.target as HTMLInputElement).checked })}
-              />
-              Restrict own audio
-            </label>
-
-            <label title="Mute local speaker playback of the captured tab while recording">
-              <input
-                type="checkbox"
-                .checked=${observe(captureOpts$.pipe(map((o) => o.suppressLocalAudioPlayback)))}
-                @change=${(e: Event) => props.onUpdateCaptureOptions({ suppressLocalAudioPlayback: (e.target as HTMLInputElement).checked })}
-              />
-              Suppress local playback
-            </label>
-
-            <button type="button" @click=${props.onRecapture}>Re-pick with Options</button>
-          </div>
-        </details>
 
         <details class="sub-details">
           <summary>Raw Track Settings &amp; Capabilities</summary>

@@ -1,6 +1,6 @@
 import type { StemRecorderCallbacks, StemRecorderInstance } from "../core/parallel-recorder";
 import type { AudioMeterReading } from "../core/types";
-import { computeAudioMeter, encodeWavPcm, estimateWavBytes, type WavBitDepth } from "../core/wav-encoder";
+import { buildWavHeader, computeAudioMeter, downsampleWaveformPeaks, encodeInterleavedPcmBlock, estimateWavBytes, type WavBitDepth } from "../core/wav-encoder";
 
 const PCM_WORKLET_NAME = "recorder-pcm-capture";
 
@@ -179,11 +179,15 @@ export function createAudioEngine(): AudioEngine {
     const channelCount = Math.max(1, Math.min(2, trackSettings?.channelCount ?? 1));
     const sampleRate = audioCtx.sampleRate;
 
-    const channelChunks: Float32Array[][] = Array.from({ length: channelCount }, () => []);
+    // Stream PCM blocks directly to OPFS every ~250ms so WAV recording uses constant RAM
+    const flushThresholdFrames = Math.max(2048, Math.round(sampleRate * 0.25));
+    let pendingChannels: Float32Array[][] = Array.from({ length: channelCount }, () => []);
+    let pendingFrames = 0;
     let totalFrames = 0;
+    let headerWritten = false;
     let active = false;
     let paused = false;
-    let lastProgressReport = 0;
+    const peakSamples: number[] = [];
 
     const sourceNode = audioCtx.createMediaStreamSource(stream);
     const silentGain = audioCtx.createGain();
@@ -192,18 +196,46 @@ export function createAudioEngine(): AudioEngine {
     let workletNode: AudioWorkletNode | null = null;
     let scriptNode: ScriptProcessorNode | null = null;
 
+    const flushPendingPcm = (): void => {
+      if (pendingFrames <= 0) return;
+      if (!headerWritten) {
+        headerWritten = true;
+        callbacks.onChunk(buildWavHeader(0, channelCount, sampleRate, bitDepth));
+      }
+      const merged: Float32Array[] = [];
+      let blockPeak = 0;
+      for (let ch = 0; ch < channelCount; ch += 1) {
+        const out = new Float32Array(pendingFrames);
+        let pos = 0;
+        for (const chunk of pendingChannels[ch]) {
+          out.set(chunk, pos);
+          pos += chunk.length;
+          for (let i = 0; i < chunk.length; i += 1) {
+            const abs = Math.abs(chunk[i]);
+            if (abs > blockPeak) blockPeak = abs;
+          }
+        }
+        merged.push(out);
+      }
+      peakSamples.push(Math.min(1, blockPeak));
+      const encoded = encodeInterleavedPcmBlock(merged, channelCount, bitDepth);
+      pendingChannels = Array.from({ length: channelCount }, () => []);
+      pendingFrames = 0;
+      callbacks.onChunk(encoded);
+      callbacks.onProgressBytes(estimateWavBytes(totalFrames, channelCount, bitDepth));
+    };
+
     const pushChannels = (channels: readonly Float32Array[]): void => {
       if (!active || paused || channels.length === 0) return;
       const frames = channels[0].length;
       for (let ch = 0; ch < channelCount; ch += 1) {
         const src = channels[ch] ?? channels[0];
-        channelChunks[ch].push(src);
+        pendingChannels[ch].push(src);
       }
+      pendingFrames += frames;
       totalFrames += frames;
-      const now = performance.now();
-      if (now - lastProgressReport >= 250) {
-        lastProgressReport = now;
-        callbacks.onProgressBytes(estimateWavBytes(totalFrames, channelCount, bitDepth));
+      if (pendingFrames >= flushThresholdFrames) {
+        flushPendingPcm();
       }
     };
 
@@ -242,6 +274,10 @@ export function createAudioEngine(): AudioEngine {
       start() {
         active = true;
         paused = false;
+        if (!headerWritten) {
+          headerWritten = true;
+          callbacks.onChunk(buildWavHeader(0, channelCount, sampleRate, bitDepth));
+        }
         workletNode?.port.postMessage({ type: "pause", value: false });
       },
       pause() {
@@ -267,15 +303,18 @@ export function createAudioEngine(): AudioEngine {
           // ignore
         }
 
-        const wavBuffer = encodeWavPcm(channelChunks, sampleRate, bitDepth);
-        const blob = new Blob([wavBuffer], { type: "audio/wav" });
-        callbacks.onProgressBytes(blob.size);
+        flushPendingPcm();
+        const finalHeader = buildWavHeader(totalFrames, channelCount, sampleRate, bitDepth);
+        const totalBytes = estimateWavBytes(totalFrames, channelCount, bitDepth);
+        callbacks.onProgressBytes(totalBytes);
         return {
-          blob,
-          sizeBytes: blob.size,
+          blob: null,
+          headerPatch: finalHeader,
+          sizeBytes: totalBytes,
           mimeType: "audio/wav",
           sampleRate,
           channelCount,
+          waveformPeaks: downsampleWaveformPeaks(peakSamples, 40),
         };
       },
     };

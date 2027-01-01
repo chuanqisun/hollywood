@@ -44,6 +44,7 @@ describe("manifest & formatting utilities", () => {
           sizeBytes: 1024 * 1024,
           durationMs: 65_000,
           savedToDisk: false,
+          opfsPath: "takes/s1/s1_cam-a.webm",
           objectUrl: "blob:1",
           transform: { flipH: true, flipV: false, rotation: 0 },
           transformMode: "raw",

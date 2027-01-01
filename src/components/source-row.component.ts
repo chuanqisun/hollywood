@@ -12,10 +12,8 @@ import type {
   DeviceOption,
   MicDspSettings,
   PhotoSettingsInput,
-  ScreenCaptureOptionsInput,
   ScreenSourceState,
   SourceEntry,
-  SystemAudioOptionsInput,
   TransformRecordMode,
   VideoContentHint,
   VideoTransform,
@@ -54,13 +52,13 @@ export interface SourceRowProps {
   readonly onUpdatePhotoConfig: (patch: Partial<Pick<CameraSourceState, "photoFormat" | "photoQuality" | "photoApplyTransform" | "photoEngine">>) => void;
   readonly onUpdatePhotoSettings: (patch: Partial<PhotoSettingsInput>) => void;
   readonly onSnapPhoto: (videoEl: HTMLVideoElement | null) => void;
-  readonly onUpdateScreenCaptureOptions: (patch: Partial<ScreenCaptureOptionsInput>) => void;
   readonly onRecaptureScreen: () => void;
-  readonly onUpdateScreenRecording: (patch: Partial<Pick<ScreenSourceState, "videoMimeType" | "videoBitsPerSecond" | "pausePreviewOnRec">>) => void;
+  readonly onUpdateScreenRecording: (
+    patch: Partial<Pick<ScreenSourceState, "videoMimeType" | "videoBitsPerSecond" | "pausePreviewOnRec" | "photoFormat">>,
+  ) => void;
   readonly onSetScreenContentHint: (hint: VideoContentHint) => void;
   readonly onScreenZoom: (action: "in" | "out" | "reset") => void;
   readonly onSwitchMicDevice: (deviceId: string) => void;
-  readonly onUpdateSystemAudioOptions: (patch: Partial<SystemAudioOptionsInput>) => void;
   readonly onRecaptureSystemAudio: () => void;
   readonly onUpdateAudioRecording: (patch: Partial<Pick<AudioSourceState, "audioEngine" | "audioMimeType" | "audioBitsPerSecond">>) => void;
   readonly onSetAudioGain: (gain: number) => void;
@@ -225,7 +223,6 @@ export const SourceRow = component((props: SourceRowProps) => {
           videoMimeTypes: props.videoMimeTypes,
           isRecordingOrPaused$: props.isRecordingOrPaused$,
           onRename: props.onRename,
-          onUpdateCaptureOptions: props.onUpdateScreenCaptureOptions,
           onRecapture: props.onRecaptureScreen,
           onUpdateRecordingSettings: props.onUpdateScreenRecording,
           onSetTransform: props.onSetTransform,
@@ -244,7 +241,6 @@ export const SourceRow = component((props: SourceRowProps) => {
         setSinkIdSupported: props.setSinkIdSupported,
         onRename: props.onRename,
         onSwitchMicDevice: props.onSwitchMicDevice,
-        onUpdateSystemAudioOptions: props.onUpdateSystemAudioOptions,
         onRecaptureSystemAudio: props.onRecaptureSystemAudio,
         onUpdateRecordingSettings: props.onUpdateAudioRecording,
         onSetGain: props.onSetAudioGain,

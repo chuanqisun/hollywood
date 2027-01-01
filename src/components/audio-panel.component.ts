@@ -1,16 +1,8 @@
 import { html, nothing } from "lit-html";
 import { createRef, ref } from "lit-html/directives/ref.js";
 import { combineLatest, distinctUntilChanged, map, Observable } from "rxjs";
-import { DEFAULT_MIC_DSP, DEFAULT_SYSTEM_AUDIO_OPTIONS, RAW_LOOPBACK_MIC_DSP } from "../core/audio-constraints";
-import type {
-  AudioRecordEngine,
-  AudioSourceState,
-  DeviceOption,
-  EchoCancellationMode,
-  MicDspSettings,
-  SourceEntry,
-  SystemAudioOptionsInput,
-} from "../core/types";
+import { DEFAULT_MIC_DSP, RAW_LOOPBACK_MIC_DSP } from "../core/audio-constraints";
+import type { AudioRecordEngine, AudioSourceState, DeviceOption, EchoCancellationMode, MicDspSettings, SourceEntry } from "../core/types";
 import { dbToNormalized } from "../core/wav-encoder";
 import type { AudioEngine } from "../media/audio-engine";
 import { component, observe, withEffect } from "../ui-kit";
@@ -32,7 +24,6 @@ export interface AudioPanelProps {
   readonly setSinkIdSupported: boolean;
   readonly onRename: (label: string) => void;
   readonly onSwitchMicDevice: (deviceId: string) => void;
-  readonly onUpdateSystemAudioOptions: (patch: Partial<SystemAudioOptionsInput>) => void;
   readonly onRecaptureSystemAudio: () => void;
   readonly onUpdateRecordingSettings: (patch: Partial<Pick<AudioSourceState, "audioEngine" | "audioMimeType" | "audioBitsPerSecond">>) => void;
   readonly onSetGain: (gain: number) => void;
@@ -185,47 +176,11 @@ export const AudioPanel = component((props: AudioPanelProps) => {
   };
 
   const micDspView$ = state$.pipe(
-    map((s) => ({ kind: s.kind, dsp: s.dsp, sysOpts: s.systemAudioOptions })),
-    distinctUntilChanged((a, b) => a.kind === b.kind && a.dsp === b.dsp && a.sysOpts === b.sysOpts),
-    map(({ kind, dsp, sysOpts }) => {
+    map((s) => ({ kind: s.kind, dsp: s.dsp })),
+    distinctUntilChanged((a, b) => a.kind === b.kind && a.dsp === b.dsp),
+    map(({ kind, dsp }) => {
       if (kind !== "mic") {
-        const opts = sysOpts ?? DEFAULT_SYSTEM_AUDIO_OPTIONS;
-        return html`
-          <details class="sub-details">
-            <summary>System Audio Picker Options (for Re-pick)</summary>
-            <div class="inline-row">
-              <label>
-                Window audio
-                <select
-                  .value=${opts.windowAudio}
-                  @change=${(e: Event) =>
-                    props.onUpdateSystemAudioOptions({ windowAudio: (e.target as HTMLSelectElement).value as SystemAudioOptionsInput["windowAudio"] })}
-                >
-                  <option value="window">Window</option>
-                  <option value="system">System</option>
-                  <option value="exclude">Exclude</option>
-                </select>
-              </label>
-              <label title="Filter out audio originating from this recorder page itself">
-                <input
-                  type="checkbox"
-                  .checked=${opts.restrictOwnAudio}
-                  @change=${(e: Event) => props.onUpdateSystemAudioOptions({ restrictOwnAudio: (e.target as HTMLInputElement).checked })}
-                />
-                Restrict own audio
-              </label>
-              <label title="Mute local speaker playback of the captured tab while recording">
-                <input
-                  type="checkbox"
-                  .checked=${opts.suppressLocalAudioPlayback}
-                  @change=${(e: Event) => props.onUpdateSystemAudioOptions({ suppressLocalAudioPlayback: (e.target as HTMLInputElement).checked })}
-                />
-                Suppress local playback
-              </label>
-              <button type="button" @click=${props.onRecaptureSystemAudio}>Re-pick Audio Source</button>
-            </div>
-          </details>
-        `;
+        return nothing;
       }
 
       return html`

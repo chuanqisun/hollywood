@@ -3,7 +3,7 @@ import type { CaptureControllerLike, ScreenCaptureOptionsInput } from "./types";
 export const DEFAULT_SCREEN_CAPTURE_OPTIONS: ScreenCaptureOptionsInput = {
   displaySurface: "auto",
   monitorTypeSurfaces: "include",
-  selfBrowserSurface: "exclude",
+  selfBrowserSurface: "include",
   surfaceSwitching: "include",
   cursor: "always",
   requestAudio: true,

@@ -19,7 +19,8 @@
   .preview-stage {
     position: relative;
     aspect-ratio: 16 / 9;
-    max-height: 360px;
+    min-height: 260px;
+    max-height: 440px;
     overflow: hidden;
     display: flex;
     align-items: center;

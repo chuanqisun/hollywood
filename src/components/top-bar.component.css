@@ -20,13 +20,10 @@
     gap: var(--space-sm);
   }
 
-  .global-settings {
+  .settings-panel {
     font-size: 13px;
-
-    summary {
-      cursor: pointer;
-      color: var(--muted);
-    }
+    border-top: 1px solid var(--hairline);
+    padding-top: var(--space-xs);
   }
 
   .options-grid {
@@ -34,13 +31,16 @@
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-sm) var(--space-md);
-    padding-top: var(--space-xs);
   }
 
   .inline-check {
     display: inline-flex;
     align-items: center;
     gap: var(--space-xs);
+  }
+
+  .is-active-toggle {
+    font-weight: 700;
   }
 
   .muted {

@@ -1,15 +1,16 @@
 import { stripAudioCodecFromMime } from "./capabilities";
 import { buildSessionManifest, buildStemFilename, createSessionStamp } from "./manifest";
+import { createMemoryVaultStorage } from "./output-feed";
 import { buildFfmpegFilter } from "./transform";
 import type {
   AudioRecordEngine,
-  DirectoryHandleLike,
-  DirectoryWritableLike,
   RecordedStem,
   RecordedTake,
   SourceEntry,
   SourceKind,
   TransformRecordMode,
+  VaultStorage,
+  VaultWritable,
   VideoTransform,
 } from "./types";
 
@@ -35,10 +36,13 @@ export interface PlannedStemJob {
 
 export interface StemRecorderFinishResult {
   readonly blob: Blob | null;
+  readonly headerPatch?: Uint8Array;
   readonly sizeBytes: number;
   readonly mimeType: string;
   readonly sampleRate?: number;
   readonly channelCount?: number;
+  readonly thumbnailDataUrl?: string | null;
+  readonly waveformPeaks?: readonly number[];
 }
 
 export interface StemRecorderInstance {
@@ -49,7 +53,7 @@ export interface StemRecorderInstance {
 }
 
 export interface StemRecorderCallbacks {
-  readonly onChunk: (chunk: Blob) => void;
+  readonly onChunk: (chunk: Blob | Uint8Array) => void;
   readonly onProgressBytes: (bytes: number) => void;
 }
 
@@ -59,9 +63,9 @@ export interface StemRecorderFactory {
 
 export interface ParallelRecorderDeps {
   readonly factory: StemRecorderFactory;
-  readonly createObjectUrl?: (blob: Blob) => string;
   readonly now?: () => number;
   readonly isMimeSupported?: (mimeType: string) => boolean;
+  readonly captureVideoBlobThumbnail?: (blob: Blob, transform?: VideoTransform | null) => Promise<string | null>;
   readonly onProgress?: (summary: {
     readonly totalBytes: number;
     readonly perSourceBytes: ReadonlyMap<string, number>;
@@ -72,7 +76,7 @@ export interface ParallelRecorderDeps {
 export interface ParallelRecorderController {
   start(
     entries: readonly SourceEntry[],
-    options: { readonly timesliceMs: number; readonly folder: DirectoryHandleLike | null },
+    options: { readonly timesliceMs: number; readonly vault?: VaultStorage },
   ): Promise<{ readonly sessionId: string; readonly stemCount: number }>;
   pause(): void;
   resume(): void;
@@ -84,10 +88,10 @@ export interface ParallelRecorderController {
 
 interface ActiveJobRuntime {
   readonly job: PlannedStemJob;
+  readonly opfsPath: string;
   readonly recorder: StemRecorderInstance;
-  readonly writable: DirectoryWritableLike | null;
+  readonly writable: VaultWritable;
   writeChain: Promise<void>;
-  readonly chunks: Blob[];
   bytes: number;
   startedAtMs: number;
   finished: boolean;
@@ -186,11 +190,10 @@ export function planParallelStemJobs(
 
 export function createParallelRecorder(deps: ParallelRecorderDeps): ParallelRecorderController {
   const now = deps.now ?? (() => Date.now());
-  const createUrl = deps.createObjectUrl ?? ((blob: Blob) => URL.createObjectURL(blob));
 
   let activeJobs: ActiveJobRuntime[] = [];
   let activeSessionId: string | null = null;
-  let activeFolder: DirectoryHandleLike | null = null;
+  let activeVault: VaultStorage | null = null;
   let startedAtMs = 0;
   let startedAtIso = "";
   let pausedAtMs: number | null = null;
@@ -222,22 +225,32 @@ export function createParallelRecorder(deps: ParallelRecorderDeps): ParallelReco
     const finish = await rt.recorder.stop();
     const durationMs = Math.max(0, getElapsedMs());
 
-    if (rt.writable) {
-      if (finish.blob && rt.job.engine !== "media-recorder") {
-        rt.writeChain = rt.writeChain.then(() => rt.writable!.write(finish.blob!));
-      }
-      await rt.writeChain;
-      await rt.writable.close();
+    if (finish.headerPatch) {
+      const header = finish.headerPatch;
+      rt.writeChain = rt.writeChain.then(() => rt.writable.write({ type: "write", position: 0, data: header }));
+    } else if (finish.blob) {
+      const blob = finish.blob;
+      rt.writeChain = rt.writeChain.then(() => rt.writable.write(blob));
     }
+    await rt.writeChain;
+    await rt.writable.close();
 
     const finalMime = finish.mimeType || rt.job.mimeType;
-    let finalBlob: Blob | null = finish.blob;
-    if (!finalBlob && rt.chunks.length > 0) {
-      finalBlob = new Blob(rt.chunks, { type: finalMime });
-    }
-
-    const sizeBytes = finish.sizeBytes > 0 ? finish.sizeBytes : (finalBlob?.size ?? rt.bytes);
+    const sizeBytes = finish.sizeBytes > 0 ? finish.sizeBytes : rt.bytes;
     rt.bytes = sizeBytes;
+
+    let thumbnailDataUrl: string | null = finish.thumbnailDataUrl ?? null;
+    if (!thumbnailDataUrl && rt.job.trackKind !== "audio" && deps.captureVideoBlobThumbnail && activeVault) {
+      try {
+        const storedBlob = await activeVault.readBlob(rt.opfsPath, finalMime);
+        if (storedBlob) {
+          const thumbTransform = rt.job.transformMode === "raw" ? (rt.job.transform ?? null) : null;
+          thumbnailDataUrl = await deps.captureVideoBlobThumbnail(storedBlob, thumbTransform);
+        }
+      } catch {
+        // Non-fatal if browser cannot decode a frame thumbnail
+      }
+    }
 
     const stem: RecordedStem = {
       id: rt.job.id,
@@ -250,8 +263,11 @@ export function createParallelRecorder(deps: ParallelRecorderDeps): ParallelReco
       mimeType: finalMime,
       sizeBytes,
       durationMs,
-      savedToDisk: Boolean(rt.writable),
-      objectUrl: finalBlob ? createUrl(finalBlob) : null,
+      savedToDisk: activeVault?.kind === "opfs",
+      opfsPath: rt.opfsPath,
+      objectUrl: null,
+      thumbnailDataUrl,
+      waveformPeaks: finish.waveformPeaks,
       transform: rt.job.transform,
       transformMode: rt.job.transformMode,
       ffmpegFilter: rt.job.ffmpegFilter,
@@ -267,7 +283,7 @@ export function createParallelRecorder(deps: ParallelRecorderDeps): ParallelReco
 
   const start = async (
     entries: readonly SourceEntry[],
-    options: { readonly timesliceMs: number; readonly folder: DirectoryHandleLike | null },
+    options: { readonly timesliceMs: number; readonly vault?: VaultStorage },
   ): Promise<{ readonly sessionId: string; readonly stemCount: number }> => {
     if (activeJobs.length > 0) {
       throw new Error("Recording session already active.");
@@ -280,6 +296,7 @@ export function createParallelRecorder(deps: ParallelRecorderDeps): ParallelReco
       throw new Error("No armed sources available to record.");
     }
 
+    const vault = options.vault ?? createMemoryVaultStorage();
     const entryMap = new Map(entries.map((e) => [e.id, e]));
     const runtimes: ActiveJobRuntime[] = [];
 
@@ -288,18 +305,15 @@ export function createParallelRecorder(deps: ParallelRecorderDeps): ParallelReco
         const entry = entryMap.get(job.sourceId);
         if (!entry) continue;
 
-        let writable: DirectoryWritableLike | null = null;
-        if (options.folder) {
-          const handle = await options.folder.getFileHandle(job.filename, { create: true });
-          writable = await handle.createWritable();
-        }
+        const opfsPath = `takes/${sessionId}/${job.filename}`;
+        const writable = await vault.openWritable(opfsPath);
 
         const rt: ActiveJobRuntime = {
           job,
+          opfsPath,
           recorder: null as unknown as StemRecorderInstance,
           writable,
           writeChain: Promise.resolve(),
-          chunks: [],
           bytes: 0,
           startedAtMs: startTime,
           finished: false,
@@ -308,13 +322,10 @@ export function createParallelRecorder(deps: ParallelRecorderDeps): ParallelReco
 
         const recorder = await deps.factory.create(entry, job, {
           onChunk: (chunk) => {
-            if (chunk.size <= 0) return;
-            rt.bytes += chunk.size;
-            if (rt.writable) {
-              rt.writeChain = rt.writeChain.then(() => rt.writable!.write(chunk));
-            } else {
-              rt.chunks.push(chunk);
-            }
+            const chunkSize = chunk instanceof Blob ? chunk.size : chunk.byteLength;
+            if (chunkSize <= 0) return;
+            rt.bytes += chunkSize;
+            rt.writeChain = rt.writeChain.then(() => rt.writable.write(chunk));
             emitProgress();
           },
           onProgressBytes: (bytes) => {
@@ -334,7 +345,7 @@ export function createParallelRecorder(deps: ParallelRecorderDeps): ParallelReco
           // ignore
         }
         try {
-          if (rt.writable) await rt.writable.close();
+          await (rt.writable.abort ? rt.writable.abort() : rt.writable.close());
         } catch {
           // ignore
         }
@@ -344,7 +355,7 @@ export function createParallelRecorder(deps: ParallelRecorderDeps): ParallelReco
 
     activeJobs = runtimes;
     activeSessionId = sessionId;
-    activeFolder = options.folder;
+    activeVault = vault;
     startedAtMs = startTime;
     startedAtIso = new Date(startTime).toISOString();
     pausedAtMs = null;
@@ -381,7 +392,7 @@ export function createParallelRecorder(deps: ParallelRecorderDeps): ParallelReco
   };
 
   const stop = async (): Promise<RecordedTake | null> => {
-    if (activeJobs.length === 0 || !activeSessionId) return null;
+    if (activeJobs.length === 0 || !activeSessionId || !activeVault) return null;
 
     if (pausedAtMs !== null) {
       accumulatedPausedMs += Math.max(0, now() - pausedAtMs);
@@ -391,7 +402,7 @@ export function createParallelRecorder(deps: ParallelRecorderDeps): ParallelReco
     const durationMs = getElapsedMs();
     const endedAtIso = new Date(now()).toISOString();
     const sessionId = activeSessionId;
-    const folder = activeFolder;
+    const vault = activeVault;
     const jobsToFinalize = activeJobs;
 
     const stems = await Promise.all(jobsToFinalize.map((rt) => finalizeRuntime(rt)));
@@ -403,21 +414,17 @@ export function createParallelRecorder(deps: ParallelRecorderDeps): ParallelReco
       stems,
     });
     const manifestJson = JSON.stringify(manifest, null, 2);
+    const manifestPath = `takes/${sessionId}/${sessionId}_session-manifest.json`;
 
-    if (folder) {
-      try {
-        const fileHandle = await folder.getFileHandle(`${sessionId}_session-manifest.json`, { create: true });
-        const writable = await fileHandle.createWritable();
-        await writable.write(manifestJson);
-        await writable.close();
-      } catch {
-        // Non-fatal
-      }
+    try {
+      await vault.writeFile(manifestPath, manifestJson);
+    } catch {
+      // Non-fatal
     }
 
     activeJobs = [];
     activeSessionId = null;
-    activeFolder = null;
+    activeVault = null;
     startedAtMs = 0;
     startedAtIso = "";
     pausedAtMs = null;
@@ -428,7 +435,8 @@ export function createParallelRecorder(deps: ParallelRecorderDeps): ParallelReco
       startedAtIso,
       endedAtIso,
       durationMs,
-      outputFolderName: folder?.name ?? null,
+      outputFolderName: vault.kind === "opfs" ? "OPFS" : null,
+      manifestPath,
       stems,
       manifestJson,
     };

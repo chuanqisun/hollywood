@@ -36,6 +36,7 @@ describe("formatSourceSummary", () => {
       lastSnapAt: null,
     };
     expect(formatSourceSummary(cam)).toBe("1920×1080 · 60 fps · 0 drop · raw · tx:H 90° · preview off on rec · focus:manual · 5400K");
+    expect(formatSourceSummary({ ...cam, controls: { focusMode: "continuous" } })).toContain("focus:auto");
     const camTokens = formatSourceSummaryTokens(cam);
     expect(camTokens.find((t) => t.text === "60 fps")?.title).toContain("Frames Per Second");
     expect(camTokens.find((t) => t.text === "5400K")?.title).toContain("Kelvin");
@@ -62,6 +63,7 @@ describe("formatSourceSummary", () => {
       contentHint: "text",
       transform: { flipH: false, flipV: false, rotation: 0 },
       transformMode: "raw",
+      photoFormat: "image/png",
       zoomLevel: null,
       canControlZoom: false,
     };

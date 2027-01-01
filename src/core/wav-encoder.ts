@@ -5,15 +5,15 @@ export type WavBitDepth = 16 | 32;
 const MIN_DB = -96;
 const CLIP_THRESHOLD = 0.99;
 
-export function encodeWavPcm(channelChunks: readonly (readonly Float32Array[])[], sampleRate: number, bitDepth: WavBitDepth = 16): ArrayBuffer {
-  const numChannels = Math.max(1, channelChunks.length);
-  const totalFrames = channelChunks[0]?.reduce((sum, chunk) => sum + chunk.length, 0) ?? 0;
+export function buildWavHeader(totalFrames: number, channelCount: number, sampleRate: number, bitDepth: WavBitDepth = 16): Uint8Array {
+  const numChannels = Math.max(1, channelCount);
+  const safeFrames = Math.max(0, Math.floor(totalFrames));
   const bytesPerSample = bitDepth / 8;
   const blockAlign = numChannels * bytesPerSample;
   const byteRate = sampleRate * blockAlign;
-  const dataByteLength = totalFrames * blockAlign;
+  const dataByteLength = safeFrames * blockAlign;
 
-  const buffer = new ArrayBuffer(44 + dataByteLength);
+  const buffer = new ArrayBuffer(44);
   const view = new DataView(buffer);
 
   writeAscii(view, 0, "RIFF");
@@ -32,21 +32,33 @@ export function encodeWavPcm(channelChunks: readonly (readonly Float32Array[])[]
   writeAscii(view, 36, "data");
   view.setUint32(40, dataByteLength, true);
 
-  const mergedChannels = channelChunks.map((chunks) => mergeFloat32Chunks(chunks, totalFrames));
-  let offset = 44;
+  return new Uint8Array(buffer);
+}
+
+export function encodeInterleavedPcmBlock(channels: readonly Float32Array[], channelCount: number, bitDepth: WavBitDepth = 16): Uint8Array {
+  const numChannels = Math.max(1, channelCount);
+  const frameCount = channels[0]?.length ?? 0;
+  if (frameCount === 0) return new Uint8Array(0);
+
+  const bytesPerSample = bitDepth / 8;
+  const buffer = new ArrayBuffer(frameCount * numChannels * bytesPerSample);
+  const view = new DataView(buffer);
+  let offset = 0;
 
   if (bitDepth === 32) {
-    for (let frame = 0; frame < totalFrames; frame += 1) {
+    for (let frame = 0; frame < frameCount; frame += 1) {
       for (let ch = 0; ch < numChannels; ch += 1) {
-        const sample = clampSample(mergedChannels[ch][frame] ?? 0);
+        const src = channels[ch] ?? channels[0];
+        const sample = clampSample(src[frame] ?? 0);
         view.setFloat32(offset, sample, true);
         offset += 4;
       }
     }
   } else {
-    for (let frame = 0; frame < totalFrames; frame += 1) {
+    for (let frame = 0; frame < frameCount; frame += 1) {
       for (let ch = 0; ch < numChannels; ch += 1) {
-        const sample = clampSample(mergedChannels[ch][frame] ?? 0);
+        const src = channels[ch] ?? channels[0];
+        const sample = clampSample(src[frame] ?? 0);
         const int16 = sample < 0 ? Math.round(sample * 0x8000) : Math.round(sample * 0x7fff);
         view.setInt16(offset, int16, true);
         offset += 2;
@@ -54,7 +66,56 @@ export function encodeWavPcm(channelChunks: readonly (readonly Float32Array[])[]
     }
   }
 
-  return buffer;
+  return new Uint8Array(buffer);
+}
+
+export function encodeWavPcm(channelChunks: readonly (readonly Float32Array[])[], sampleRate: number, bitDepth: WavBitDepth = 16): ArrayBuffer {
+  const numChannels = Math.max(1, channelChunks.length);
+  const totalFrames = channelChunks[0]?.reduce((sum, chunk) => sum + chunk.length, 0) ?? 0;
+  const mergedChannels = channelChunks.map((chunks) => mergeFloat32Chunks(chunks, totalFrames));
+  const header = buildWavHeader(totalFrames, numChannels, sampleRate, bitDepth);
+  const body = encodeInterleavedPcmBlock(mergedChannels, numChannels, bitDepth);
+  const out = new Uint8Array(header.byteLength + body.byteLength);
+  out.set(header, 0);
+  out.set(body, header.byteLength);
+  return out.buffer;
+}
+
+/**
+ * Downsamples an arbitrary-length stream of peak amplitude samples (`0..1`) into a fixed
+ * number of visual waveform bars (`barCount`), preserving transients via max-pooling.
+ */
+export function downsampleWaveformPeaks(samples: readonly number[], barCount = 40): readonly number[] {
+  const count = Math.max(1, Math.floor(barCount));
+  if (samples.length === 0) {
+    return new Array<number>(count).fill(0);
+  }
+  const result = new Array<number>(count).fill(0);
+  if (samples.length <= count) {
+    for (let i = 0; i < count; i += 1) {
+      const idx = Math.min(samples.length - 1, Math.floor((i / count) * samples.length));
+      result[i] = clamp01Peak(samples[idx]);
+    }
+    return result;
+  }
+
+  const bucketSize = samples.length / count;
+  for (let i = 0; i < count; i += 1) {
+    const start = Math.floor(i * bucketSize);
+    const end = Math.max(start + 1, Math.floor((i + 1) * bucketSize));
+    let maxPeak = 0;
+    for (let j = start; j < end && j < samples.length; j += 1) {
+      const val = clamp01Peak(samples[j]);
+      if (val > maxPeak) maxPeak = val;
+    }
+    result[i] = maxPeak;
+  }
+  return result;
+}
+
+function clamp01Peak(v: number): number {
+  if (!Number.isFinite(v) || v <= 0) return 0;
+  return Math.min(1, v);
 }
 
 export function estimateWavBytes(frameCount: number, channelCount: number, bitDepth: WavBitDepth): number {

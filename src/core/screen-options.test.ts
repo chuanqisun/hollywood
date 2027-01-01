@@ -5,6 +5,13 @@ import type { CaptureControllerLike } from "./types";
 describe("screen capture options", () => {
   it("builds DisplayMediaStreamOptions with modern audio, surface, and CaptureController options", () => {
     const controller: CaptureControllerLike = { setFocusBehavior: vi.fn() };
+    const defaultOpts = buildScreenDisplayMediaOptions(DEFAULT_SCREEN_CAPTURE_OPTIONS, controller);
+    expect((defaultOpts.video as Record<string, unknown>).displaySurface).toBeUndefined();
+    expect(defaultOpts.monitorTypeSurfaces).toBe("include");
+    expect(defaultOpts.selfBrowserSurface).toBe("include");
+    expect(defaultOpts.systemAudio).toBe("include");
+    expect(defaultOpts.audio).toBeTruthy();
+
     const opts = buildScreenDisplayMediaOptions(
       {
         ...DEFAULT_SCREEN_CAPTURE_OPTIONS,

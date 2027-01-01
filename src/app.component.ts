@@ -1,20 +1,40 @@
 import { html, nothing, render } from "lit-html";
 import { repeat } from "lit-html/directives/repeat.js";
-import { BehaviorSubject, EMPTY, distinctUntilChanged, fromEvent, interval, map, Observable, switchMap, tap } from "rxjs";
+import { BehaviorSubject, EMPTY, combineLatest, distinctUntilChanged, fromEvent, interval, map, Observable, switchMap, tap } from "rxjs";
 import { DEFAULT_SYSTEM_AUDIO_OPTIONS } from "./core/audio-constraints";
 import type { CameraControlKey } from "./core/camera-constraints";
 import { probeEnvironmentCapabilities } from "./core/capabilities";
 import { createParallelRecorder } from "./core/parallel-recorder";
+import { exportOutputsToDirectory, loadVaultIndex, saveVaultIndex } from "./core/output-feed";
 import { DEFAULT_SCREEN_CAPTURE_OPTIONS } from "./core/screen-options";
 import { createRecorderStore, pickNextUnopenedDeviceId } from "./core/store";
-import type { AudioSourceState, CameraSourceState, CapturedPhoto, ScreenSourceState, VideoContentHint } from "./core/types";
+import type {
+  AudioSourceState,
+  CameraSourceState,
+  CapturedPhoto,
+  OutputFeedItem,
+  RecordedStem,
+  RecordedTake,
+  ScreenSourceState,
+  VideoContentHint,
+} from "./core/types";
 import { OutputsPanel } from "./components/outputs-panel.component";
 import { SourceRow } from "./components/source-row.component";
 import { TopBar } from "./components/top-bar.component";
 import { createAudioEngine } from "./media/audio-engine";
-import { captureStillFromCamera, captureStillFromVideoElement } from "./media/canvas-transform";
+import { captureStillFromCamera, captureStillFromVideoElement, captureVideoBlobThumbnail } from "./media/canvas-transform";
 import { enumerateMediaDevices, observeDeviceChanges, selectAudioOutputDevice, unlockDevicePermissions, type DeviceInventory } from "./media/devices";
-import { downloadObjectUrl, downloadTextFile, pickOutputFolder, savePhotosToFolder } from "./media/file-export";
+import {
+  clearExportFolderHandle,
+  downloadBlob,
+  downloadTextFile,
+  ensureFolderWritePermission,
+  loadExportFolderHandle,
+  openMediaInNewTab,
+  pickOutputFolder,
+  revokeOpenedPreviewUrls,
+  saveExportFolderHandle,
+} from "./media/file-export";
 import {
   applyCameraControlValue,
   applyCameraDimensions,
@@ -30,6 +50,7 @@ import {
   switchCameraDeviceOrPtz,
   switchMicDevice,
 } from "./media/media-sources";
+import { createBrowserVaultStorage } from "./media/opfs-storage";
 import { createBrowserStemRecorderFactory } from "./media/stem-recorder-factory";
 import "./style.css";
 import "./app.component.css";
@@ -42,17 +63,47 @@ const AppComponent = component(() => {
   const recorderFactory = createBrowserStemRecorderFactory(audioEngine);
 
   const devices$ = new BehaviorSubject<DeviceInventory>({ cameras: [], mics: [], speakers: [] });
+  const footerDrawer$ = new BehaviorSubject<"none" | "notifications" | "help">("none");
+  const vaultKind$ = new BehaviorSubject<"opfs" | "memory">("opfs");
+  const exportingStatus$ = new BehaviorSubject<string | null>(null);
+  const vaultPromise = createBrowserVaultStorage();
+  const pendingPhotoBlobs = new Map<string, Promise<Blob | null>>();
+
   const cameras$ = devices$.pipe(map((d) => d.cameras));
   const mics$ = devices$.pipe(map((d) => d.mics));
   const speakers$ = devices$.pipe(map((d) => d.speakers));
-  const hasOutputFolder$ = store.outputFolder$.pipe(
-    map((f) => f !== null),
+  const exportFolderName$ = store.outputFolder$.pipe(
+    map((f) => f?.name ?? null),
     distinctUntilChanged(),
   );
+  const toggleFooterDrawer = (panel: "notifications" | "help"): void => {
+    footerDrawer$.next(footerDrawer$.value === panel ? "none" : panel);
+  };
+
+  const refreshStorageEstimate = async (): Promise<void> => {
+    try {
+      const vault = await vaultPromise;
+      const usage = await vault.estimateUsage();
+      store.setStorageUsage(usage);
+    } catch {
+      // Non-fatal
+    }
+  };
+
+  const persistOutputsIndex = async (): Promise<void> => {
+    try {
+      const vault = await vaultPromise;
+      await saveVaultIndex(vault, store.outputs$.value);
+      await refreshStorageEstimate();
+    } catch (err) {
+      store.pushNotification({ kind: "error", text: `Failed to save storage index: ${formatErr(err)}` });
+    }
+  };
 
   const recorder = createParallelRecorder({
     factory: recorderFactory,
     isMimeSupported: (mime) => typeof MediaRecorder !== "undefined" && MediaRecorder.isTypeSupported(mime),
+    captureVideoBlobThumbnail,
     onProgress: ({ totalBytes, perSourceBytes, activeStemCount }) => {
       store.setTransport({ totalBytes, activeStemCount });
       for (const [sourceId, bytes] of perSourceBytes) {
@@ -69,7 +120,7 @@ const AppComponent = component(() => {
       const inventory = await enumerateMediaDevices();
       devices$.next(inventory);
     } catch (err) {
-      store.setBanner({ kind: "error", text: `Device enumeration failed: ${formatErr(err)}` });
+      store.pushNotification({ kind: "error", text: `Device enumeration failed: ${formatErr(err)}` });
     }
   };
 
@@ -92,17 +143,20 @@ const AppComponent = component(() => {
         onTrackEnded: handleTrackEnded,
       });
       store.addSource(entry);
-      store.setBanner(null);
+      store.pushNotification({ kind: "info", text: `Added camera: ${entry.state$.value.label}` });
       void refreshDevices(false);
     } catch (err) {
-      store.setBanner({ kind: "error", text: `Camera error: ${formatErr(err)}` });
+      store.pushNotification({ kind: "error", text: `Camera error: ${formatErr(err)}` });
     }
   };
 
   const handleAddScreen = async (): Promise<void> => {
     try {
       const { screenEntry, audioEntry } = await openScreenSource({
-        captureOptions: DEFAULT_SCREEN_CAPTURE_OPTIONS,
+        captureOptions: {
+          ...DEFAULT_SCREEN_CAPTURE_OPTIONS,
+          ...store.displayAudioPrefs$.value,
+        },
         audioEngine,
         defaults: store.recordingDefaults,
         onTrackEnded: handleTrackEnded,
@@ -110,11 +164,13 @@ const AppComponent = component(() => {
       store.addSource(screenEntry);
       if (audioEntry) {
         store.addSource(audioEntry);
+        store.pushNotification({ kind: "info", text: `Added screen (${screenEntry.state$.value.label}) + audio` });
+      } else {
+        store.pushNotification({ kind: "info", text: `Added screen: ${screenEntry.state$.value.label}` });
       }
-      store.setBanner(null);
     } catch (err) {
       if (!isAbortError(err)) {
-        store.setBanner({ kind: "error", text: `Screen capture error: ${formatErr(err)}` });
+        store.pushNotification({ kind: "error", text: `Screen capture error: ${formatErr(err)}` });
       }
     }
   };
@@ -131,10 +187,10 @@ const AppComponent = component(() => {
         onTrackEnded: handleTrackEnded,
       });
       store.addSource(entry);
-      store.setBanner(null);
+      store.pushNotification({ kind: "info", text: `Added microphone: ${entry.state$.value.label}` });
       void refreshDevices(false);
     } catch (err) {
-      store.setBanner({ kind: "error", text: `Microphone error: ${formatErr(err)}` });
+      store.pushNotification({ kind: "error", text: `Microphone error: ${formatErr(err)}` });
     }
   };
 
@@ -159,9 +215,10 @@ const AppComponent = component(() => {
             store.updateSourceState(entry.id, (s) => ({ ...s, recordingBytes: 0 }));
           }
         }
+        const vault = await vaultPromise;
         const started = await recorder.start(store.sources$.value, {
           timesliceMs: store.recordingDefaults.timesliceMs,
-          folder: store.outputFolder$.value,
+          vault,
         });
         store.setTransport({
           status: "recording",
@@ -170,9 +227,12 @@ const AppComponent = component(() => {
           totalBytes: 0,
           activeStemCount: started.stemCount,
         });
-        store.setBanner(null);
+        store.pushNotification({
+          kind: "info",
+          text: `Recording started (${started.stemCount} parallel stem${started.stemCount === 1 ? "" : "s"} → ${vault.kind === "opfs" ? "OPFS" : "memory"})`,
+        });
       } catch (err) {
-        store.setBanner({ kind: "error", text: `Failed to start recording: ${formatErr(err)}` });
+        store.pushNotification({ kind: "error", text: `Failed to start recording: ${formatErr(err)}` });
       }
       return;
     }
@@ -182,13 +242,14 @@ const AppComponent = component(() => {
       const take = await recorder.stop();
       if (take) {
         store.addTake(take);
-        store.setBanner({
+        await persistOutputsIndex();
+        store.pushNotification({
           kind: "info",
-          text: `Saved ${take.stems.length} parallel stem${take.stems.length === 1 ? "" : "s"}${take.outputFolderName ? ` to ${take.outputFolderName}` : ""}.`,
+          text: `Saved ${take.stems.length} parallel stem${take.stems.length === 1 ? "" : "s"} to ${take.outputFolderName ?? "local storage"}.`,
         });
       }
     } catch (err) {
-      store.setBanner({ kind: "error", text: `Stop recording failed: ${formatErr(err)}` });
+      store.pushNotification({ kind: "error", text: `Stop recording failed: ${formatErr(err)}` });
     } finally {
       store.setTransport({ status: "idle", sessionId: null, elapsedMs: 0, totalBytes: 0, activeStemCount: 0 });
       for (const entry of store.sources$.value) {
@@ -213,19 +274,63 @@ const AppComponent = component(() => {
     if (!entry) return;
     const state = entry.state$.value;
     try {
-      let photo: CapturedPhoto;
+      const staged =
+        state.kind === "camera"
+          ? await captureStillFromCamera(entry.stream$.value, state, videoEl)
+          : state.kind === "screen"
+            ? await captureStillFromVideoElement(state.id, state.label, entry.stream$.value, state.transform, videoEl, state.photoFormat)
+            : null;
+      if (!staged) return;
+
       if (state.kind === "camera") {
-        photo = await captureStillFromCamera(entry.stream$.value, state, videoEl);
         store.updateSourceState<CameraSourceState>(sourceId, (s) => ({ ...s, lastSnapAt: Date.now() }));
-      } else if (state.kind === "screen") {
-        photo = await captureStillFromVideoElement(state.id, state.label, entry.stream$.value, state.transform, videoEl);
-      } else {
-        return;
       }
-      store.addPhoto(photo);
-      store.setBanner({ kind: "info", text: `Captured ${photo.filename} (${photo.width}×${photo.height} via ${photo.engineUsed})` });
+
+      const { initialPhoto, finalizeBlob } = staged;
+      // Show photo immediately with its instant thumbnail while worker encodes & OPFS writes in background
+      store.addPhoto(initialPhoto);
+
+      const persistPromise = (async (): Promise<Blob | null> => {
+        try {
+          const encoded = await finalizeBlob;
+          const stillPresent = store.outputs$.value.some((item) => item.id === initialPhoto.id);
+          if (!stillPresent) return null;
+
+          const vault = await vaultPromise;
+          const opfsPath = `photos/${initialPhoto.filename}`;
+          await vault.writeFile(opfsPath, encoded.blob);
+
+          if (!store.outputs$.value.some((item) => item.id === initialPhoto.id)) {
+            await vault.deletePath(opfsPath);
+            return null;
+          }
+
+          store.updatePhoto(initialPhoto.id, (prev) => ({
+            ...prev,
+            width: encoded.width || prev.width,
+            height: encoded.height || prev.height,
+            mimeType: encoded.mimeType || prev.mimeType,
+            sizeBytes: encoded.blob.size,
+            opfsPath,
+          }));
+          await persistOutputsIndex();
+          store.pushNotification({
+            kind: "info",
+            text: `Captured ${initialPhoto.filename} (${encoded.width}×${encoded.height} via ${initialPhoto.engineUsed})`,
+          });
+          return encoded.blob;
+        } catch (err) {
+          store.removeOutput(initialPhoto.id);
+          store.pushNotification({ kind: "error", text: `Snap encode/save failed: ${formatErr(err)}` });
+          return null;
+        } finally {
+          pendingPhotoBlobs.delete(initialPhoto.id);
+        }
+      })();
+
+      pendingPhotoBlobs.set(initialPhoto.id, persistPromise);
     } catch (err) {
-      store.setBanner({ kind: "error", text: `Snap failed: ${formatErr(err)}` });
+      store.pushNotification({ kind: "error", text: `Snap failed: ${formatErr(err)}` });
     }
   };
 
@@ -238,11 +343,174 @@ const AppComponent = component(() => {
     try {
       const folder = await pickOutputFolder();
       store.setOutputFolder(folder);
-      store.setBanner({ kind: "info", text: `Direct-to-folder output: ${folder.name}` });
+      await saveExportFolderHandle(folder);
+      store.pushNotification({ kind: "info", text: `Batch export folder set: ${folder.name}` });
     } catch (err) {
       if (!isAbortError(err)) {
-        store.setBanner({ kind: "error", text: `Folder picker failed: ${formatErr(err)}` });
+        store.pushNotification({ kind: "error", text: `Folder picker failed: ${formatErr(err)}` });
       }
+    }
+  };
+
+  const handleClearOutputFolder = (): void => {
+    store.setOutputFolder(null);
+    void clearExportFolderHandle();
+    store.pushNotification({ kind: "info", text: "Cleared saved export folder" });
+  };
+
+  const handleOpenStem = (stem: RecordedStem): void => {
+    void openMediaInNewTab(async () => {
+      if (!stem.opfsPath) return null;
+      const vault = await vaultPromise;
+      return vault.readBlob(stem.opfsPath, stem.mimeType);
+    })
+      .then((opened) => {
+        if (!opened) store.pushNotification({ kind: "error", text: `File unavailable in storage: ${stem.filename}` });
+      })
+      .catch((err) => {
+        store.pushNotification({ kind: "error", text: `Failed to open ${stem.filename}: ${formatErr(err)}` });
+      });
+  };
+
+  const loadPhotoBlob = async (photo: CapturedPhoto): Promise<Blob | null> => {
+    const inFlight = pendingPhotoBlobs.get(photo.id);
+    if (inFlight) {
+      const pendingBlob = await inFlight;
+      if (pendingBlob) return pendingBlob;
+    }
+    const latest = store.outputs$.value.find((item) => item.kind === "photo" && item.id === photo.id);
+    const resolvedPhoto = latest?.kind === "photo" ? latest.photo : photo;
+    if (resolvedPhoto.opfsPath) {
+      const vault = await vaultPromise;
+      return vault.readBlob(resolvedPhoto.opfsPath, resolvedPhoto.mimeType);
+    }
+    return resolvedPhoto.blob;
+  };
+
+  const handleOpenPhoto = (photo: CapturedPhoto): void => {
+    void openMediaInNewTab(() => loadPhotoBlob(photo))
+      .then((opened) => {
+        if (!opened) store.pushNotification({ kind: "error", text: `Photo unavailable in storage: ${photo.filename}` });
+      })
+      .catch((err) => {
+        store.pushNotification({ kind: "error", text: `Failed to open ${photo.filename}: ${formatErr(err)}` });
+      });
+  };
+
+  const handleDownloadStem = async (stem: RecordedStem): Promise<void> => {
+    try {
+      const vault = await vaultPromise;
+      const blob = stem.opfsPath ? await vault.readBlob(stem.opfsPath, stem.mimeType) : null;
+      if (!blob) {
+        store.pushNotification({ kind: "error", text: `File unavailable in storage: ${stem.filename}` });
+        return;
+      }
+      downloadBlob(blob, stem.filename);
+    } catch (err) {
+      store.pushNotification({ kind: "error", text: `Download failed: ${formatErr(err)}` });
+    }
+  };
+
+  const handleDownloadPhoto = async (photo: CapturedPhoto): Promise<void> => {
+    try {
+      const blob = await loadPhotoBlob(photo);
+      if (!blob) {
+        store.pushNotification({ kind: "error", text: `Photo unavailable in storage: ${photo.filename}` });
+        return;
+      }
+      downloadBlob(blob, photo.filename);
+    } catch (err) {
+      store.pushNotification({ kind: "error", text: `Download failed: ${formatErr(err)}` });
+    }
+  };
+
+  const handleExportOutputs = async (items: readonly OutputFeedItem[]): Promise<void> => {
+    if (items.length === 0 || exportingStatus$.value !== null) return;
+    try {
+      if (pendingPhotoBlobs.size > 0) {
+        await Promise.allSettled(pendingPhotoBlobs.values());
+      }
+      const idSet = new Set(items.map((item) => item.id));
+      const resolvedItems = store.outputs$.value.filter((item) => idSet.has(item.id));
+      if (resolvedItems.length === 0) return;
+
+      let folder = store.outputFolder$.value;
+      if (!folder) {
+        folder = await pickOutputFolder();
+        store.setOutputFolder(folder);
+        await saveExportFolderHandle(folder);
+      } else {
+        const granted = await ensureFolderWritePermission(folder);
+        if (!granted) {
+          folder = await pickOutputFolder();
+          store.setOutputFolder(folder);
+          await saveExportFolderHandle(folder);
+        }
+      }
+
+      const vault = await vaultPromise;
+      exportingStatus$.next("Exporting…");
+      const result = await exportOutputsToDirectory(resolvedItems, vault, folder, (progress) => {
+        if (progress.totalFiles > 0) {
+          exportingStatus$.next(`Exporting ${progress.completedFiles}/${progress.totalFiles}…`);
+        }
+      });
+
+      store.pushNotification({
+        kind: "info",
+        text: `Exported ${result.exportedFiles} file${result.exportedFiles === 1 ? "" : "s"} to ${folder.name}${result.skippedFiles > 0 ? ` (${result.skippedFiles} missing)` : ""}.`,
+      });
+    } catch (err) {
+      if (!isAbortError(err)) {
+        store.pushNotification({ kind: "error", text: `Batch export failed: ${formatErr(err)}` });
+      }
+    } finally {
+      exportingStatus$.next(null);
+    }
+  };
+
+  const handleDeleteOutput = async (id: string): Promise<void> => {
+    const removed = store.removeOutput(id);
+    if (!removed) return;
+    try {
+      const vault = await vaultPromise;
+      if (removed.kind === "photo") {
+        if (removed.photo.opfsPath) await vault.deletePath(removed.photo.opfsPath);
+      } else {
+        await vault.deletePath(`takes/${removed.take.sessionId}`);
+      }
+      await persistOutputsIndex();
+    } catch (err) {
+      store.pushNotification({ kind: "error", text: `Delete failed: ${formatErr(err)}` });
+    }
+  };
+
+  const handleDeleteStem = async (sessionId: string, stemId: string): Promise<void> => {
+    const { removedStem, takeRemoved } = store.removeStemFromTake(sessionId, stemId);
+    if (!removedStem) return;
+    try {
+      const vault = await vaultPromise;
+      if (takeRemoved) {
+        await vault.deletePath(`takes/${sessionId}`);
+      } else if (removedStem.opfsPath) {
+        await vault.deletePath(removedStem.opfsPath);
+      }
+      await persistOutputsIndex();
+    } catch (err) {
+      store.pushNotification({ kind: "error", text: `Delete stem failed: ${formatErr(err)}` });
+    }
+  };
+
+  const handleClearAllOutputs = async (): Promise<void> => {
+    store.clearOutputs();
+    revokeOpenedPreviewUrls();
+    try {
+      const vault = await vaultPromise;
+      await vault.clearAll();
+      await refreshStorageEstimate();
+      store.pushNotification({ kind: "info", text: "Cleared all recordings from local storage." });
+    } catch (err) {
+      store.pushNotification({ kind: "error", text: `Clear storage failed: ${formatErr(err)}` });
     }
   };
 
@@ -251,11 +519,11 @@ const AppComponent = component(() => {
       const selected = await selectAudioOutputDevice();
       if (selected) {
         await refreshDevices(false);
-        store.setBanner({ kind: "info", text: `Audio output available: ${selected.label}` });
+        store.pushNotification({ kind: "info", text: `Audio output available: ${selected.label}` });
       }
     } catch (err) {
       if (!isAbortError(err)) {
-        store.setBanner({ kind: "error", text: `Output selection failed: ${formatErr(err)}` });
+        store.pushNotification({ kind: "error", text: `Output selection failed: ${formatErr(err)}` });
       }
     }
   };
@@ -272,12 +540,33 @@ const AppComponent = component(() => {
         store.updateSourceState<ScreenSourceState>(sourceId, (s) => ({ ...s, zoomLevel: controller.zoomLevel ?? s.zoomLevel }));
       }
     } catch (err) {
-      store.setBanner({ kind: "error", text: `Tab zoom failed: ${formatErr(err)}` });
+      store.pushNotification({ kind: "error", text: `Tab zoom failed: ${formatErr(err)}` });
     }
   };
 
   const initDevicesEffect$ = new Observable<void>(() => {
     void refreshDevices(false);
+    void (async () => {
+      try {
+        const vault = await vaultPromise;
+        vaultKind$.next(vault.kind);
+        const restored = await loadVaultIndex(vault);
+        if (restored.length > 0) {
+          store.hydrateOutputs(restored);
+        }
+        await refreshStorageEstimate();
+      } catch {
+        // Non-fatal
+      }
+      try {
+        const savedFolder = await loadExportFolderHandle();
+        if (savedFolder) {
+          store.setOutputFolder(savedFolder);
+        }
+      } catch {
+        // Non-fatal
+      }
+    })();
   });
 
   const deviceChangeEffect$ = observeDeviceChanges().pipe(
@@ -299,7 +588,11 @@ const AppComponent = component(() => {
     tap((event) => {
       if (isEditableTarget(event.target)) return;
       if (event.key === "Escape") {
-        store.collapseAll();
+        if (footerDrawer$.value !== "none") {
+          footerDrawer$.next("none");
+        } else {
+          store.collapseAll();
+        }
       } else if (event.code === "Space" && !event.metaKey && !event.ctrlKey && !event.altKey) {
         if (store.transport$.value.status !== "idle" || store.sources$.value.some((e) => e.state$.value.armed && !e.state$.value.ended)) {
           event.preventDefault();
@@ -315,27 +608,99 @@ const AppComponent = component(() => {
   );
 
   const cleanupEffect$ = new Observable<void>(() => {
+    const onBeforeUnload = () => revokeOpenedPreviewUrls();
+    window.addEventListener("beforeunload", onBeforeUnload);
     return () => {
+      window.removeEventListener("beforeunload", onBeforeUnload);
       for (const entry of store.sources$.value) {
         stopSourceEntry(entry, audioEngine);
       }
-      store.clearTakes();
-      store.clearPhotos();
+      revokeOpenedPreviewUrls();
       audioEngine.dispose();
     };
   });
 
-  const bannerView$ = store.banner$.pipe(
-    map((b) =>
-      b
-        ? html`
-            <div class=${b.kind === "error" ? "banner is-error" : "banner"}>
-              <span>${b.text}</span>
-              <button type="button" @click=${() => store.setBanner(null)}>×</button>
+  const footerDrawerView$ = combineLatest([footerDrawer$, store.notifications$]).pipe(
+    map(([drawer, notifications]) => {
+      if (drawer === "none") return nothing;
+      if (drawer === "notifications") {
+        return html`
+          <div class="footer-drawer">
+            <div class="footer-drawer-head">
+              <strong>Notifications (${notifications.length})</strong>
+              <div class="footer-drawer-actions">
+                ${notifications.length > 0 ? html`<button type="button" @click=${() => store.clearNotifications()}>Clear</button>` : nothing}
+                <button type="button" title="Close notifications" @click=${() => footerDrawer$.next("none")}>×</button>
+              </div>
             </div>
-          `
-        : nothing,
-    ),
+            ${
+              notifications.length === 0
+                ? html`<p class="muted drawer-empty">No messages yet.</p>`
+                : html`
+                    <ul class="notification-list">
+                      ${notifications.map(
+                        (item) => html`
+                          <li class=${item.kind === "error" ? "is-error" : ""}>
+                            <span class="mono muted">${formatClockTime(item.timestampMs)}</span>
+                            <span>${item.text}</span>
+                          </li>
+                        `,
+                      )}
+                    </ul>
+                  `
+            }
+          </div>
+        `;
+      }
+      return html`
+        <div class="footer-drawer">
+          <div class="footer-drawer-head">
+            <strong>Keyboard &amp; Controls Help</strong>
+            <button type="button" title="Close help" @click=${() => footerDrawer$.next("none")}>×</button>
+          </div>
+          <ul class="help-list">
+            <li><kbd class="mono">Space</kbd><span>Start or stop parallel recording of all armed sources</span></li>
+            <li><kbd class="mono">P</kbd><span>Capture still photos from all active cameras</span></li>
+            <li><kbd class="mono">Esc</kbd><span>Close bottom panel, or collapse all expanded source rows</span></li>
+            <li><kbd class="mono">Shift + Click</kbd><span>Click a source row header to keep multiple sources expanded</span></li>
+            <li><kbd class="mono">Drag preview</kbd><span>Draw a sharpness &amp; exposure measuring reticle on a camera preview</span></li>
+            <li><kbd class="mono">Scroll / Shift+Scroll</kbd><span>Fine or 5× step adjustment on Focus &amp; Exposure vertical sliders</span></li>
+          </ul>
+        </div>
+      `;
+    }),
+  );
+
+  const footerLatestView$ = combineLatest([store.notifications$, footerDrawer$]).pipe(
+    map(([notifications, drawer]) => {
+      const latest = notifications[0] ?? null;
+      const expanded = drawer === "notifications";
+      if (!latest) {
+        return html`
+          <button
+            type="button"
+            class="footer-btn footer-status muted"
+            title="Click to expand notification history"
+            @click=${() => toggleFooterDrawer("notifications")}
+          >
+            <span>${expanded ? "▾" : "▴"}</span>
+            <span>Ready</span>
+          </button>
+        `;
+      }
+      return html`
+        <button
+          type="button"
+          class=${latest.kind === "error" ? "footer-btn footer-status is-error" : "footer-btn footer-status"}
+          title=${`${latest.text} — click to ${expanded ? "collapse" : "expand"} message history (${notifications.length})`}
+          @click=${() => toggleFooterDrawer("notifications")}
+        >
+          <span class="muted">${expanded ? "▾" : "▴"}</span>
+          <span class="status-text">${latest.text}</span>
+          ${notifications.length > 1 ? html`<span class="mono muted">(${notifications.length})</span>` : nothing}
+        </button>
+      `;
+    }),
   );
 
   const listView$ = store.sources$.pipe(
@@ -397,15 +762,12 @@ const AppComponent = component(() => {
                     onSnapPhoto: (videoEl) => {
                       void handleSnapSource(entry.id, videoEl);
                     },
-                    onUpdateScreenCaptureOptions: (patch) =>
-                      store.updateSourceState<ScreenSourceState>(entry.id, (s) => ({
-                        ...s,
-                        captureOptions: { ...s.captureOptions, ...patch },
-                      })),
                     onRecaptureScreen: () => {
-                      const cur = entry.state$.value as ScreenSourceState;
                       void recaptureScreenSource(entry, {
-                        captureOptions: cur.captureOptions,
+                        captureOptions: {
+                          ...DEFAULT_SCREEN_CAPTURE_OPTIONS,
+                          ...store.displayAudioPrefs$.value,
+                        },
                         audioEngine,
                         defaults: store.recordingDefaults,
                         onTrackEnded: handleTrackEnded,
@@ -414,7 +776,7 @@ const AppComponent = component(() => {
                           if (newAudioEntry) store.addSource(newAudioEntry);
                         })
                         .catch((err) => {
-                          if (!isAbortError(err)) store.setBanner({ kind: "error", text: `Screen re-pick failed: ${formatErr(err)}` });
+                          if (!isAbortError(err)) store.pushNotification({ kind: "error", text: `Screen re-pick failed: ${formatErr(err)}` });
                         });
                     },
                     onUpdateScreenRecording: (patch) => store.updateSourceState<ScreenSourceState>(entry.id, (s) => ({ ...s, ...patch })),
@@ -425,18 +787,18 @@ const AppComponent = component(() => {
                     onSwitchMicDevice: (deviceId) => {
                       void switchMicDevice(entry, deviceId, audioEngine, handleTrackEnded).then(() => refreshDevices(false));
                     },
-                    onUpdateSystemAudioOptions: (patch) =>
-                      store.updateSourceState<AudioSourceState>(entry.id, (s) => ({
-                        ...s,
-                        systemAudioOptions: { ...(s.systemAudioOptions ?? DEFAULT_SYSTEM_AUDIO_OPTIONS), ...patch },
-                      })),
                     onRecaptureSystemAudio: () => {
-                      const cur = entry.state$.value as AudioSourceState;
-                      void recaptureSystemAudioSource(entry, cur.systemAudioOptions ?? DEFAULT_SYSTEM_AUDIO_OPTIONS, audioEngine, handleTrackEnded).catch(
-                        (err) => {
-                          if (!isAbortError(err)) store.setBanner({ kind: "error", text: `Audio re-pick failed: ${formatErr(err)}` });
+                      void recaptureSystemAudioSource(
+                        entry,
+                        {
+                          ...DEFAULT_SYSTEM_AUDIO_OPTIONS,
+                          ...store.displayAudioPrefs$.value,
                         },
-                      );
+                        audioEngine,
+                        handleTrackEnded,
+                      ).catch((err) => {
+                        if (!isAbortError(err)) store.pushNotification({ kind: "error", text: `Audio re-pick failed: ${formatErr(err)}` });
+                      });
                     },
                     onUpdateAudioRecording: (patch) => store.updateSourceState<AudioSourceState>(entry.id, (s) => ({ ...s, ...patch })),
                     onSetAudioGain: (gain) => {
@@ -490,7 +852,10 @@ const AppComponent = component(() => {
       ${TopBar({
         capabilities,
         allowMultipleExpanded$: store.allowMultipleExpanded$,
+        displayAudioPrefs$: store.displayAudioPrefs$,
         outputFolder$: store.outputFolder$,
+        storageUsage$: store.storageUsage$,
+        vaultKind$,
         transport$: store.transport$,
         armedCount$: store.armedCount$,
         cameraCount$: store.cameraCount$,
@@ -514,47 +879,77 @@ const AppComponent = component(() => {
           void handleSnapAllCameras();
         },
         onToggleAllowMultiple: (allow) => store.setAllowMultipleExpanded(allow),
+        onUpdateDisplayAudioPrefs: (patch) => store.setDisplayAudioPrefs(patch),
         onPickOutputFolder: () => {
           void handlePickOutputFolder();
         },
-        onClearOutputFolder: () => store.setOutputFolder(null),
+        onClearOutputFolder: handleClearOutputFolder,
         onSelectAudioOutput: () => {
           void handleSelectAudioOutput();
         },
       })}
-      ${observe(bannerView$)}
 
       <main class="main-scroll">
         ${observe(listView$)}
         ${OutputsPanel({
-          takes$: store.takes$,
-          photos$: store.photos$,
-          hasOutputFolder$,
-          onDownloadStem: (url, filename) => downloadObjectUrl(url, filename),
-          onDownloadManifest: (json, sessionId) => downloadTextFile(json, `${sessionId}_session-manifest.json`),
-          onDeleteTake: (sessionId) => store.removeTake(sessionId),
-          onClearTakes: () => store.clearTakes(),
-          onDownloadPhoto: (photo) => downloadObjectUrl(photo.objectUrl, photo.filename),
-          onSaveAllPhotosToFolder: () => {
-            const folder = store.outputFolder$.value;
-            if (!folder) return;
-            void savePhotosToFolder(store.photos$.value, folder).then((n) => {
-              store.setBanner({ kind: "info", text: `Saved ${n} photo${n === 1 ? "" : "s"} to ${folder.name}` });
-            });
+          outputs$: store.outputs$,
+          exportFolderName$,
+          exportingStatus$,
+          canBatchExport: capabilities.showDirectoryPicker,
+          onOpenStem: handleOpenStem,
+          onOpenPhoto: handleOpenPhoto,
+          onDownloadStem: (stem) => {
+            void handleDownloadStem(stem);
           },
-          onDeletePhoto: (id) => store.removePhoto(id),
-          onClearPhotos: () => store.clearPhotos(),
+          onDownloadPhoto: (photo) => {
+            void handleDownloadPhoto(photo);
+          },
+          onDownloadManifest: (take: RecordedTake) => downloadTextFile(take.manifestJson, `${take.sessionId}_session-manifest.json`),
+          onExportAll: () => {
+            void handleExportOutputs(store.outputs$.value);
+          },
+          onExportItem: (item) => {
+            void handleExportOutputs([item]);
+          },
+          onDeleteOutput: (id) => {
+            void handleDeleteOutput(id);
+          },
+          onDeleteStem: (sessionId, stemId) => {
+            void handleDeleteStem(sessionId, stemId);
+          },
+          onClearAll: () => {
+            void handleClearAllOutputs();
+          },
         })}
       </main>
 
       <footer class="app-footer">
-        <span class="mono muted">Space: Record/Stop · P: Snap All · Esc: Collapse</span>
+        ${observe(footerDrawerView$)}
+        <div class="footer-bar">
+          ${observe(footerLatestView$)}
+          <button
+            type="button"
+            class="footer-btn footer-help mono muted"
+            title="Show keyboard shortcuts and controls help"
+            @click=${() => toggleFooterDrawer("help")}
+          >
+            help
+          </button>
+        </div>
       </footer>
     </div>
   `;
 
   return withEffect(template, initDevicesEffect$, deviceChangeEffect$, timerEffect$, keyboardEffect$, cleanupEffect$);
 });
+
+function formatClockTime(timestampMs: number): string {
+  const d = new Date(timestampMs);
+  const hh = String(d.getHours()).padStart(2, "0");
+  const mm = String(d.getMinutes()).padStart(2, "0");
+  const ss = String(d.getSeconds()).padStart(2, "0");
+  return `${hh}:${mm}:${ss}`;
+}
 
 function isEditableTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;

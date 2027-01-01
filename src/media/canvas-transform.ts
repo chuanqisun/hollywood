@@ -1,4 +1,4 @@
-import { sanitizePhotoSettings } from "../core/camera-constraints";
+import { resolveAutoPhotoEngineOrder, sanitizePhotoSettings } from "../core/camera-constraints";
 import { buildPhotoFilename } from "../core/manifest";
 import { getTransformedDimensions, isIdentityTransform } from "../core/transform";
 import type { CameraSourceState, CapturedPhoto, PhotoCaptureEngine, PhotoFormat, VideoTransform } from "../core/types";
@@ -11,6 +11,115 @@ interface ImageCaptureLike {
 export interface BakedCanvasHandle {
   readonly stream: MediaStream;
   stop(): void;
+}
+
+export interface StagedPhotoCapture {
+  readonly initialPhoto: CapturedPhoto;
+  readonly finalizeBlob: Promise<{ readonly blob: Blob; readonly width: number; readonly height: number; readonly mimeType: string }>;
+}
+
+const IMAGE_ENCODE_WORKER_SOURCE = `
+self.onmessage = async (event) => {
+  const { id, bitmap, width, height, flipH, flipV, rotation, format, quality } = event.data;
+  try {
+    const isQuarter = rotation === 90 || rotation === 270;
+    const outW = isQuarter ? height : width;
+    const outH = isQuarter ? width : height;
+    const canvas = new OffscreenCanvas(outW, outH);
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("OffscreenCanvas 2D context unavailable");
+    ctx.translate(outW / 2, outH / 2);
+    if (rotation) ctx.rotate((rotation * Math.PI) / 180);
+    ctx.scale(flipH ? -1 : 1, flipV ? -1 : 1);
+    ctx.drawImage(bitmap, -width / 2, -height / 2, width, height);
+    bitmap.close();
+    const blob = await canvas.convertToBlob({
+      type: format,
+      quality: format === "image/png" ? undefined : quality,
+    });
+    self.postMessage({ id, blob, width: outW, height: outH, mimeType: blob.type || format });
+  } catch (err) {
+    try { if (bitmap && bitmap.close) bitmap.close(); } catch {}
+    self.postMessage({ id, error: err && err.message ? err.message : String(err) });
+  }
+};
+`;
+
+interface EncodeJobResult {
+  readonly blob: Blob;
+  readonly width: number;
+  readonly height: number;
+  readonly mimeType: string;
+}
+
+let encodeWorker: Worker | null = null;
+let encodeWorkerUrl: string | null = null;
+let nextEncodeJobId = 1;
+const pendingEncodeJobs = new Map<number, { resolve: (res: EncodeJobResult) => void; reject: (err: Error) => void }>();
+
+function getEncodeWorker(): Worker | null {
+  if (typeof Worker !== "function" || typeof OffscreenCanvas !== "function") return null;
+  if (encodeWorker) return encodeWorker;
+  try {
+    encodeWorkerUrl = URL.createObjectURL(new Blob([IMAGE_ENCODE_WORKER_SOURCE], { type: "application/javascript" }));
+    const worker = new Worker(encodeWorkerUrl);
+    worker.onmessage = (event: MessageEvent<{ id: number; blob?: Blob; width?: number; height?: number; mimeType?: string; error?: string }>) => {
+      const job = pendingEncodeJobs.get(event.data.id);
+      if (!job) return;
+      pendingEncodeJobs.delete(event.data.id);
+      if (event.data.error || !event.data.blob) {
+        job.reject(new Error(event.data.error || "Background image encoding failed."));
+      } else {
+        job.resolve({
+          blob: event.data.blob,
+          width: event.data.width ?? 0,
+          height: event.data.height ?? 0,
+          mimeType: event.data.mimeType || "image/png",
+        });
+      }
+    };
+    worker.onerror = () => {
+      for (const [, job] of pendingEncodeJobs) {
+        job.reject(new Error("Image encode worker crashed."));
+      }
+      pendingEncodeJobs.clear();
+      encodeWorker = null;
+    };
+    encodeWorker = worker;
+    return worker;
+  } catch {
+    return null;
+  }
+}
+
+function encodeBitmapInBackground(bitmap: ImageBitmap, transform: VideoTransform | null, format: PhotoFormat, quality: number): Promise<EncodeJobResult> {
+  const t = transform ?? { flipH: false, flipV: false, rotation: 0 as const };
+  const worker = getEncodeWorker();
+  if (worker) {
+    const id = nextEncodeJobId;
+    nextEncodeJobId += 1;
+    return new Promise<EncodeJobResult>((resolve, reject) => {
+      pendingEncodeJobs.set(id, { resolve, reject });
+      worker.postMessage(
+        {
+          id,
+          bitmap,
+          width: bitmap.width,
+          height: bitmap.height,
+          flipH: t.flipH,
+          flipV: t.flipV,
+          rotation: t.rotation,
+          format,
+          quality,
+        },
+        [bitmap],
+      );
+    });
+  }
+
+  return encodeSourceToBlob(bitmap, bitmap.width, bitmap.height, transform, format, quality).finally(() => {
+    bitmap.close();
+  });
 }
 
 export function createBakedCanvasStream(sourceStream: MediaStream, getTransform: () => VideoTransform, targetFps = 30): BakedCanvasHandle {
@@ -83,7 +192,16 @@ export function createBakedCanvasStream(sourceStream: MediaStream, getTransform:
   };
 }
 
-export async function captureStillFromCamera(stream: MediaStream, state: CameraSourceState, videoEl: HTMLVideoElement | null): Promise<CapturedPhoto> {
+interface FrameStageResult {
+  readonly width: number;
+  readonly height: number;
+  readonly mimeType: string;
+  readonly engineUsed: "takePhoto" | "grabFrame" | "canvas";
+  readonly thumbnailDataUrl: string | null;
+  readonly finalizeBlob: Promise<EncodeJobResult>;
+}
+
+export async function captureStillFromCamera(stream: MediaStream, state: CameraSourceState, videoEl: HTMLVideoElement | null): Promise<StagedPhotoCapture> {
   const videoTrack = stream.getVideoTracks()[0];
   if (!videoTrack) {
     throw new Error("Camera has no active video track.");
@@ -93,84 +211,148 @@ export async function captureStillFromCamera(stream: MediaStream, state: CameraS
   const format = state.photoFormat;
   const quality = state.photoQuality;
   const applyTransform = state.photoApplyTransform;
-  const transform = state.transform;
+  const activeTransform = applyTransform ? state.transform : null;
 
   const icCtor = (globalThis as unknown as { ImageCapture?: new (track: MediaStreamTrack) => ImageCaptureLike }).ImageCapture;
   const ic = typeof icCtor === "function" ? new icCtor(videoTrack) : null;
 
-  const tryTakePhoto = async (): Promise<{ blob: Blob; width: number; height: number; mimeType: string; engineUsed: "takePhoto" }> => {
+  const tryGrabFrame = async (): Promise<FrameStageResult> => {
+    if (!ic || typeof ic.grabFrame !== "function") throw new Error("ImageCapture.grabFrame unavailable");
+    const bitmap = await ic.grabFrame();
+    const outDims = getTransformedDimensions(bitmap.width, bitmap.height, activeTransform?.rotation ?? 0);
+    // Draw tiny thumbnail directly from already-captured bitmap (~1 ms), then transfer bitmap zero-copy to worker
+    const thumbnailDataUrl = drawThumbnailDataUrl(bitmap, bitmap.width, bitmap.height, activeTransform);
+    const finalizeBlob = encodeBitmapInBackground(bitmap, activeTransform, format, quality);
+    return {
+      width: outDims.width,
+      height: outDims.height,
+      mimeType: format,
+      engineUsed: "grabFrame",
+      thumbnailDataUrl,
+      finalizeBlob,
+    };
+  };
+
+  const tryCanvas = async (): Promise<FrameStageResult> => {
+    const sourceEl = videoEl && videoEl.readyState >= 2 && videoEl.videoWidth > 0 ? videoEl : await createDetachedVideoFrame(stream);
+    const shouldCleanup = sourceEl !== videoEl;
+    const srcW = sourceEl.videoWidth || state.width || 1280;
+    const srcH = sourceEl.videoHeight || state.height || 720;
+    const outDims = getTransformedDimensions(srcW, srcH, activeTransform?.rotation ?? 0);
+    const thumbnailDataUrl = drawThumbnailDataUrl(sourceEl, srcW, srcH, activeTransform);
+
+    let finalizeBlob: Promise<EncodeJobResult>;
+    if (typeof createImageBitmap === "function") {
+      try {
+        const bitmap = await createImageBitmap(sourceEl);
+        if (shouldCleanup) {
+          sourceEl.pause();
+          sourceEl.srcObject = null;
+        }
+        finalizeBlob = encodeBitmapInBackground(bitmap, activeTransform, format, quality);
+      } catch {
+        finalizeBlob = encodeSourceToBlob(sourceEl, srcW, srcH, activeTransform, format, quality).finally(() => {
+          if (shouldCleanup) {
+            sourceEl.pause();
+            sourceEl.srcObject = null;
+          }
+        });
+      }
+    } else {
+      finalizeBlob = encodeSourceToBlob(sourceEl, srcW, srcH, activeTransform, format, quality).finally(() => {
+        if (shouldCleanup) {
+          sourceEl.pause();
+          sourceEl.srcObject = null;
+        }
+      });
+    }
+
+    return {
+      width: outDims.width,
+      height: outDims.height,
+      mimeType: format,
+      engineUsed: "canvas",
+      thumbnailDataUrl,
+      finalizeBlob,
+    };
+  };
+
+  const tryTakePhoto = async (): Promise<FrameStageResult> => {
     if (!ic || typeof ic.takePhoto !== "function") throw new Error("ImageCapture.takePhoto unavailable");
     const sanitized = sanitizePhotoSettings(state.photoSettings, state.photoCapabilities);
     const rawBlob = Object.keys(sanitized).length > 0 ? await ic.takePhoto(sanitized) : await ic.takePhoto();
+    const needsReencode = (applyTransform && !isIdentityTransform(state.transform)) || (rawBlob.type && rawBlob.type !== format);
 
-    const needsReencode = (applyTransform && !isIdentityTransform(transform)) || (rawBlob.type && rawBlob.type !== format);
-    if (!needsReencode) {
-      const dims = await measureBlobDimensions(rawBlob, state.width, state.height);
-      return { blob: rawBlob, width: dims.width, height: dims.height, mimeType: rawBlob.type || format, engineUsed: "takePhoto" };
-    }
-
-    const bitmap = await createImageBitmap(rawBlob);
-    try {
-      const encoded = await encodeSourceToBlob(bitmap, bitmap.width, bitmap.height, applyTransform ? transform : null, format, quality);
-      return { ...encoded, engineUsed: "takePhoto" };
-    } finally {
-      bitmap.close();
-    }
-  };
-
-  const tryGrabFrame = async (): Promise<{ blob: Blob; width: number; height: number; mimeType: string; engineUsed: "grabFrame" }> => {
-    if (!ic || typeof ic.grabFrame !== "function") throw new Error("ImageCapture.grabFrame unavailable");
-    const bitmap = await ic.grabFrame();
-    try {
-      const encoded = await encodeSourceToBlob(bitmap, bitmap.width, bitmap.height, applyTransform ? transform : null, format, quality);
-      return { ...encoded, engineUsed: "grabFrame" };
-    } finally {
-      bitmap.close();
-    }
-  };
-
-  const tryCanvas = async (): Promise<{ blob: Blob; width: number; height: number; mimeType: string; engineUsed: "canvas" }> => {
-    const sourceEl = videoEl && videoEl.readyState >= 2 && videoEl.videoWidth > 0 ? videoEl : await createDetachedVideoFrame(stream);
-    const shouldCleanup = sourceEl !== videoEl;
-    try {
-      const encoded = await encodeSourceToBlob(
-        sourceEl,
-        sourceEl.videoWidth || state.width || 1280,
-        sourceEl.videoHeight || state.height || 720,
-        applyTransform ? transform : null,
-        format,
-        quality,
-      );
-      return { ...encoded, engineUsed: "canvas" };
-    } finally {
-      if (shouldCleanup) {
-        sourceEl.pause();
-        sourceEl.srcObject = null;
+    if (typeof createImageBitmap === "function") {
+      const bitmap = await createImageBitmap(rawBlob);
+      const outDims = getTransformedDimensions(bitmap.width, bitmap.height, activeTransform?.rotation ?? 0);
+      const thumbnailDataUrl = drawThumbnailDataUrl(bitmap, bitmap.width, bitmap.height, activeTransform);
+      if (!needsReencode) {
+        const width = bitmap.width;
+        const height = bitmap.height;
+        bitmap.close();
+        const mimeType = rawBlob.type || format;
+        return {
+          width,
+          height,
+          mimeType,
+          engineUsed: "takePhoto",
+          thumbnailDataUrl,
+          finalizeBlob: Promise.resolve({ blob: rawBlob, width, height, mimeType }),
+        };
       }
+      const finalizeBlob = encodeBitmapInBackground(bitmap, activeTransform, format, quality);
+      return {
+        width: outDims.width,
+        height: outDims.height,
+        mimeType: format,
+        engineUsed: "takePhoto",
+        thumbnailDataUrl,
+        finalizeBlob,
+      };
     }
+
+    const mimeType = rawBlob.type || format;
+    return {
+      width: state.width,
+      height: state.height,
+      mimeType,
+      engineUsed: "takePhoto",
+      thumbnailDataUrl: null,
+      finalizeBlob: Promise.resolve({ blob: rawBlob, width: state.width, height: state.height, mimeType }),
+    };
   };
 
-  const captured = await executePhotoPipeline(engine, tryTakePhoto, tryGrabFrame, tryCanvas);
-  const now = new Date();
-  const filename = buildPhotoFilename(state.label, captured.mimeType as PhotoFormat, now);
+  const staged = await executePhotoPipeline(engine, state.photoSettings, {
+    takePhoto: tryTakePhoto,
+    grabFrame: tryGrabFrame,
+    canvas: tryCanvas,
+  });
 
-  return {
+  const now = new Date();
+  const filename = buildPhotoFilename(state.label, staged.mimeType as PhotoFormat, now);
+
+  const initialPhoto: CapturedPhoto = {
     id: `photo-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
     sourceId: state.id,
     sourceLabel: state.label,
     filename,
-    mimeType: captured.mimeType,
-    width: captured.width,
-    height: captured.height,
-    sizeBytes: captured.blob.size,
-    engineUsed: captured.engineUsed,
-    transform,
+    mimeType: staged.mimeType,
+    width: staged.width,
+    height: staged.height,
+    sizeBytes: 0,
+    engineUsed: staged.engineUsed,
+    transform: state.transform,
     transformApplied: applyTransform,
     capturedAtIso: now.toISOString(),
-    objectUrl: URL.createObjectURL(captured.blob),
-    blob: captured.blob,
+    opfsPath: null,
+    thumbnailDataUrl: staged.thumbnailDataUrl,
+    objectUrl: null,
+    blob: null,
     settingsSnapshot: state.rawSettings,
   };
+
+  return { initialPhoto, finalizeBlob: staged.finalizeBlob };
 }
 
 export async function captureStillFromVideoElement(
@@ -179,56 +361,194 @@ export async function captureStillFromVideoElement(
   stream: MediaStream,
   transform: VideoTransform,
   videoEl: HTMLVideoElement | null,
-): Promise<CapturedPhoto> {
+  format: PhotoFormat = "image/png",
+  quality = 0.92,
+): Promise<StagedPhotoCapture> {
   const el = videoEl && videoEl.readyState >= 2 && videoEl.videoWidth > 0 ? videoEl : await createDetachedVideoFrame(stream);
   const shouldCleanup = el !== videoEl;
-  try {
-    const encoded = await encodeSourceToBlob(el, el.videoWidth || 1280, el.videoHeight || 720, transform, "image/png", 0.92);
-    const now = new Date();
-    return {
-      id: `photo-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-      sourceId,
-      sourceLabel,
-      filename: buildPhotoFilename(sourceLabel, "image/png", now),
-      mimeType: encoded.mimeType,
-      width: encoded.width,
-      height: encoded.height,
-      sizeBytes: encoded.blob.size,
-      engineUsed: "canvas",
-      transform,
-      transformApplied: !isIdentityTransform(transform),
-      capturedAtIso: now.toISOString(),
-      objectUrl: URL.createObjectURL(encoded.blob),
-      blob: encoded.blob,
-      settingsSnapshot: null,
-    };
-  } finally {
-    if (shouldCleanup) {
-      el.pause();
-      el.srcObject = null;
+  const srcW = el.videoWidth || 1280;
+  const srcH = el.videoHeight || 720;
+  const outDims = getTransformedDimensions(srcW, srcH, transform.rotation);
+  const thumbnailDataUrl = drawThumbnailDataUrl(el, srcW, srcH, transform);
+
+  let finalizeBlob: Promise<EncodeJobResult>;
+  if (typeof createImageBitmap === "function") {
+    try {
+      const bitmap = await createImageBitmap(el);
+      if (shouldCleanup) {
+        el.pause();
+        el.srcObject = null;
+      }
+      finalizeBlob = encodeBitmapInBackground(bitmap, transform, format, quality);
+    } catch {
+      finalizeBlob = encodeSourceToBlob(el, srcW, srcH, transform, format, quality).finally(() => {
+        if (shouldCleanup) {
+          el.pause();
+          el.srcObject = null;
+        }
+      });
     }
+  } else {
+    finalizeBlob = encodeSourceToBlob(el, srcW, srcH, transform, format, quality).finally(() => {
+      if (shouldCleanup) {
+        el.pause();
+        el.srcObject = null;
+      }
+    });
+  }
+
+  const now = new Date();
+  const initialPhoto: CapturedPhoto = {
+    id: `photo-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    sourceId,
+    sourceLabel,
+    filename: buildPhotoFilename(sourceLabel, format, now),
+    mimeType: format,
+    width: outDims.width,
+    height: outDims.height,
+    sizeBytes: 0,
+    engineUsed: "canvas",
+    transform,
+    transformApplied: !isIdentityTransform(transform),
+    capturedAtIso: now.toISOString(),
+    opfsPath: null,
+    thumbnailDataUrl,
+    objectUrl: null,
+    blob: null,
+    settingsSnapshot: null,
+  };
+
+  return { initialPhoto, finalizeBlob };
+}
+
+export async function captureVideoStreamThumbnail(stream: MediaStream, transform: VideoTransform | null): Promise<string | null> {
+  const track = stream.getVideoTracks()[0];
+  if (!track || track.readyState !== "live") return null;
+
+  const icCtor = (globalThis as unknown as { ImageCapture?: new (t: MediaStreamTrack) => ImageCaptureLike }).ImageCapture;
+  if (typeof icCtor === "function") {
+    try {
+      const ic = new icCtor(track);
+      if (typeof ic.grabFrame === "function") {
+        const bitmap = await ic.grabFrame();
+        try {
+          return drawThumbnailDataUrl(bitmap, bitmap.width, bitmap.height, transform);
+        } finally {
+          bitmap.close();
+        }
+      }
+    } catch {
+      // Fallback to detached video element
+    }
+  }
+
+  try {
+    const video = await createDetachedVideoFrame(stream);
+    try {
+      if (video.videoWidth > 0 && video.videoHeight > 0) {
+        return drawThumbnailDataUrl(video, video.videoWidth, video.videoHeight, transform);
+      }
+      return null;
+    } finally {
+      video.pause();
+      video.srcObject = null;
+    }
+  } catch {
+    return null;
+  }
+}
+
+export async function captureVideoBlobThumbnail(blob: Blob, transform: VideoTransform | null = null): Promise<string | null> {
+  const url = URL.createObjectURL(blob);
+  const video = document.createElement("video");
+  video.muted = true;
+  video.playsInline = true;
+  video.preload = "auto";
+  video.src = url;
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const timeout = setTimeout(() => reject(new Error("Thumbnail timeout")), 3000);
+      video.onloadeddata = () => {
+        clearTimeout(timeout);
+        resolve();
+      };
+      video.onerror = () => {
+        clearTimeout(timeout);
+        reject(new Error("Thumbnail video error"));
+      };
+    });
+    if (video.videoWidth <= 0 || video.videoHeight <= 0) return null;
+    return drawThumbnailDataUrl(video, video.videoWidth, video.videoHeight, transform);
+  } catch {
+    return null;
+  } finally {
+    video.pause();
+    video.removeAttribute("src");
+    video.load();
+    URL.revokeObjectURL(url);
+  }
+}
+
+function drawThumbnailDataUrl(
+  source: CanvasImageSource,
+  srcWidth: number,
+  srcHeight: number,
+  transform: VideoTransform | null,
+  maxW = 192,
+  maxH = 108,
+): string | null {
+  const t = transform ?? { flipH: false, flipV: false, rotation: 0 as const };
+  const oriented = getTransformedDimensions(srcWidth, srcHeight, t.rotation);
+  const scale = Math.min(1, maxW / Math.max(1, oriented.width), maxH / Math.max(1, oriented.height));
+  const outW = Math.max(16, Math.round(oriented.width * scale));
+  const outH = Math.max(16, Math.round(oriented.height * scale));
+  const drawW = Math.max(1, Math.round(srcWidth * scale));
+  const drawH = Math.max(1, Math.round(srcHeight * scale));
+
+  const canvas = document.createElement("canvas");
+  canvas.width = outW;
+  canvas.height = outH;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+
+  ctx.save();
+  ctx.translate(outW / 2, outH / 2);
+  if (t.rotation !== 0) {
+    ctx.rotate((t.rotation * Math.PI) / 180);
+  }
+  ctx.scale(t.flipH ? -1 : 1, t.flipV ? -1 : 1);
+  ctx.drawImage(source, -drawW / 2, -drawH / 2, drawW, drawH);
+  ctx.restore();
+
+  try {
+    return canvas.toDataURL("image/jpeg", 0.78);
+  } catch {
+    return null;
   }
 }
 
 async function executePhotoPipeline(
   engine: PhotoCaptureEngine,
-  tryTakePhoto: () => Promise<{ blob: Blob; width: number; height: number; mimeType: string; engineUsed: "takePhoto" }>,
-  tryGrabFrame: () => Promise<{ blob: Blob; width: number; height: number; mimeType: string; engineUsed: "grabFrame" }>,
-  tryCanvas: () => Promise<{ blob: Blob; width: number; height: number; mimeType: string; engineUsed: "canvas" }>,
-): Promise<{ blob: Blob; width: number; height: number; mimeType: string; engineUsed: "takePhoto" | "grabFrame" | "canvas" }> {
-  if (engine === "takePhoto") return tryTakePhoto();
-  if (engine === "grabFrame") return tryGrabFrame();
-  if (engine === "canvas") return tryCanvas();
-
-  try {
-    return await tryTakePhoto();
-  } catch {
+  settings: CameraSourceState["photoSettings"],
+  runners: {
+    readonly takePhoto: () => Promise<FrameStageResult>;
+    readonly grabFrame: () => Promise<FrameStageResult>;
+    readonly canvas: () => Promise<FrameStageResult>;
+  },
+): Promise<FrameStageResult> {
+  if (engine !== "auto") {
+    return runners[engine]();
+  }
+  const order = resolveAutoPhotoEngineOrder(settings);
+  let lastErr: unknown;
+  for (const step of order) {
     try {
-      return await tryGrabFrame();
-    } catch {
-      return tryCanvas();
+      return await runners[step]();
+    } catch (err) {
+      lastErr = err;
     }
   }
+  throw lastErr instanceof Error ? lastErr : new Error("All still photo engines failed.");
 }
 
 function drawTransformedImage(
@@ -258,7 +578,7 @@ async function encodeSourceToBlob(
   transform: VideoTransform | null,
   format: PhotoFormat,
   quality: number,
-): Promise<{ blob: Blob; width: number; height: number; mimeType: string }> {
+): Promise<EncodeJobResult> {
   const dims = getTransformedDimensions(srcWidth, srcHeight, transform?.rotation ?? 0);
   const canvas = document.createElement("canvas");
   canvas.width = dims.width;
@@ -272,20 +592,6 @@ async function encodeSourceToBlob(
   });
 
   return { blob, width: dims.width, height: dims.height, mimeType: blob.type || format };
-}
-
-async function measureBlobDimensions(blob: Blob, fallbackW: number, fallbackH: number): Promise<{ width: number; height: number }> {
-  if (typeof createImageBitmap !== "function") {
-    return { width: fallbackW, height: fallbackH };
-  }
-  try {
-    const bm = await createImageBitmap(blob);
-    const result = { width: bm.width, height: bm.height };
-    bm.close();
-    return result;
-  } catch {
-    return { width: fallbackW, height: fallbackH };
-  }
 }
 
 async function createDetachedVideoFrame(stream: MediaStream): Promise<HTMLVideoElement> {

@@ -1,13 +1,17 @@
 import { BehaviorSubject, distinctUntilChanged, map, type Observable } from "rxjs";
+import { createPhotoFeedItem, createTakeFeedItem, sortOutputFeedNewestFirst } from "./output-feed";
 import type {
   CapturedPhoto,
   DeviceOption,
   DirectoryHandleLike,
   EnvironmentCapabilities,
+  OutputFeedItem,
+  RecordedStem,
   RecordedTake,
   RecordingDefaults,
   SourceEntry,
   SourceState,
+  StorageUsageEstimate,
   TransportState,
 } from "./types";
 
@@ -16,26 +20,42 @@ export interface RecorderStoreDeps {
   readonly revokeObjectUrl?: (url: string) => void;
 }
 
-export interface StatusBanner {
+export interface StatusNotification {
+  readonly id: number;
   readonly kind: "info" | "error";
   readonly text: string;
+  readonly timestampMs: number;
 }
+
+export interface DisplayAudioPrefs {
+  readonly restrictOwnAudio: boolean;
+  readonly suppressLocalAudioPlayback: boolean;
+}
+
+export const DEFAULT_DISPLAY_AUDIO_PREFS: DisplayAudioPrefs = {
+  restrictOwnAudio: true,
+  suppressLocalAudioPlayback: false,
+};
+
+export const MAX_NOTIFICATION_HISTORY = 100;
 
 export interface RecorderStore {
   readonly sources$: BehaviorSubject<readonly SourceEntry[]>;
   readonly expandedIds$: BehaviorSubject<readonly string[]>;
   readonly allowMultipleExpanded$: BehaviorSubject<boolean>;
+  readonly displayAudioPrefs$: BehaviorSubject<DisplayAudioPrefs>;
   readonly recordingDefaults: RecordingDefaults;
   readonly outputFolder$: BehaviorSubject<DirectoryHandleLike | null>;
+  readonly storageUsage$: BehaviorSubject<StorageUsageEstimate | null>;
   readonly transport$: BehaviorSubject<TransportState>;
-  readonly takes$: BehaviorSubject<readonly RecordedTake[]>;
-  readonly photos$: BehaviorSubject<readonly CapturedPhoto[]>;
-  readonly banner$: BehaviorSubject<StatusBanner | null>;
+  readonly outputs$: BehaviorSubject<readonly OutputFeedItem[]>;
+  readonly notifications$: BehaviorSubject<readonly StatusNotification[]>;
 
   // Derived observables
   readonly armedCount$: Observable<number>;
   readonly cameraCount$: Observable<number>;
   readonly isRecordingOrPaused$: Observable<boolean>;
+  readonly latestNotification$: Observable<StatusNotification | null>;
 
   // Actions
   addSource(entry: SourceEntry, options?: { readonly expand?: boolean }): void;
@@ -45,15 +65,19 @@ export interface RecorderStore {
   toggleExpand(id: string, multiOverride?: boolean): void;
   collapseAll(): void;
   setAllowMultipleExpanded(allow: boolean): void;
+  setDisplayAudioPrefs(patch: Partial<DisplayAudioPrefs>): void;
   setOutputFolder(folder: DirectoryHandleLike | null): void;
+  setStorageUsage(usage: StorageUsageEstimate | null): void;
   setTransport(patch: Partial<TransportState>): void;
-  addTake(take: RecordedTake): void;
-  removeTake(sessionId: string): void;
-  clearTakes(): void;
-  addPhoto(photo: CapturedPhoto): void;
-  removePhoto(photoId: string): void;
-  clearPhotos(): void;
-  setBanner(banner: StatusBanner | null): void;
+  hydrateOutputs(items: readonly OutputFeedItem[]): void;
+  addTake(take: RecordedTake, createdAtMs?: number): void;
+  addPhoto(photo: CapturedPhoto, createdAtMs?: number): void;
+  updatePhoto(photoId: string, updater: (prev: CapturedPhoto) => CapturedPhoto): void;
+  removeOutput(id: string): OutputFeedItem | null;
+  removeStemFromTake(sessionId: string, stemId: string): { readonly removedStem: RecordedStem | null; readonly takeRemoved: boolean };
+  clearOutputs(): readonly OutputFeedItem[];
+  pushNotification(notification: { readonly kind: "info" | "error"; readonly text: string }, nowMs?: number): void;
+  clearNotifications(): void;
 }
 
 export function createRecordingDefaults(capabilities: EnvironmentCapabilities): RecordingDefaults {
@@ -105,11 +129,13 @@ export function createRecorderStore(deps: RecorderStoreDeps): RecorderStore {
   const sources$ = new BehaviorSubject<readonly SourceEntry[]>([]);
   const expandedIds$ = new BehaviorSubject<readonly string[]>([]);
   const allowMultipleExpanded$ = new BehaviorSubject<boolean>(false);
+  const displayAudioPrefs$ = new BehaviorSubject<DisplayAudioPrefs>(DEFAULT_DISPLAY_AUDIO_PREFS);
   const outputFolder$ = new BehaviorSubject<DirectoryHandleLike | null>(null);
+  const storageUsage$ = new BehaviorSubject<StorageUsageEstimate | null>(null);
   const transport$ = new BehaviorSubject<TransportState>(INITIAL_TRANSPORT_STATE);
-  const takes$ = new BehaviorSubject<readonly RecordedTake[]>([]);
-  const photos$ = new BehaviorSubject<readonly CapturedPhoto[]>([]);
-  const banner$ = new BehaviorSubject<StatusBanner | null>(null);
+  const outputs$ = new BehaviorSubject<readonly OutputFeedItem[]>([]);
+  const notifications$ = new BehaviorSubject<readonly StatusNotification[]>([]);
+  let nextNotificationId = 1;
 
   const armedCount$ = sources$.pipe(
     map((entries) => entries.filter((e) => e.state$.value.armed && !e.state$.value.ended).length),
@@ -125,6 +151,21 @@ export function createRecorderStore(deps: RecorderStoreDeps): RecorderStore {
     map((t) => t.status === "recording" || t.status === "paused"),
     distinctUntilChanged(),
   );
+
+  const latestNotification$ = notifications$.pipe(
+    map((list) => list[0] ?? null),
+    distinctUntilChanged(),
+  );
+
+  const revokeOutputItemUrls = (item: OutputFeedItem): void => {
+    if (item.kind === "photo") {
+      if (item.photo.objectUrl) revokeUrl(item.photo.objectUrl);
+      return;
+    }
+    for (const stem of item.take.stems) {
+      if (stem.objectUrl) revokeUrl(stem.objectUrl);
+    }
+  };
 
   const addSource = (entry: SourceEntry, options?: { readonly expand?: boolean }): void => {
     sources$.next([...sources$.value, entry]);
@@ -202,71 +243,125 @@ export function createRecorderStore(deps: RecorderStoreDeps): RecorderStore {
     }
   };
 
+  const setDisplayAudioPrefs = (patch: Partial<DisplayAudioPrefs>): void => {
+    displayAudioPrefs$.next({ ...displayAudioPrefs$.value, ...patch });
+  };
+
   const setOutputFolder = (folder: DirectoryHandleLike | null): void => {
     outputFolder$.next(folder);
+  };
+
+  const setStorageUsage = (usage: StorageUsageEstimate | null): void => {
+    storageUsage$.next(usage);
   };
 
   const setTransport = (patch: Partial<TransportState>): void => {
     transport$.next({ ...transport$.value, ...patch });
   };
 
-  const addTake = (take: RecordedTake): void => {
-    takes$.next([take, ...takes$.value]);
+  const hydrateOutputs = (items: readonly OutputFeedItem[]): void => {
+    outputs$.next(sortOutputFeedNewestFirst(items));
   };
 
-  const removeTake = (sessionId: string): void => {
-    const target = takes$.value.find((t) => t.sessionId === sessionId);
-    if (!target) return;
-    for (const stem of target.stems) {
-      if (stem.objectUrl) revokeUrl(stem.objectUrl);
+  const addTake = (take: RecordedTake, createdAtMs?: number): void => {
+    const item = createTakeFeedItem(take, createdAtMs);
+    outputs$.next(sortOutputFeedNewestFirst([item, ...outputs$.value.filter((x) => x.id !== item.id)]));
+  };
+
+  const addPhoto = (photo: CapturedPhoto, createdAtMs?: number): void => {
+    const item = createPhotoFeedItem(photo, createdAtMs);
+    outputs$.next(sortOutputFeedNewestFirst([item, ...outputs$.value.filter((x) => x.id !== item.id)]));
+  };
+
+  const updatePhoto = (photoId: string, updater: (prev: CapturedPhoto) => CapturedPhoto): void => {
+    let changed = false;
+    const next = outputs$.value.map((item) => {
+      if (item.kind !== "photo" || item.id !== photoId) return item;
+      const updated = updater(item.photo);
+      if (updated === item.photo) return item;
+      changed = true;
+      return { ...item, photo: updated };
+    });
+    if (changed) {
+      outputs$.next(next);
     }
-    takes$.next(takes$.value.filter((t) => t.sessionId !== sessionId));
   };
 
-  const clearTakes = (): void => {
-    for (const take of takes$.value) {
-      for (const stem of take.stems) {
-        if (stem.objectUrl) revokeUrl(stem.objectUrl);
-      }
+  const removeOutput = (id: string): OutputFeedItem | null => {
+    const target = outputs$.value.find((item) => item.id === id) ?? null;
+    if (!target) return null;
+    revokeOutputItemUrls(target);
+    outputs$.next(outputs$.value.filter((item) => item.id !== id));
+    return target;
+  };
+
+  const removeStemFromTake = (sessionId: string, stemId: string): { readonly removedStem: RecordedStem | null; readonly takeRemoved: boolean } => {
+    const target = outputs$.value.find((item) => item.kind === "take" && item.id === sessionId);
+    if (!target || target.kind !== "take") {
+      return { removedStem: null, takeRemoved: false };
     }
-    takes$.next([]);
-  };
-
-  const addPhoto = (photo: CapturedPhoto): void => {
-    photos$.next([photo, ...photos$.value]);
-  };
-
-  const removePhoto = (photoId: string): void => {
-    const target = photos$.value.find((p) => p.id === photoId);
-    if (!target) return;
-    revokeUrl(target.objectUrl);
-    photos$.next(photos$.value.filter((p) => p.id !== photoId));
-  };
-
-  const clearPhotos = (): void => {
-    for (const photo of photos$.value) {
-      revokeUrl(photo.objectUrl);
+    const stem = target.take.stems.find((s) => s.id === stemId) ?? null;
+    if (!stem) {
+      return { removedStem: null, takeRemoved: false };
     }
-    photos$.next([]);
+    if (stem.objectUrl) revokeUrl(stem.objectUrl);
+
+    const remaining = target.take.stems.filter((s) => s.id !== stemId);
+    if (remaining.length === 0) {
+      outputs$.next(outputs$.value.filter((item) => item.id !== sessionId));
+      return { removedStem: stem, takeRemoved: true };
+    }
+
+    const updatedTake: RecordedTake = {
+      ...target.take,
+      stems: remaining,
+    };
+    outputs$.next(outputs$.value.map((item) => (item.id === sessionId ? { ...target, take: updatedTake } : item)));
+    return { removedStem: stem, takeRemoved: false };
   };
 
-  const setBanner = (banner: StatusBanner | null): void => {
-    banner$.next(banner);
+  const clearOutputs = (): readonly OutputFeedItem[] => {
+    const prev = outputs$.value;
+    for (const item of prev) {
+      revokeOutputItemUrls(item);
+    }
+    outputs$.next([]);
+    return prev;
+  };
+
+  const pushNotification = (notification: { readonly kind: "info" | "error"; readonly text: string }, nowMs = Date.now()): void => {
+    const entry: StatusNotification = {
+      id: nextNotificationId,
+      kind: notification.kind,
+      text: notification.text,
+      timestampMs: nowMs,
+    };
+    nextNotificationId += 1;
+    const next = [entry, ...notifications$.value];
+    notifications$.next(next.length > MAX_NOTIFICATION_HISTORY ? next.slice(0, MAX_NOTIFICATION_HISTORY) : next);
+  };
+
+  const clearNotifications = (): void => {
+    if (notifications$.value.length > 0) {
+      notifications$.next([]);
+    }
   };
 
   return {
     sources$,
     expandedIds$,
     allowMultipleExpanded$,
+    displayAudioPrefs$,
     recordingDefaults,
     outputFolder$,
+    storageUsage$,
     transport$,
-    takes$,
-    photos$,
-    banner$,
+    outputs$,
+    notifications$,
     armedCount$,
     cameraCount$,
     isRecordingOrPaused$,
+    latestNotification$,
     addSource,
     removeSource,
     moveSource,
@@ -274,14 +369,18 @@ export function createRecorderStore(deps: RecorderStoreDeps): RecorderStore {
     toggleExpand,
     collapseAll,
     setAllowMultipleExpanded,
+    setDisplayAudioPrefs,
     setOutputFolder,
+    setStorageUsage,
     setTransport,
+    hydrateOutputs,
     addTake,
-    removeTake,
-    clearTakes,
     addPhoto,
-    removePhoto,
-    clearPhotos,
-    setBanner,
+    updatePhoto,
+    removeOutput,
+    removeStemFromTake,
+    clearOutputs,
+    pushNotification,
+    clearNotifications,
   };
 }

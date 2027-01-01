@@ -201,6 +201,17 @@ export function parseCameraCapabilities(raw: Record<string, unknown> | null): re
   });
 }
 
+export function formatCameraModeLabel(mode: string, allOptions?: readonly string[]): string {
+  if (mode === "continuous") {
+    return allOptions?.includes("auto") ? "Auto (Continuous)" : "Auto";
+  }
+  if (mode === "auto") return "Auto";
+  if (mode === "manual") return "Manual";
+  if (mode === "single-shot") return "Single-shot";
+  if (mode === "none") return "Off";
+  return mode;
+}
+
 export function extractCameraControlValues(rawSettings: Record<string, unknown> | null): CameraControlValues {
   if (!rawSettings) return {};
   const values: Record<string, unknown> = {};
@@ -275,6 +286,16 @@ export function parsePhotoCapabilities(raw: Record<string, unknown> | null): Pho
 
   if (!imageWidth && !imageHeight && !fillLightMode && !redEyeReduction) return null;
   return { imageWidth, imageHeight, fillLightMode, redEyeReduction };
+}
+
+export function resolveAutoPhotoEngineOrder(settings: PhotoSettingsInput): readonly ("takePhoto" | "grabFrame" | "canvas")[] {
+  const needsStillHardware = Boolean(
+    settings.fillLightMode ||
+    typeof settings.redEyeReduction === "boolean" ||
+    typeof settings.imageWidth === "number" ||
+    typeof settings.imageHeight === "number",
+  );
+  return needsStillHardware ? ["takePhoto", "grabFrame", "canvas"] : ["grabFrame", "canvas", "takePhoto"];
 }
 
 export function sanitizePhotoSettings(input: PhotoSettingsInput, caps: PhotoCapabilitiesSummary | null): Record<string, unknown> {

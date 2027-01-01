@@ -1,7 +1,8 @@
 import { html, nothing } from "lit-html";
 import { createRef, ref } from "lit-html/directives/ref.js";
-import { combineLatest, distinctUntilChanged, map, Observable } from "rxjs";
+import { BehaviorSubject, combineLatest, distinctUntilChanged, map, Observable } from "rxjs";
 import {
+  formatCameraModeLabel,
   getSupportedCameraDimensions,
   getSupportedCameraFps,
   parseCameraCapabilities,
@@ -9,6 +10,7 @@ import {
   type CameraControlKey,
 } from "../core/camera-constraints";
 import { createVideoBinding } from "../core/video-binding";
+import { CameraAssistOverlay } from "./camera-assist-overlay.component";
 import { IDENTITY_TRANSFORM, buildCssTransform, buildFfmpegFilter, computePreviewFitScale, rotateTransform, toggleFlipH, toggleFlipV } from "../core/transform";
 import type {
   CameraSourceState,
@@ -54,6 +56,7 @@ export const CameraPanel = component((props: CameraPanelProps) => {
   const customWidthRef = createRef<HTMLInputElement>();
   const customHeightRef = createRef<HTMLInputElement>();
   const customFpsRef = createRef<HTMLSelectElement>();
+  const isPreviewHovered$ = new BehaviorSubject<boolean>(false);
 
   const state$ = props.entry.state$ as Observable<CameraSourceState>;
 
@@ -233,7 +236,7 @@ export const CameraPanel = component((props: CameraPanelProps) => {
                           <label class="control-row">
                             ${labelNode}
                             <select @change=${(e: Event) => props.onApplyControl(key, (e.target as HTMLSelectElement).value)}>
-                              ${item.options.map((opt) => html`<option value=${opt} ?selected=${cur === opt}>${opt}</option>`)}
+                              ${item.options.map((opt) => html`<option value=${opt} ?selected=${cur === opt}>${formatCameraModeLabel(opt, item.options)}</option>`)}
                             </select>
                           </label>
                         `;
@@ -337,9 +340,17 @@ export const CameraPanel = component((props: CameraPanelProps) => {
   const template = html`
     <div class="camera-panel">
       <div class="preview-col">
-        <div class="preview-stage" ${ref(stageRef)}>
+        <div class="preview-stage" ${ref(stageRef)} @pointerenter=${() => isPreviewHovered$.next(true)} @pointerleave=${() => isPreviewHovered$.next(false)}>
           <video ${ref(attachVideoRef)} autoplay playsinline muted ?hidden=${observe(previewPaused$)} style=${observe(previewTransformStyle$)}></video>
           <div class="paused-note mono" ?hidden=${observe(previewPaused$.pipe(map((s) => !s)))}>Preview paused while recording (stream active)</div>
+          ${CameraAssistOverlay({
+            entry: props.entry,
+            getVideoElement: () => videoBinding.element$.value as HTMLVideoElement | null,
+            getStageElement: () => stageRef.value ?? null,
+            isHovered$: isPreviewHovered$,
+            previewPaused$,
+            onApplyControl: props.onApplyControl,
+          })}
         </div>
 
         <div class="inline-row">
@@ -517,7 +528,7 @@ export const CameraPanel = component((props: CameraPanelProps) => {
                 )}
                 @change=${(e: Event) => props.onUpdatePhotoConfig({ photoEngine: (e.target as HTMLSelectElement).value as PhotoCaptureEngine })}
               >
-                <option value="auto">Auto (ImageCapture → Canvas)</option>
+                <option value="auto">Auto (Instant frame)</option>
                 <option value="takePhoto">takePhoto()</option>
                 <option value="grabFrame">grabFrame()</option>
                 <option value="canvas">Canvas frame</option>
@@ -535,8 +546,8 @@ export const CameraPanel = component((props: CameraPanelProps) => {
                 )}
                 @change=${(e: Event) => props.onUpdatePhotoConfig({ photoFormat: (e.target as HTMLSelectElement).value as PhotoFormat })}
               >
+                <option value="image/jpeg" title="Joint Photographic Experts Group (fast, compact default for camera)">JPEG</option>
                 <option value="image/png" title="Portable Network Graphics (lossless)">PNG</option>
-                <option value="image/jpeg" title="Joint Photographic Experts Group">JPEG</option>
                 <option value="image/webp" title="Web Picture format">WebP</option>
               </select>
             </label>

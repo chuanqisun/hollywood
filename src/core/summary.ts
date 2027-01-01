@@ -1,3 +1,4 @@
+import { formatCameraModeLabel } from "./camera-constraints";
 import { formatTransformSummary } from "./transform";
 import type { SourceState } from "./types";
 
@@ -21,7 +22,9 @@ export function formatSourceSummaryTokens(s: SourceState): readonly SummaryToken
     const tx = formatTransformSummary(s.transform);
     if (tx !== "0°") tokens.push({ text: `tx:${tx}`, title: "Preview transform (H = Flip Horizontally, V = Flip Vertically, rotation degrees)" });
     if (s.pausePreviewOnRec) tokens.push({ text: "preview off on rec", title: "Preview playback pauses during recording to save CPU/GPU" });
-    if (s.controls.focusMode) tokens.push({ text: `focus:${s.controls.focusMode}`, title: "Camera focus mode" });
+    if (s.controls.focusMode) {
+      tokens.push({ text: `focus:${formatCameraModeLabel(s.controls.focusMode).toLowerCase()}`, title: "Camera focus mode" });
+    }
     if (typeof s.controls.colorTemperature === "number") {
       tokens.push({ text: `${s.controls.colorTemperature}K`, title: "White balance color temperature in Kelvin" });
     }

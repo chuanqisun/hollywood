@@ -8,10 +8,12 @@ import {
   clampRangeValue,
   doesTrackMatchDimensions,
   extractCameraControlValues,
+  formatCameraModeLabel,
   getSupportedCameraDimensions,
   getSupportedCameraFps,
   parseCameraCapabilities,
   parsePhotoCapabilities,
+  resolveAutoPhotoEngineOrder,
   sanitizePhotoSettings,
 } from "./camera-constraints";
 
@@ -140,5 +142,14 @@ describe("camera constraints & capabilities", () => {
       focusMode: "manual",
       torch: false,
     });
+
+    expect(formatCameraModeLabel("continuous", ["continuous", "manual"])).toBe("Auto");
+    expect(formatCameraModeLabel("continuous", ["auto", "continuous", "manual"])).toBe("Auto (Continuous)");
+    expect(formatCameraModeLabel("manual")).toBe("Manual");
+    expect(formatCameraModeLabel("single-shot")).toBe("Single-shot");
+
+    expect(resolveAutoPhotoEngineOrder({})).toEqual(["grabFrame", "canvas", "takePhoto"]);
+    expect(resolveAutoPhotoEngineOrder({ fillLightMode: "flash" })).toEqual(["takePhoto", "grabFrame", "canvas"]);
+    expect(resolveAutoPhotoEngineOrder({ redEyeReduction: true })).toEqual(["takePhoto", "grabFrame", "canvas"]);
   });
 });

@@ -1,6 +1,6 @@
 import { BehaviorSubject, firstValueFrom } from "rxjs";
 import { describe, expect, it, vi } from "vitest";
-import { createRecorderStore, pickNextUnopenedDeviceId } from "./store";
+import { MAX_NOTIFICATION_HISTORY, createRecorderStore, pickNextUnopenedDeviceId } from "./store";
 import { IDENTITY_TRANSFORM } from "./transform";
 import type {
   AudioSourceState,
@@ -197,7 +197,7 @@ describe("createRecorderStore", () => {
     expect(pickNextUnopenedDeviceId(devices, [openCam1, openCam2], "camera")).toBeUndefined();
   });
 
-  it("revokes object URLs when removing or clearing takes and photos", () => {
+  it("unifies takes and photos newest-first, supports stem deletion, clearAll, and revokes any object URLs", () => {
     const revokeObjectUrl = vi.fn();
     const store = createRecorderStore({ capabilities: MOCK_CAPS, revokeObjectUrl });
 
@@ -206,7 +206,8 @@ describe("createRecorderStore", () => {
       startedAtIso: "2027-01-01T12:00:00.000Z",
       endedAtIso: "2027-01-01T12:00:10.000Z",
       durationMs: 10_000,
-      outputFolderName: null,
+      outputFolderName: "OPFS",
+      manifestPath: "takes/20270101-120000/20270101-120000_session-manifest.json",
       manifestJson: "{}",
       stems: [
         {
@@ -220,7 +221,8 @@ describe("createRecorderStore", () => {
           mimeType: "video/webm",
           sizeBytes: 1000,
           durationMs: 10_000,
-          savedToDisk: false,
+          savedToDisk: true,
+          opfsPath: "takes/20270101-120000/cam1.webm",
           objectUrl: "blob:stem-1",
         },
         {
@@ -235,6 +237,7 @@ describe("createRecorderStore", () => {
           sizeBytes: 500,
           durationMs: 10_000,
           savedToDisk: true,
+          opfsPath: "takes/20270101-120000/mic1.wav",
           objectUrl: null,
         },
       ],
@@ -252,21 +255,72 @@ describe("createRecorderStore", () => {
       engineUsed: "takePhoto",
       transform: IDENTITY_TRANSFORM,
       transformApplied: true,
-      capturedAtIso: "2027-01-01T12:00:00.000Z",
+      capturedAtIso: "2027-01-01T12:05:00.000Z",
+      opfsPath: "photos/p1.png",
+      thumbnailDataUrl: "data:image/jpeg;base64,abc",
       objectUrl: "blob:photo-1",
-      blob: new Blob(["img"], { type: "image/png" }),
+      blob: null,
       settingsSnapshot: null,
     };
 
     store.addTake(take);
     store.addPhoto(photo);
 
-    store.removeTake("20270101-120000");
-    expect(revokeObjectUrl).toHaveBeenCalledWith("blob:stem-1");
-    expect(store.takes$.value).toHaveLength(0);
+    // Unified single thread sorted latest-first (photo at 12:05 ahead of take at 12:00:10)
+    expect(store.outputs$.value.map((x) => x.id)).toEqual(["p1", "20270101-120000"]);
 
-    store.removePhoto("p1");
+    // In-place background photo finalization updates sizeBytes without reordering or replacing unrelated entries
+    store.updatePhoto("p1", (p) => ({ ...p, sizeBytes: 4096 }));
+    const updatedPhoto = store.outputs$.value[0];
+    expect(updatedPhoto.kind === "photo" && updatedPhoto.photo.sizeBytes).toBe(4096);
+
+    // Deleting a single stem removes it and revokes its URL while keeping the remaining stem
+    const stemRes = store.removeStemFromTake("20270101-120000", "s1");
+    expect(stemRes.takeRemoved).toBe(false);
+    expect(revokeObjectUrl).toHaveBeenCalledWith("blob:stem-1");
+    const updatedTake = store.outputs$.value.find((x) => x.id === "20270101-120000");
+    expect(updatedTake?.kind === "take" && updatedTake.take.stems.map((s) => s.id)).toEqual(["s2"]);
+
+    // Clear all removes both videos/audio takes and photos in one action
+    store.clearOutputs();
     expect(revokeObjectUrl).toHaveBeenCalledWith("blob:photo-1");
-    expect(store.photos$.value).toHaveLength(0);
+    expect(store.outputs$.value).toHaveLength(0);
+  });
+
+  it("retains newest-first notification history with latestNotification$, cap, and clear", async () => {
+    const store = createRecorderStore({ capabilities: MOCK_CAPS });
+    expect(await firstValueFrom(store.latestNotification$)).toBeNull();
+
+    store.pushNotification({ kind: "info", text: "Added camera" }, 1000);
+    store.pushNotification({ kind: "error", text: "Mic failed" }, 2000);
+
+    expect(store.notifications$.value.map((n) => n.text)).toEqual(["Mic failed", "Added camera"]);
+    expect((await firstValueFrom(store.latestNotification$))?.text).toBe("Mic failed");
+
+    for (let i = 0; i < MAX_NOTIFICATION_HISTORY + 10; i += 1) {
+      store.pushNotification({ kind: "info", text: `msg-${i}` }, 3000 + i);
+    }
+    expect(store.notifications$.value).toHaveLength(MAX_NOTIFICATION_HISTORY);
+    expect(store.notifications$.value[0].text).toBe(`msg-${MAX_NOTIFICATION_HISTORY + 9}`);
+
+    store.clearNotifications();
+    expect(store.notifications$.value).toEqual([]);
+    expect(await firstValueFrom(store.latestNotification$)).toBeNull();
+
+    // Global display audio pre-pick preferences
+    expect(store.displayAudioPrefs$.value).toEqual({
+      restrictOwnAudio: true,
+      suppressLocalAudioPlayback: false,
+    });
+    store.setDisplayAudioPrefs({ suppressLocalAudioPlayback: true });
+    expect(store.displayAudioPrefs$.value).toEqual({
+      restrictOwnAudio: true,
+      suppressLocalAudioPlayback: true,
+    });
+    store.setDisplayAudioPrefs({ restrictOwnAudio: false });
+    expect(store.displayAudioPrefs$.value).toEqual({
+      restrictOwnAudio: false,
+      suppressLocalAudioPlayback: true,
+    });
   });
 });

@@ -85,7 +85,7 @@ export async function openCameraSource(options: {
     controls: extractCameraControlValues(rawSettings),
     photoCapabilities,
     photoSettings: {},
-    photoFormat: "image/png",
+    photoFormat: "image/jpeg",
     photoQuality: 0.92,
     photoApplyTransform: true,
     photoEngine: "auto",
@@ -288,6 +288,7 @@ export async function openScreenSource(options: {
     contentHint: "",
     transform: IDENTITY_TRANSFORM,
     transformMode: "raw",
+    photoFormat: "image/png",
     zoomLevel: typeof controller?.zoomLevel === "number" ? controller.zoomLevel : null,
     canControlZoom,
   };
@@ -525,28 +526,87 @@ export async function recaptureSystemAudioSource(
   });
 }
 
+const pendingCameraConstraints = new Map<string, { inFlight: boolean; pending: Record<string, unknown> | null }>();
+
 export async function applyCameraControlValue(entry: SourceEntry, key: CameraControlKey, value: string | number | boolean): Promise<void> {
+  const prev = entry.state$.value;
+  if (prev.kind !== "camera") return;
+
+  const constraint = buildCameraControlConstraint(key, value, prev.rawCapabilities);
+  // Optimistic UI update so vertical slider feels instant while hardware settles
+  entry.state$.next({
+    ...prev,
+    error: null,
+    controls: {
+      ...prev.controls,
+      ...constraint,
+    },
+  });
+
+  let queue = pendingCameraConstraints.get(entry.id);
+  if (!queue) {
+    queue = { inFlight: false, pending: null };
+    pendingCameraConstraints.set(entry.id, queue);
+  }
+  queue.pending = { ...(queue.pending ?? {}), ...constraint };
+
+  if (queue.inFlight) return;
+  queue.inFlight = true;
+
+  try {
+    while (queue.pending) {
+      const batch = queue.pending;
+      queue.pending = null;
+      const track = entry.stream$.value.getVideoTracks()[0];
+      const latest = entry.state$.value;
+      if (!track || latest.kind !== "camera") break;
+
+      try {
+        await track.applyConstraints({ advanced: [batch as MediaTrackConstraintSet] });
+        const updatedSettings = readTrackSettings(track);
+        const current = entry.state$.value;
+        if (current.kind === "camera") {
+          entry.state$.next({
+            ...current,
+            error: null,
+            rawSettings: updatedSettings,
+            controls: {
+              ...current.controls,
+              ...extractCameraControlValues(updatedSettings),
+              ...(queue.pending ?? {}),
+            },
+          });
+        }
+      } catch (err) {
+        const current = entry.state$.value;
+        if (current.kind === "camera") {
+          entry.state$.next({ ...current, error: `Control ${key} failed: ${formatErr(err)}` });
+        }
+      }
+    }
+  } finally {
+    queue.inFlight = false;
+    if (!queue.pending) {
+      pendingCameraConstraints.delete(entry.id);
+    }
+  }
+}
+
+export function refreshCameraTrackSettings(entry: SourceEntry): void {
   const track = entry.stream$.value.getVideoTracks()[0];
   const prev = entry.state$.value;
   if (!track || prev.kind !== "camera") return;
-
-  const constraint = buildCameraControlConstraint(key, value, prev.rawCapabilities);
-  try {
-    await track.applyConstraints({ advanced: [constraint as MediaTrackConstraintSet] });
-    const updatedSettings = readTrackSettings(track);
-    entry.state$.next({
-      ...prev,
-      error: null,
-      rawSettings: updatedSettings,
-      controls: {
-        ...prev.controls,
-        ...extractCameraControlValues(updatedSettings),
-        [key]: constraint[key],
-      },
-    });
-  } catch (err) {
-    entry.state$.next({ ...prev, error: `Control ${key} failed: ${formatErr(err)}` });
-  }
+  const updatedSettings = readTrackSettings(track);
+  if (!updatedSettings) return;
+  const nextControls = extractCameraControlValues(updatedSettings);
+  entry.state$.next({
+    ...prev,
+    rawSettings: updatedSettings,
+    controls: {
+      ...prev.controls,
+      ...nextControls,
+    },
+  });
 }
 
 export async function resetCameraHardwareControls(entry: SourceEntry): Promise<void> {

@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { computeAudioMeter, dbToNormalized, encodeWavPcm, estimateWavBytes, linearToDb } from "./wav-encoder";
+import {
+  buildWavHeader,
+  computeAudioMeter,
+  dbToNormalized,
+  downsampleWaveformPeaks,
+  encodeInterleavedPcmBlock,
+  encodeWavPcm,
+  estimateWavBytes,
+  linearToDb,
+} from "./wav-encoder";
 
 describe("wav-encoder & audio metering", () => {
   it("encodes valid 16-bit stereo RIFF/WAVE PCM with clamping and interleaving", () => {
@@ -22,6 +31,14 @@ describe("wav-encoder & audio metering", () => {
     expect(view.getInt16(44 + 6, true)).toBe(0);
     // Frame 2: left clamped to -1.0 -> -32768
     expect(view.getInt16(44 + 8, true)).toBe(-32768);
+
+    // Streaming header + interleaved PCM block matches monolithic encodeWavPcm byte-for-byte
+    const header = buildWavHeader(4, 2, 48000, 16);
+    const pcm = encodeInterleavedPcmBlock([left[0], right[0]], 2, 16);
+    const stitched = new Uint8Array(header.byteLength + pcm.byteLength);
+    stitched.set(header, 0);
+    stitched.set(pcm, header.byteLength);
+    expect(Array.from(stitched)).toEqual(Array.from(new Uint8Array(buf)));
   });
 
   it("encodes valid 32-bit IEEE float mono WAV", () => {
@@ -36,7 +53,7 @@ describe("wav-encoder & audio metering", () => {
     expect(view.getFloat32(48, true)).toBeCloseTo(-0.75, 5);
   });
 
-  it("computes RMS/Peak dBFS and clipping accurately", () => {
+  it("computes RMS/Peak dBFS, clipping, and downsampled audio waveform peaks accurately", () => {
     const silent = computeAudioMeter(new Float32Array([0, 0, 0]));
     expect(silent.rmsDb).toBe(-96);
     expect(silent.clipped).toBe(false);
@@ -50,5 +67,11 @@ describe("wav-encoder & audio metering", () => {
     expect(dbToNormalized(-60)).toBe(0);
     expect(dbToNormalized(-30)).toBeCloseTo(0.5, 4);
     expect(dbToNormalized(0)).toBe(1);
+
+    // Downsampling preserves transient spikes via max-pooling
+    expect(downsampleWaveformPeaks([], 8)).toEqual([0, 0, 0, 0, 0, 0, 0, 0]);
+    const peaks = downsampleWaveformPeaks([0.1, 0.9, 0.2, 0.1, 0.05, 0.6, 0.0, 0.3], 4);
+    expect(peaks).toEqual([0.9, 0.2, 0.6, 0.3]);
+    expect(downsampleWaveformPeaks([0.2, 0.8], 4)).toEqual([0.2, 0.2, 0.8, 0.8]);
   });
 });

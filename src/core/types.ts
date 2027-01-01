@@ -162,6 +162,7 @@ export interface ScreenSourceState extends SourceBaseState {
   readonly contentHint: VideoContentHint;
   readonly transform: VideoTransform;
   readonly transformMode: TransformRecordMode;
+  readonly photoFormat: PhotoFormat;
   readonly zoomLevel: number | null;
   readonly canControlZoom: boolean;
 }
@@ -237,7 +238,10 @@ export interface RecordedStem {
   readonly sizeBytes: number;
   readonly durationMs: number;
   readonly savedToDisk: boolean;
+  readonly opfsPath: string | null;
   readonly objectUrl: string | null;
+  readonly thumbnailDataUrl?: string | null;
+  readonly waveformPeaks?: readonly number[];
   readonly transform?: VideoTransform;
   readonly transformMode?: TransformRecordMode;
   readonly ffmpegFilter?: string | null;
@@ -253,6 +257,7 @@ export interface RecordedTake {
   readonly endedAtIso: string;
   readonly durationMs: number;
   readonly outputFolderName: string | null;
+  readonly manifestPath: string | null;
   readonly stems: readonly RecordedStem[];
   readonly manifestJson: string;
 }
@@ -270,12 +275,64 @@ export interface CapturedPhoto {
   readonly transform: VideoTransform;
   readonly transformApplied: boolean;
   readonly capturedAtIso: string;
-  readonly objectUrl: string;
-  readonly blob: Blob;
+  readonly opfsPath: string | null;
+  readonly thumbnailDataUrl: string | null;
+  readonly objectUrl: string | null;
+  readonly blob: Blob | null;
   readonly settingsSnapshot: Record<string, unknown> | null;
 }
 
-export interface DirectoryWritableLike {
+export interface StoredTakeOutput {
+  readonly kind: "take";
+  readonly id: string;
+  readonly createdAtMs: number;
+  readonly take: RecordedTake;
+}
+
+export interface StoredPhotoOutput {
+  readonly kind: "photo";
+  readonly id: string;
+  readonly createdAtMs: number;
+  readonly photo: CapturedPhoto;
+}
+
+export type OutputFeedItem = StoredTakeOutput | StoredPhotoOutput;
+
+export type VaultWriteData =
+  | Blob
+  | ArrayBuffer
+  | ArrayBufferView
+  | string
+  | {
+      readonly type: "write";
+      readonly position: number;
+      readonly data: Blob | ArrayBuffer | ArrayBufferView | string;
+    };
+
+export interface VaultWritable {
+  write(data: VaultWriteData): Promise<void>;
+  close(): Promise<void>;
+  abort?(): Promise<void>;
+}
+
+export interface StorageUsageEstimate {
+  readonly usageBytes: number;
+  readonly quotaBytes: number;
+  readonly persisted: boolean;
+}
+
+export interface VaultStorage {
+  readonly kind: "opfs" | "memory";
+  openWritable(relativePath: string): Promise<VaultWritable>;
+  writeFile(relativePath: string, data: Blob | ArrayBuffer | ArrayBufferView | string): Promise<void>;
+  readText(relativePath: string): Promise<string | null>;
+  readBlob(relativePath: string, mimeType?: string): Promise<Blob | null>;
+  deletePath(relativePath: string): Promise<void>;
+  clearAll(): Promise<void>;
+  estimateUsage(): Promise<StorageUsageEstimate | null>;
+}
+
+export interface DirectoryWritableLike extends WritableStream<unknown> {
   write(data: Blob | ArrayBuffer | ArrayBufferView | string): Promise<void>;
   close(): Promise<void>;
 }
@@ -287,6 +344,9 @@ export interface DirectoryFileHandleLike {
 export interface DirectoryHandleLike {
   readonly name: string;
   getFileHandle(name: string, options?: { create?: boolean }): Promise<DirectoryFileHandleLike>;
+  getDirectoryHandle?(name: string, options?: { create?: boolean }): Promise<DirectoryHandleLike>;
+  queryPermission?(descriptor?: { mode?: "read" | "readwrite" }): Promise<"granted" | "denied" | "prompt">;
+  requestPermission?(descriptor?: { mode?: "read" | "readwrite" }): Promise<"granted" | "denied" | "prompt">;
 }
 
 export interface EnvironmentCapabilities {
