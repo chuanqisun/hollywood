@@ -1,0 +1,4837 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>02 — Darkroom Cinema Monitor · Multi-Source Recorder</title>
+    <style>
+      :root {
+        --bg-void: #08080a;
+        --bg-matte: #111114;
+        --fg-silver: #e4e4e8;
+        --fg-graphite: #72727c;
+        --fg-dim: #46464e;
+        --amber: #e8a838;
+        --cyan: #22d3ee;
+        --crimson: #ff2a2a;
+        --hairline: rgba(228, 228, 232, 0.09);
+        --hairline-strong: rgba(228, 228, 232, 0.18);
+        --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+        --font-sans: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+      }
+
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+
+      html,
+      body {
+        width: 100vw;
+        height: 100vh;
+        overflow: hidden;
+        background: var(--bg-void);
+        color: var(--fg-silver);
+        font-family: var(--font-sans);
+        font-size: 12px;
+        line-height: 1;
+        -webkit-font-smoothing: antialiased;
+        -moz-osx-font-smoothing: grayscale;
+      }
+
+      /* ── ROOT VIEWPORT SHELL (100vh, FRAMELESS) ── */
+      .cinema-shell {
+        position: relative;
+        width: 100vw;
+        height: 100vh;
+        display: flex;
+        flex-direction: column;
+        background: var(--bg-void);
+      }
+
+      /* ── TOP RAZOR-THIN CINEMA HUD BAR (~38px) ── */
+      .top-hud {
+        flex: 0 0 38px;
+        height: 38px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0 14px;
+        background: var(--bg-void);
+        border-bottom: 1px solid var(--hairline);
+        z-index: 30;
+        gap: 12px;
+      }
+
+      .hud-group {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        min-width: 0;
+      }
+
+      .hud-sep {
+        width: 1px;
+        height: 14px;
+        background: var(--hairline-strong);
+        flex-shrink: 0;
+      }
+
+      .hud-back {
+        color: var(--fg-graphite);
+        text-decoration: none;
+        font-family: var(--font-mono);
+        font-size: 11px;
+        letter-spacing: 0.04em;
+        transition: color 120ms ease;
+        white-space: nowrap;
+      }
+      .hud-back:hover {
+        color: var(--fg-silver);
+      }
+
+      /* Naked optical text buttons — NO boxes, NO borders, NO rounded cards */
+      .hud-btn {
+        position: relative;
+        background: none;
+        border: none;
+        color: var(--fg-graphite);
+        font-family: var(--font-mono);
+        font-size: 10.5px;
+        font-weight: 500;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        cursor: pointer;
+        padding: 6px 2px;
+        transition:
+          color 120ms ease,
+          opacity 120ms ease;
+        white-space: nowrap;
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+      }
+      .hud-btn:hover {
+        color: var(--fg-silver);
+      }
+      .hud-btn.active {
+        color: var(--fg-silver);
+      }
+      .hud-btn.active::after {
+        content: "";
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: -1px;
+        height: 1.5px;
+        background: var(--amber);
+      }
+      .hud-btn.active-cyan {
+        color: var(--cyan);
+      }
+      .hud-btn.active-cyan::after {
+        content: "";
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: -1px;
+        height: 1.5px;
+        background: var(--cyan);
+      }
+      .hud-btn.active-amber {
+        color: var(--amber);
+      }
+      .hud-btn.active-amber::after {
+        content: "";
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: -1px;
+        height: 1.5px;
+        background: var(--amber);
+      }
+
+      .hud-key {
+        color: var(--fg-dim);
+        font-size: 9.5px;
+        letter-spacing: 0.02em;
+      }
+      .hud-btn:hover .hud-key {
+        color: var(--fg-graphite);
+      }
+
+      /* Center SMPTE Timecode & Parallel Bitrate */
+      .hud-center {
+        display: flex;
+        align-items: center;
+        gap: 18px;
+      }
+
+      .tc-wrap {
+        display: flex;
+        align-items: baseline;
+        gap: 7px;
+      }
+
+      .tc-value {
+        font-family: var(--font-mono);
+        font-size: 14px;
+        font-weight: 500;
+        letter-spacing: 0.08em;
+        font-variant-numeric: tabular-nums;
+        color: var(--fg-silver);
+        transition: color 150ms ease;
+      }
+      .tc-value.recording {
+        color: #ffffff;
+        text-shadow: 0 0 12px rgba(255, 42, 42, 0.45);
+      }
+
+      .tc-rate {
+        font-family: var(--font-mono);
+        font-size: 9.5px;
+        letter-spacing: 0.1em;
+        color: var(--fg-graphite);
+      }
+
+      .telemetry-stream {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-family: var(--font-mono);
+        font-size: 10.5px;
+        font-variant-numeric: tabular-nums;
+        letter-spacing: 0.06em;
+        color: var(--fg-graphite);
+      }
+      .telemetry-stream .val-amber {
+        color: var(--amber);
+      }
+      .telemetry-stream .val-silver {
+        color: var(--fg-silver);
+      }
+      .telemetry-stream .val-crimson {
+        color: var(--crimson);
+      }
+
+      .drawer-trigger {
+        background: none;
+        border: none;
+        font-family: var(--font-mono);
+        font-size: 10.5px;
+        letter-spacing: 0.08em;
+        color: var(--fg-graphite);
+        cursor: pointer;
+        padding: 5px 2px;
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        transition: color 120ms ease;
+        position: relative;
+      }
+      .drawer-trigger:hover,
+      .drawer-trigger.open {
+        color: var(--fg-silver);
+      }
+      .drawer-trigger.open::after {
+        content: "";
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: -1px;
+        height: 1.5px;
+        background: var(--fg-silver);
+      }
+      .drawer-count {
+        color: var(--amber);
+        font-variant-numeric: tabular-nums;
+      }
+
+      /* REC Tally Switch */
+      .rec-btn {
+        background: none;
+        border: none;
+        font-family: var(--font-mono);
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.12em;
+        color: var(--fg-silver);
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        padding: 6px 4px;
+        transition: color 120ms ease;
+      }
+      .rec-btn:hover {
+        color: #ffffff;
+      }
+      .rec-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: var(--crimson);
+        box-shadow: 0 0 8px rgba(255, 42, 42, 0.55);
+        transition:
+          transform 140ms ease,
+          box-shadow 140ms ease;
+      }
+      .rec-btn.is-rec {
+        color: var(--crimson);
+      }
+      .rec-btn.is-rec .rec-dot {
+        box-shadow:
+          0 0 12px rgba(255, 42, 42, 0.95),
+          0 0 22px rgba(255, 42, 42, 0.45);
+        animation: tallyPulse 1s ease-in-out infinite;
+      }
+
+      @keyframes tallyPulse {
+        0%,
+        100% {
+          opacity: 1;
+          transform: scale(1);
+        }
+        50% {
+          opacity: 0.48;
+          transform: scale(0.88);
+        }
+      }
+
+      /* ── EDGE-TO-EDGE FRAMELESS MONITOR STAGE (~82% VIEWPORT HEIGHT) ── */
+      .monitor-stage {
+        flex: 1 1 auto;
+        min-height: 0;
+        display: grid;
+        gap: 3px;
+        background: var(--bg-void);
+        position: relative;
+        overflow: hidden;
+      }
+
+      /* Layout Modes */
+      .monitor-stage.mode-focus {
+        grid-template-columns: minmax(0, 1fr) minmax(240px, 27.5%);
+        grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+      }
+      .monitor-stage.mode-focus .monitor-tile.slot-hero {
+        grid-column: 1 / 2;
+        grid-row: 1 / 3;
+      }
+      .monitor-stage.mode-focus .monitor-tile.slot-sub-0 {
+        grid-column: 2 / 3;
+        grid-row: 1 / 2;
+      }
+      .monitor-stage.mode-focus .monitor-tile.slot-sub-1 {
+        grid-column: 2 / 3;
+        grid-row: 2 / 3;
+      }
+      .monitor-stage.mode-focus .monitor-tile.slot-scopes {
+        display: none;
+      }
+
+      .monitor-stage.mode-all {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        grid-template-rows: minmax(0, 1fr);
+      }
+      .monitor-stage.mode-all .monitor-tile.slot-scopes {
+        display: none;
+      }
+
+      .monitor-stage.mode-quad {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        grid-template-rows: repeat(2, minmax(0, 1fr));
+      }
+      .monitor-stage.mode-quad .monitor-tile.slot-scopes {
+        display: block;
+      }
+
+      /* Monitor Tile — ZERO border, ZERO radius, PURE OPTICAL GLASS */
+      .monitor-tile {
+        position: relative;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: #0b0b0e;
+        cursor: crosshair;
+      }
+
+      .monitor-tile canvas.feed-canvas {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        display: block;
+      }
+
+      /* Ultra-crisp 2px Tally Crimson Edge — ONLY when Recording AND Armed */
+      .monitor-tile .tally-frame {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        z-index: 12;
+        box-shadow: inset 0 0 0 0 transparent;
+        transition: box-shadow 140ms ease;
+      }
+      .monitor-tile.tally-live .tally-frame {
+        box-shadow:
+          inset 0 0 0 2px var(--crimson),
+          inset 0 0 22px rgba(255, 42, 42, 0.16);
+      }
+
+      /* Subtle whisper-thin Leica corner tick on active camera (never a box) */
+      .monitor-tile .active-corner {
+        position: absolute;
+        top: 8px;
+        left: 8px;
+        width: 9px;
+        height: 9px;
+        pointer-events: none;
+        z-index: 10;
+        opacity: 0;
+        border-top: 1.5px solid var(--amber);
+        border-left: 1.5px solid var(--amber);
+        transition: opacity 150ms ease;
+      }
+      .monitor-tile.is-active .active-corner {
+        opacity: 0.9;
+      }
+
+      /* Shutter flash layer for STILL snap */
+      .monitor-tile .shutter-flash {
+        position: absolute;
+        inset: 0;
+        background: #ffffff;
+        opacity: 0;
+        pointer-events: none;
+        z-index: 20;
+        transition: opacity 210ms cubic-bezier(0.16, 1, 0.3, 1);
+      }
+      .monitor-tile .shutter-flash.flash {
+        opacity: 0.72;
+        transition: none;
+      }
+
+      /* Top-left viewfinder tag — borderless floating optical text */
+      .mon-hud-tl {
+        position: absolute;
+        top: 12px;
+        left: 14px;
+        z-index: 14;
+        pointer-events: none;
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+        text-shadow:
+          0 1px 4px rgba(0, 0, 0, 0.92),
+          0 0 12px rgba(0, 0, 0, 0.75);
+      }
+
+      .mon-title-row {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        font-family: var(--font-mono);
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.11em;
+        color: rgba(228, 228, 232, 0.76);
+      }
+      .monitor-tile.is-active .mon-title-row {
+        color: var(--fg-silver);
+      }
+
+      .mon-led {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: transparent;
+        border: 1px solid var(--fg-graphite);
+        flex-shrink: 0;
+        transition:
+          background 120ms ease,
+          border-color 120ms ease,
+          box-shadow 120ms ease;
+      }
+      .monitor-tile.is-armed .mon-led {
+        background: var(--amber);
+        border-color: var(--amber);
+        box-shadow: 0 0 6px rgba(232, 168, 56, 0.55);
+      }
+      .monitor-tile.tally-live .mon-led {
+        background: var(--crimson);
+        border-color: var(--crimson);
+        box-shadow: 0 0 9px rgba(255, 42, 42, 0.95);
+        animation: tallyPulse 1s ease-in-out infinite;
+      }
+
+      .mon-meta-row {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        font-family: var(--font-mono);
+        font-size: 10px;
+        font-variant-numeric: tabular-nums;
+        letter-spacing: 0.05em;
+        color: rgba(228, 228, 232, 0.58);
+      }
+      .mon-meta-row .meta-focus {
+        color: rgba(34, 211, 238, 0.88);
+      }
+      .mon-meta-row .meta-ev {
+        color: rgba(232, 168, 56, 0.88);
+      }
+
+      /* Top-right minimal hover controls — naked micro-labels, zero boxes */
+      .mon-hud-tr {
+        position: absolute;
+        top: 10px;
+        right: 12px;
+        z-index: 16;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        opacity: 0;
+        transition: opacity 160ms ease;
+        text-shadow:
+          0 1px 4px rgba(0, 0, 0, 0.95),
+          0 0 10px rgba(0, 0, 0, 0.85);
+        background: linear-gradient(90deg, rgba(8, 8, 10, 0), rgba(8, 8, 10, 0.62) 18%, rgba(8, 8, 10, 0.62));
+        padding: 3px 4px 3px 16px;
+      }
+      .monitor-tile:hover .mon-hud-tr,
+      .monitor-tile.is-active:hover .mon-hud-tr {
+        opacity: 1;
+      }
+
+      .mon-act {
+        background: none;
+        border: none;
+        font-family: var(--font-mono);
+        font-size: 9.5px;
+        font-weight: 500;
+        letter-spacing: 0.1em;
+        color: rgba(228, 228, 232, 0.66);
+        cursor: pointer;
+        padding: 3px 1px;
+        transition: color 100ms ease;
+        text-transform: uppercase;
+      }
+      .mon-act:hover {
+        color: #ffffff;
+      }
+      .mon-act.on {
+        color: var(--amber);
+      }
+      .mon-act.arm-on {
+        color: var(--crimson);
+      }
+      .mon-act.hero-promote {
+        color: var(--cyan);
+      }
+
+      /* Floating Live RGB/Luma Histogram on active camera — borderless darkroom overlay */
+      .mon-histogram {
+        position: absolute;
+        left: 14px;
+        bottom: 12px;
+        width: 168px;
+        height: 56px;
+        z-index: 14;
+        pointer-events: none;
+        opacity: 0;
+        transition: opacity 180ms ease;
+        background: linear-gradient(to top, rgba(8, 8, 10, 0.72), rgba(8, 8, 10, 0.18));
+      }
+      .monitor-tile.is-active.show-hist .mon-histogram {
+        opacity: 1;
+      }
+      .mon-histogram canvas {
+        width: 100%;
+        height: 100%;
+        display: block;
+      }
+
+      /* Subtle bottom-right gesture whisper hint on Hero monitor */
+      .mon-gesture-hint {
+        position: absolute;
+        right: 14px;
+        bottom: 12px;
+        z-index: 13;
+        pointer-events: none;
+        font-family: var(--font-mono);
+        font-size: 9.5px;
+        letter-spacing: 0.1em;
+        color: rgba(228, 228, 232, 0.34);
+        text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
+        opacity: 0;
+        transition: opacity 350ms ease;
+      }
+      .monitor-tile.slot-hero.show-hint .mon-gesture-hint {
+        opacity: 1;
+      }
+      .monitor-tile.dragging .mon-gesture-hint {
+        opacity: 0;
+      }
+
+      /* On-Screen Optical Direct-Manipulation Reticles (Focus Ruler & EV Ladder) */
+      .reticle-focus {
+        position: absolute;
+        left: 50%;
+        bottom: 24px;
+        transform: translateX(-50%);
+        width: min(420px, 74%);
+        height: 52px;
+        z-index: 18;
+        pointer-events: none;
+        opacity: 0;
+        transition: opacity 140ms ease;
+        background: linear-gradient(90deg, rgba(8, 8, 10, 0), rgba(8, 8, 10, 0.78) 18%, rgba(8, 8, 10, 0.78) 82%, rgba(8, 8, 10, 0));
+      }
+      .reticle-focus.visible {
+        opacity: 1;
+      }
+      .reticle-focus canvas {
+        width: 100%;
+        height: 100%;
+        display: block;
+      }
+
+      .reticle-ev {
+        position: absolute;
+        right: 18px;
+        top: 50%;
+        transform: translateY(-50%);
+        width: 72px;
+        height: min(260px, 68%);
+        z-index: 18;
+        pointer-events: none;
+        opacity: 0;
+        transition: opacity 140ms ease;
+        background: linear-gradient(180deg, rgba(8, 8, 10, 0), rgba(8, 8, 10, 0.76) 15%, rgba(8, 8, 10, 0.76) 85%, rgba(8, 8, 10, 0));
+      }
+      .reticle-ev.visible {
+        opacity: 1;
+      }
+      .reticle-ev canvas {
+        width: 100%;
+        height: 100%;
+        display: block;
+      }
+
+      /* Scopes Tile Specifics (QUAD Mode 4th Tile) */
+      .scopes-mode-bar {
+        position: absolute;
+        top: 10px;
+        right: 14px;
+        z-index: 16;
+        display: flex;
+        gap: 10px;
+      }
+
+      /* ── BOTTOM FLOATING OPTICAL CONTROL RAIL (~116px, NO BOXES) ── */
+      .bottom-rail {
+        flex: 0 0 116px;
+        height: 116px;
+        display: grid;
+        grid-template-columns: minmax(0, 53%) 1px minmax(0, 1fr);
+        background: linear-gradient(to top, #08080a 68%, #0c0c10 100%);
+        border-top: 1px solid var(--hairline);
+        z-index: 30;
+        position: relative;
+      }
+
+      .rail-divider {
+        background: var(--hairline-strong);
+        margin: 12px 0;
+      }
+
+      /* Left Half: Optical Lens Ring & Camera Parameters */
+      .optical-panel {
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        padding: 9px 18px 8px 16px;
+        min-width: 0;
+      }
+
+      .optical-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+      }
+
+      .cam-selector {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .cam-tab {
+        background: none;
+        border: none;
+        font-family: var(--font-mono);
+        font-size: 10px;
+        font-weight: 600;
+        letter-spacing: 0.1em;
+        color: var(--fg-graphite);
+        cursor: pointer;
+        padding: 2px 0;
+        position: relative;
+        transition: color 120ms ease;
+        white-space: nowrap;
+      }
+      .cam-tab:hover {
+        color: var(--fg-silver);
+      }
+      .cam-tab.active {
+        color: var(--fg-silver);
+      }
+      .cam-tab.active::after {
+        content: "";
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: -3px;
+        height: 1.5px;
+        background: var(--amber);
+      }
+
+      .param-strip {
+        display: flex;
+        align-items: baseline;
+        gap: 18px;
+      }
+
+      .param-readout {
+        position: relative;
+        background: none;
+        border: none;
+        display: inline-flex;
+        align-items: baseline;
+        gap: 6px;
+        cursor: ew-resize;
+        padding: 2px 0 4px 0;
+        font-family: var(--font-mono);
+        transition: opacity 120ms ease;
+      }
+      .param-readout .p-label {
+        font-size: 9.5px;
+        letter-spacing: 0.12em;
+        color: var(--fg-graphite);
+        transition: color 120ms ease;
+      }
+      .param-readout .p-val {
+        font-size: 12.5px;
+        font-weight: 500;
+        font-variant-numeric: tabular-nums;
+        letter-spacing: 0.04em;
+        color: var(--fg-silver);
+        transition: color 120ms ease;
+      }
+      .param-readout:hover .p-label {
+        color: var(--fg-silver);
+      }
+      .param-readout.selected .p-label {
+        color: var(--amber);
+      }
+      .param-readout.selected .p-val {
+        color: var(--amber);
+      }
+      .param-readout.selected::after {
+        content: "";
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        height: 1.5px;
+        background: var(--amber);
+      }
+      .param-readout.param-focus.selected .p-label,
+      .param-readout.param-focus.selected .p-val {
+        color: var(--cyan);
+      }
+      .param-readout.param-focus.selected::after {
+        background: var(--cyan);
+      }
+
+      .wb-swatch {
+        display: inline-block;
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        vertical-align: middle;
+        margin-bottom: 1px;
+      }
+
+      .optical-utils {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .util-link {
+        background: none;
+        border: none;
+        font-family: var(--font-mono);
+        font-size: 9.5px;
+        letter-spacing: 0.1em;
+        color: var(--fg-graphite);
+        cursor: pointer;
+        padding: 2px 1px;
+        transition: color 120ms ease;
+      }
+      .util-link:hover {
+        color: var(--fg-silver);
+      }
+      .util-link.on {
+        color: var(--amber);
+      }
+
+      /* Precision Engraved Optical Tick-Wheel Canvas */
+      .lens-wheel-wrap {
+        position: relative;
+        width: 100%;
+        height: 64px;
+        cursor: ew-resize;
+        overflow: hidden;
+      }
+      .lens-wheel-wrap canvas {
+        width: 100%;
+        height: 100%;
+        display: block;
+      }
+
+      /* Right Half: Borderless Live Multi-Source Audio Strip */
+      .audio-panel {
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        padding: 6px 14px 6px 16px;
+        min-width: 0;
+      }
+
+      .audio-lane {
+        flex: 1 1 0;
+        display: grid;
+        grid-template-columns: 112px minmax(0, 1fr) 126px;
+        align-items: center;
+        gap: 10px;
+        border-bottom: 1px solid rgba(228, 228, 232, 0.05);
+        min-height: 0;
+      }
+      .audio-lane:last-child {
+        border-bottom: none;
+      }
+
+      .audio-id {
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+        min-width: 0;
+      }
+      .audio-id-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+      }
+      .audio-name {
+        font-family: var(--font-mono);
+        font-size: 10px;
+        font-weight: 600;
+        letter-spacing: 0.1em;
+        color: var(--fg-silver);
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+      }
+      .audio-led {
+        width: 5px;
+        height: 5px;
+        border-radius: 50%;
+        border: 1px solid var(--fg-dim);
+        transition:
+          background 120ms ease,
+          border-color 120ms ease,
+          box-shadow 120ms ease;
+      }
+      .audio-lane.armed .audio-led {
+        background: var(--amber);
+        border-color: var(--amber);
+      }
+      .audio-lane.tally-live .audio-led {
+        background: var(--crimson);
+        border-color: var(--crimson);
+        box-shadow: 0 0 7px rgba(255, 42, 42, 0.9);
+      }
+
+      .audio-peak {
+        font-family: var(--font-mono);
+        font-size: 10px;
+        font-variant-numeric: tabular-nums;
+        color: var(--fg-graphite);
+        text-align: right;
+      }
+      .audio-peak.hot {
+        color: var(--amber);
+      }
+      .audio-peak.clip {
+        color: var(--crimson);
+      }
+
+      .audio-gain-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-family: var(--font-mono);
+        font-size: 9px;
+        font-variant-numeric: tabular-nums;
+        color: var(--fg-dim);
+      }
+      .audio-gain-val {
+        color: var(--fg-graphite);
+      }
+      .audio-gain-val.adjusted {
+        color: var(--amber);
+      }
+
+      .audio-wave-wrap {
+        position: relative;
+        width: 100%;
+        height: 28px;
+        cursor: ns-resize;
+        overflow: hidden;
+      }
+      .audio-wave-wrap canvas {
+        width: 100%;
+        height: 100%;
+        display: block;
+      }
+
+      .audio-dsp {
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 9px;
+      }
+
+      .dsp-tag {
+        background: none;
+        border: none;
+        font-family: var(--font-mono);
+        font-size: 9.5px;
+        font-weight: 500;
+        letter-spacing: 0.08em;
+        color: var(--fg-dim);
+        cursor: pointer;
+        padding: 4px 0;
+        transition: color 100ms ease;
+      }
+      .dsp-tag:hover {
+        color: var(--fg-silver);
+      }
+      .dsp-tag.on {
+        color: var(--cyan);
+      }
+      .dsp-tag.on-amber {
+        color: var(--amber);
+      }
+      .dsp-tag.arm-on {
+        color: var(--fg-silver);
+      }
+      .audio-lane.tally-live .dsp-tag.arm-on {
+        color: var(--crimson);
+      }
+
+      /* ── SLIDE-UP PARALLEL STEMS & STILLS DRAWER (ON DEMAND) ── */
+      .media-drawer {
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 116px;
+        max-height: 46vh;
+        background: rgba(11, 11, 15, 0.96);
+        backdrop-filter: blur(18px);
+        -webkit-backdrop-filter: blur(18px);
+        border-top: 1px solid var(--hairline-strong);
+        z-index: 40;
+        display: flex;
+        flex-direction: column;
+        transform: translateY(104%);
+        opacity: 0;
+        pointer-events: none;
+        transition:
+          transform 240ms cubic-bezier(0.16, 1, 0.3, 1),
+          opacity 180ms ease;
+      }
+      .media-drawer.open {
+        transform: translateY(0);
+        opacity: 1;
+        pointer-events: auto;
+      }
+
+      .drawer-head {
+        flex: 0 0 36px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0 18px;
+        border-bottom: 1px solid var(--hairline);
+      }
+      .drawer-tabs {
+        display: flex;
+        align-items: center;
+        gap: 20px;
+      }
+      .drawer-tab {
+        background: none;
+        border: none;
+        font-family: var(--font-mono);
+        font-size: 10.5px;
+        font-weight: 500;
+        letter-spacing: 0.12em;
+        color: var(--fg-graphite);
+        cursor: pointer;
+        padding: 10px 0;
+        position: relative;
+      }
+      .drawer-tab:hover {
+        color: var(--fg-silver);
+      }
+      .drawer-tab.active {
+        color: var(--fg-silver);
+      }
+      .drawer-tab.active::after {
+        content: "";
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        height: 1.5px;
+        background: var(--amber);
+      }
+
+      .drawer-body {
+        flex: 1 1 auto;
+        overflow-y: auto;
+        padding: 12px 18px 16px 18px;
+      }
+      .drawer-body::-webkit-scrollbar {
+        width: 4px;
+      }
+      .drawer-body::-webkit-scrollbar-thumb {
+        background: rgba(228, 228, 232, 0.16);
+      }
+
+      .take-row {
+        padding: 10px 0 12px 0;
+        border-bottom: 1px solid var(--hairline);
+      }
+      .take-row:last-child {
+        border-bottom: none;
+      }
+
+      .take-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 8px;
+        font-family: var(--font-mono);
+        font-size: 11px;
+      }
+      .take-title {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        color: var(--fg-silver);
+        letter-spacing: 0.08em;
+      }
+      .take-title .take-tc {
+        color: var(--amber);
+        font-variant-numeric: tabular-nums;
+      }
+      .take-title .take-sync {
+        color: var(--cyan);
+        font-size: 9.5px;
+      }
+      .take-actions {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        font-size: 10px;
+        color: var(--fg-graphite);
+      }
+
+      .stems-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+        gap: 10px 18px;
+      }
+      .stem-item {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 4px 0;
+        font-family: var(--font-mono);
+      }
+      .stem-thumb {
+        width: 56px;
+        height: 32px;
+        background: #141418;
+        flex-shrink: 0;
+        overflow: hidden;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 9px;
+        letter-spacing: 0.1em;
+        color: var(--amber);
+        border-left: 2px solid var(--amber);
+      }
+      .stem-thumb.audio-stem {
+        border-left-color: var(--cyan);
+        color: var(--cyan);
+      }
+      .stem-thumb img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+      }
+      .stem-info {
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+      }
+      .stem-file {
+        font-size: 10px;
+        color: var(--fg-silver);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .stem-spec {
+        font-size: 9.5px;
+        color: var(--fg-graphite);
+        font-variant-numeric: tabular-nums;
+      }
+
+      /* Captured Stills Filmstrip */
+      .stills-strip {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+        gap: 14px;
+      }
+      .still-item {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        cursor: pointer;
+      }
+      .still-img-wrap {
+        position: relative;
+        aspect-ratio: 16 / 9;
+        background: #08080a;
+        overflow: hidden;
+      }
+      .still-img-wrap img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+        transition: transform 220ms ease;
+      }
+      .still-item:hover .still-img-wrap img {
+        transform: scale(1.03);
+      }
+      .still-meta {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-family: var(--font-mono);
+        font-size: 9.5px;
+        color: var(--fg-graphite);
+        font-variant-numeric: tabular-nums;
+      }
+      .still-meta strong {
+        color: var(--fg-silver);
+        font-weight: 500;
+      }
+
+      .empty-state {
+        font-family: var(--font-mono);
+        font-size: 11px;
+        color: var(--fg-graphite);
+        padding: 20px 0;
+        letter-spacing: 0.06em;
+      }
+
+      /* Full-Bleed Still Lightbox */
+      .lightbox {
+        position: fixed;
+        inset: 0;
+        background: rgba(6, 6, 8, 0.94);
+        backdrop-filter: blur(12px);
+        z-index: 60;
+        display: none;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 28px;
+        gap: 14px;
+      }
+      .lightbox.open {
+        display: flex;
+      }
+      .lightbox img {
+        max-width: 90vw;
+        max-height: 78vh;
+        object-fit: contain;
+        box-shadow: 0 24px 80px rgba(0, 0, 0, 0.85);
+      }
+      .lightbox-bar {
+        display: flex;
+        align-items: center;
+        gap: 20px;
+        font-family: var(--font-mono);
+        font-size: 11px;
+        color: var(--fg-graphite);
+      }
+      .lightbox-bar strong {
+        color: var(--fg-silver);
+        font-weight: 500;
+      }
+
+      /* Subtle ephemeral darkroom status whisper */
+      .hud-toast {
+        position: fixed;
+        top: 48px;
+        left: 50%;
+        transform: translateX(-50%) translateY(-6px);
+        font-family: var(--font-mono);
+        font-size: 10.5px;
+        letter-spacing: 0.12em;
+        color: var(--fg-silver);
+        background: rgba(8, 8, 10, 0.82);
+        padding: 6px 14px;
+        border-bottom: 1px solid var(--amber);
+        z-index: 55;
+        pointer-events: none;
+        opacity: 0;
+        transition:
+          opacity 160ms ease,
+          transform 160ms ease;
+        text-transform: uppercase;
+      }
+      .hud-toast.show {
+        opacity: 1;
+        transform: translateX(-50%) translateY(0);
+      }
+
+      /* Compact viewport safety so top HUD & bottom rail stay razor-crisp on 1024px+ laptops */
+      @media (max-width: 1260px) {
+        .top-hud {
+          padding: 0 10px;
+          gap: 8px;
+        }
+        .hud-group {
+          gap: 10px;
+        }
+        .hud-center {
+          gap: 11px;
+        }
+        .tc-rate,
+        .hud-key {
+          display: none;
+        }
+        .param-strip {
+          gap: 12px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="cinema-shell">
+      <!-- TOP RAZOR-THIN CINEMA HUD BAR (~38px) -->
+      <header class="top-hud">
+        <div class="hud-group">
+          <a href="../../../" class="hud-back">← Index</a>
+          <span class="hud-sep"></span>
+          <button class="hud-btn" data-layout="all" title="Balanced 3-up view [V]">ALL</button>
+          <button class="hud-btn" data-layout="quad" title="2×2 Quad + Live Scopes [V]">QUAD</button>
+          <button class="hud-btn active" data-layout="focus" title="Hero + Secondary Stack [V]">FOCUS</button>
+        </div>
+
+        <div class="hud-center">
+          <div class="tc-wrap">
+            <span id="smpteTc" class="tc-value">00:00:00:00</span>
+            <span class="tc-rate">60FPS NDF</span>
+          </div>
+          <span class="hud-sep"></span>
+          <div class="telemetry-stream">
+            <span><span id="liveBitrate" class="val-amber">42.8</span> Mbps</span>
+            <span>·</span>
+            <span><span id="armedStemsCount" class="val-silver">4</span> STEMS</span>
+            <span id="liveRecSizeWrap" style="display: none">· <span id="liveRecSize" class="val-crimson">0.0 MB</span></span>
+          </div>
+          <span class="hud-sep"></span>
+          <button id="drawerToggleBtn" class="drawer-trigger" title="Inspect parallel stems & stills [D]">
+            MEDIA <span id="drawerBadge" class="drawer-count">1·0</span>
+          </button>
+        </div>
+
+        <div class="hud-group">
+          <button id="togPeaking" class="hud-btn active-cyan" title="Focus Peaking [F]">PEAKING</button>
+          <button id="togZebra" class="hud-btn active-amber" title="Exposure Zebras 95 IRE [Z]">ZEBRA</button>
+          <button id="togThirds" class="hud-btn" title="Rule of Thirds Hairlines [G]">THIRDS</button>
+          <button id="togHistogram" class="hud-btn active" title="Live RGB/Luma Histogram [H]">HISTOGRAM</button>
+          <span class="hud-sep"></span>
+          <button id="stillBtn" class="hud-btn" title="Capture Still Photo [P]">STILL <span class="hud-key">[P]</span></button>
+          <button id="recBtn" class="rec-btn" title="Start / Stop Parallel Recording [Space]">
+            <span class="rec-dot"></span>
+            <span id="recLabel">REC</span>
+            <span class="hud-key">[Space]</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- EDGE-TO-EDGE FRAMELESS MONITOR STAGE (~82% VIEWPORT HEIGHT) -->
+      <main id="monitorStage" class="monitor-stage mode-focus">
+        <!-- CAM A · 4K60 -->
+        <section class="monitor-tile slot-hero is-active is-armed show-hist show-hint" data-cam="camA">
+          <canvas class="feed-canvas" id="canvas-camA"></canvas>
+          <div class="active-corner"></div>
+          <div class="tally-frame"></div>
+          <div class="shutter-flash" id="flash-camA"></div>
+          <div class="mon-hud-tl">
+            <div class="mon-title-row">
+              <span class="mon-led"></span>
+              <span>CAM A · 4K60</span>
+            </div>
+            <div class="mon-meta-row" id="meta-camA"></div>
+          </div>
+          <div class="mon-hud-tr" data-cam="camA">
+            <button class="mon-act hero-promote" data-action="hero" style="display: none">HERO</button>
+            <button class="mon-act arm-on" data-action="arm">ARM</button>
+            <button class="mon-act" data-action="flipH">FLIP H</button>
+            <button class="mon-act" data-action="flipV">FLIP V</button>
+            <button class="mon-act" data-action="rot90">ROT 90°</button>
+            <button class="mon-act" data-action="snap">SNAP</button>
+          </div>
+          <div class="mon-histogram"><canvas id="hist-camA"></canvas></div>
+          <div class="mon-gesture-hint">DRAG ↔ FOCUS · ↕ EV · WHEEL FINE</div>
+          <div class="reticle-focus" id="retFocus-camA"><canvas></canvas></div>
+          <div class="reticle-ev" id="retEv-camA"><canvas></canvas></div>
+        </section>
+
+        <!-- CAM B · OVERHEAD -->
+        <section class="monitor-tile slot-sub-0 show-hist" data-cam="camB">
+          <canvas class="feed-canvas" id="canvas-camB"></canvas>
+          <div class="active-corner"></div>
+          <div class="tally-frame"></div>
+          <div class="shutter-flash" id="flash-camB"></div>
+          <div class="mon-hud-tl">
+            <div class="mon-title-row">
+              <span class="mon-led"></span>
+              <span>CAM B · OVERHEAD</span>
+            </div>
+            <div class="mon-meta-row" id="meta-camB"></div>
+          </div>
+          <div class="mon-hud-tr" data-cam="camB">
+            <button class="mon-act hero-promote" data-action="hero">HERO</button>
+            <button class="mon-act" data-action="arm">ARM</button>
+            <button class="mon-act" data-action="flipH">FLIP H</button>
+            <button class="mon-act" data-action="flipV">FLIP V</button>
+            <button class="mon-act" data-action="rot90">ROT 90°</button>
+            <button class="mon-act" data-action="snap">SNAP</button>
+          </div>
+          <div class="mon-histogram"><canvas id="hist-camB"></canvas></div>
+          <div class="mon-gesture-hint">DRAG ↔ FOCUS · ↕ EV · WHEEL FINE</div>
+          <div class="reticle-focus" id="retFocus-camB"><canvas></canvas></div>
+          <div class="reticle-ev" id="retEv-camB"><canvas></canvas></div>
+        </section>
+
+        <!-- DESKTOP · 1440P60 -->
+        <section class="monitor-tile slot-sub-1 is-armed show-hist" data-cam="desktop">
+          <canvas class="feed-canvas" id="canvas-desktop"></canvas>
+          <div class="active-corner"></div>
+          <div class="tally-frame"></div>
+          <div class="shutter-flash" id="flash-desktop"></div>
+          <div class="mon-hud-tl">
+            <div class="mon-title-row">
+              <span class="mon-led"></span>
+              <span>DESKTOP · 1440P60</span>
+            </div>
+            <div class="mon-meta-row" id="meta-desktop"></div>
+          </div>
+          <div class="mon-hud-tr" data-cam="desktop">
+            <button class="mon-act hero-promote" data-action="hero">HERO</button>
+            <button class="mon-act arm-on" data-action="arm">ARM</button>
+            <button class="mon-act" data-action="flipH">FLIP H</button>
+            <button class="mon-act" data-action="flipV">FLIP V</button>
+            <button class="mon-act" data-action="rot90">ROT 90°</button>
+            <button class="mon-act" data-action="snap">SNAP</button>
+          </div>
+          <div class="mon-histogram"><canvas id="hist-desktop"></canvas></div>
+          <div class="mon-gesture-hint">DRAG ↔ FOCUS · ↕ EV · WHEEL FINE</div>
+          <div class="reticle-focus" id="retFocus-desktop"><canvas></canvas></div>
+          <div class="reticle-ev" id="retEv-desktop"><canvas></canvas></div>
+        </section>
+
+        <!-- 4TH TILE (QUAD MODE ONLY): LIVE BLACKMAGIC OPTICAL SCOPES -->
+        <section class="monitor-tile slot-scopes" id="scopesTile">
+          <canvas class="feed-canvas" id="canvas-scopes"></canvas>
+          <div class="mon-hud-tl">
+            <div class="mon-title-row">
+              <span class="mon-led" style="border-color: var(--cyan); background: var(--cyan)"></span>
+              <span id="scopesTitle">SCOPES · RGB PARADE · CAM A</span>
+            </div>
+            <div class="mon-meta-row">
+              <span>REC.709 · 0–100 IRE</span>
+              <span class="meta-ev">ZEBRA 95</span>
+            </div>
+          </div>
+          <div class="scopes-mode-bar">
+            <button class="mon-act on" data-scope="parade">PARADE</button>
+            <button class="mon-act" data-scope="luma">WAVEFORM</button>
+            <button class="mon-act" data-scope="vector">VECTOR</button>
+          </div>
+        </section>
+      </main>
+
+      <!-- BOTTOM FLOATING OPTICAL CONTROL RAIL (NO BOXES) -->
+      <footer class="bottom-rail">
+        <!-- LEFT HALF: INTERACTIVE LENS RING / OPTICAL SCRUB STRIP -->
+        <section class="optical-panel">
+          <div class="optical-header">
+            <div class="cam-selector">
+              <button class="cam-tab active" data-select-cam="camA">CAM A</button>
+              <button class="cam-tab" data-select-cam="camB">CAM B</button>
+              <button class="cam-tab" data-select-cam="desktop">DESKTOP</button>
+            </div>
+
+            <div class="param-strip">
+              <button class="param-readout param-focus selected" data-param="focus" title="Drag horizontally or scroll to pull Focus">
+                <span class="p-label">FOCUS</span>
+                <span class="p-val" id="val-focus">1.20m</span>
+              </button>
+              <button class="param-readout" data-param="ev" title="Drag horizontally or scroll to adjust EV">
+                <span class="p-label">EV</span>
+                <span class="p-val" id="val-ev">+0.0</span>
+              </button>
+              <button class="param-readout" data-param="iso" title="Drag horizontally or scroll to adjust ISO">
+                <span class="p-label">ISO</span>
+                <span class="p-val" id="val-iso">400</span>
+              </button>
+              <button class="param-readout" data-param="wb" title="Drag horizontally or scroll to adjust White Balance">
+                <span class="p-label">WB</span>
+                <span class="wb-swatch" id="wbSwatch"></span>
+                <span class="p-val" id="val-wb">5600K</span>
+              </button>
+            </div>
+
+            <div class="optical-utils">
+              <button class="util-link" id="railFlipH" title="Flip Horizontal">H</button>
+              <button class="util-link" id="railFlipV" title="Flip Vertical">V</button>
+              <button class="util-link" id="railRot" title="Rotate 90°">0°</button>
+              <span class="hud-sep" style="height: 11px"></span>
+              <button class="util-link" id="autoResetBtn" title="Reset active camera optics to smart defaults">AUTO</button>
+            </div>
+          </div>
+
+          <div class="lens-wheel-wrap" id="lensWheelWrap" title="Drag horizontally or scroll wheel to adjust active optical parameter">
+            <canvas id="lensWheelCanvas"></canvas>
+          </div>
+        </section>
+
+        <div class="rail-divider"></div>
+
+        <!-- RIGHT HALF: BORDERLESS LIVE AUDIO STRIP -->
+        <section class="audio-panel" id="audioPanel">
+          <!-- MIC 1 -->
+          <div class="audio-lane armed" data-audio="mic1">
+            <div class="audio-id">
+              <div class="audio-id-top">
+                <span class="audio-name"><span class="audio-led"></span>MIC 1</span>
+                <span class="audio-peak" id="peak-mic1">-18.4 dB</span>
+              </div>
+              <div class="audio-gain-row">
+                <span>48K·24B</span>
+                <span class="audio-gain-val" id="gain-mic1">+0.0 dB</span>
+              </div>
+            </div>
+            <div class="audio-wave-wrap" data-audio-drag="mic1" title="Drag vertically or scroll to adjust MIC 1 Gain · Double-click to reset">
+              <canvas id="wave-mic1"></canvas>
+            </div>
+            <div class="audio-dsp">
+              <button class="dsp-tag on" data-dsp="nr" data-audio="mic1" title="Noise Suppression">NR</button>
+              <button class="dsp-tag on" data-dsp="aec" data-audio="mic1" title="Echo Cancellation">AEC</button>
+              <button class="dsp-tag" data-dsp="agc" data-audio="mic1" title="Auto Gain Control">AGC</button>
+              <button class="dsp-tag arm-on" data-dsp="arm" data-audio="mic1" title="Arm Track for Parallel Recording">ARM</button>
+            </div>
+          </div>
+
+          <!-- MIC 2 -->
+          <div class="audio-lane" data-audio="mic2">
+            <div class="audio-id">
+              <div class="audio-id-top">
+                <span class="audio-name"><span class="audio-led"></span>MIC 2</span>
+                <span class="audio-peak" id="peak-mic2">-26.1 dB</span>
+              </div>
+              <div class="audio-gain-row">
+                <span>48K·24B</span>
+                <span class="audio-gain-val" id="gain-mic2">+0.0 dB</span>
+              </div>
+            </div>
+            <div class="audio-wave-wrap" data-audio-drag="mic2" title="Drag vertically or scroll to adjust MIC 2 Gain · Double-click to reset">
+              <canvas id="wave-mic2"></canvas>
+            </div>
+            <div class="audio-dsp">
+              <button class="dsp-tag on" data-dsp="nr" data-audio="mic2" title="Noise Suppression">NR</button>
+              <button class="dsp-tag" data-dsp="aec" data-audio="mic2" title="Echo Cancellation">AEC</button>
+              <button class="dsp-tag on-amber" data-dsp="agc" data-audio="mic2" title="Auto Gain Control">AGC</button>
+              <button class="dsp-tag" data-dsp="arm" data-audio="mic2" title="Arm Track for Parallel Recording">ARM</button>
+            </div>
+          </div>
+
+          <!-- SYS OUT -->
+          <div class="audio-lane armed" data-audio="sys">
+            <div class="audio-id">
+              <div class="audio-id-top">
+                <span class="audio-name"><span class="audio-led"></span>SYS OUT</span>
+                <span class="audio-peak" id="peak-sys">-14.2 dB</span>
+              </div>
+              <div class="audio-gain-row">
+                <span>STEREO</span>
+                <span class="audio-gain-val" id="gain-sys">+0.0 dB</span>
+              </div>
+            </div>
+            <div class="audio-wave-wrap" data-audio-drag="sys" title="Drag vertically or scroll to adjust SYS OUT Gain · Double-click to reset">
+              <canvas id="wave-sys"></canvas>
+            </div>
+            <div class="audio-dsp">
+              <button class="dsp-tag" data-dsp="nr" data-audio="sys" title="Noise Suppression">NR</button>
+              <button class="dsp-tag" data-dsp="aec" data-audio="sys" title="Echo Cancellation">AEC</button>
+              <button class="dsp-tag" data-dsp="agc" data-audio="sys" title="Auto Gain Control">AGC</button>
+              <button class="dsp-tag arm-on" data-dsp="arm" data-audio="sys" title="Arm Track for Parallel Recording">ARM</button>
+            </div>
+          </div>
+        </section>
+      </footer>
+
+      <!-- ON-DEMAND SLIDE-UP PARALLEL STEMS & STILLS DRAWER -->
+      <aside id="mediaDrawer" class="media-drawer">
+        <div class="drawer-head">
+          <div class="drawer-tabs">
+            <button class="drawer-tab active" data-drawer-tab="stems">PARALLEL STEMS <span id="tabStemsCount" class="drawer-count">1</span></button>
+            <button class="drawer-tab" data-drawer-tab="stills">CAPTURED STILLS <span id="tabStillsCount" class="drawer-count">0</span></button>
+          </div>
+          <div style="display: flex; align-items: center; gap: 14px">
+            <span style="font-family: var(--font-mono); font-size: 9.5px; color: var(--fg-graphite); letter-spacing: 0.08em"
+              >INDEPENDENT MULTITRACK ISOLATED FILES</span
+            >
+            <button id="drawerCloseBtn" class="hud-btn">CLOSE <span class="hud-key">[Esc]</span></button>
+          </div>
+        </div>
+        <div class="drawer-body" id="drawerBody"></div>
+      </aside>
+
+      <!-- STILL PHOTO LIGHTBOX -->
+      <div id="stillLightbox" class="lightbox">
+        <img id="lightboxImg" alt="Captured still frame" />
+        <div class="lightbox-bar">
+          <strong id="lightboxTitle"></strong>
+          <span id="lightboxMeta"></span>
+          <button id="lightboxDownload" class="hud-btn active-amber">↓ EXPORT PNG</button>
+          <button id="lightboxClose" class="hud-btn">CLOSE [Esc]</button>
+        </div>
+      </div>
+
+      <!-- EPHEMERAL DARKROOM TOAST -->
+      <div id="hudToast" class="hud-toast"></div>
+    </div>
+
+    <script>
+      (function () {
+        "use strict";
+
+        /* =========================================================================
+     1. OPTICAL & RECORDER STATE MODEL
+     ========================================================================= */
+        const CAM_IDS = ["camA", "camB", "desktop"];
+
+        const DEFAULT_OPTICS = {
+          camA: { focus: 1.2, ev: 0.0, iso: 400, wb: 5600, flipH: false, flipV: false, rot: 0 },
+          camB: { focus: 0.85, ev: 0.1, iso: 400, wb: 5200, flipH: false, flipV: false, rot: 0 },
+          desktop: { focus: 1.5, ev: 0.0, iso: 200, wb: 5600, flipH: false, flipV: false, rot: 0 },
+        };
+
+        const state = {
+          layout: "focus", // 'focus' | 'all' | 'quad'
+          heroCam: "camA",
+          activeCam: "camA",
+          activeParam: "focus", // 'focus' | 'ev' | 'iso' | 'wb'
+          scopeMode: "parade", // 'parade' | 'luma' | 'vector'
+
+          assists: {
+            peaking: true,
+            zebra: true,
+            thirds: false,
+            histogram: true,
+          },
+
+          recording: false,
+          recStartTime: 0,
+          recFrames: 0,
+          recBytes: 0,
+          takeCounter: 1,
+          stillCounter: 0,
+          hasInteracted: false,
+
+          drawerOpen: false,
+          drawerTab: "stems", // 'stems' | 'stills'
+
+          // Active temporary peaking timer (auto-engages while racking focus)
+          tempPeakingUntil: { camA: 0, camB: 0, desktop: 0 },
+          // Active reticle display timers
+          reticleFocusUntil: { camA: 0, camB: 0, desktop: 0 },
+          reticleEvUntil: { camA: 0, camB: 0, desktop: 0 },
+          // Smooth AUTO reset animations
+          autoAnim: null,
+
+          cameras: {
+            camA: {
+              id: "camA",
+              label: "CAM A · 4K60",
+              short: "CAM A",
+              resLabel: "4K60",
+              codec: "HEVC 10b 4:2:2",
+              ext: "mov",
+              baseMbps: 24.0,
+              armed: true,
+              focus: 1.2, // meters (0.15 -> 20.0 treated as ∞)
+              ev: 0.0, // -3.0 -> +3.0
+              iso: 400, // 100 -> 3200
+              wb: 5600, // 2800 -> 7500
+              flipH: false,
+              flipV: false,
+              rot: 0, // 0, 90, 180, 270
+              clipHighlight: false,
+              histR: new Uint32Array(64),
+              histG: new Uint32Array(64),
+              histB: new Uint32Array(64),
+              histL: new Uint32Array(64),
+              histMax: 1,
+            },
+            camB: {
+              id: "camB",
+              label: "CAM B · OVERHEAD",
+              short: "CAM B",
+              resLabel: "1080P60",
+              codec: "HEVC 10b 4:2:0",
+              ext: "mov",
+              baseMbps: 11.6,
+              armed: false,
+              focus: 0.85,
+              ev: 0.1,
+              iso: 400,
+              wb: 5200,
+              flipH: false,
+              flipV: false,
+              rot: 0,
+              clipHighlight: false,
+              histR: new Uint32Array(64),
+              histG: new Uint32Array(64),
+              histB: new Uint32Array(64),
+              histL: new Uint32Array(64),
+              histMax: 1,
+            },
+            desktop: {
+              id: "desktop",
+              label: "DESKTOP · 1440P60",
+              short: "DESKTOP",
+              resLabel: "1440P60",
+              codec: "ProRes LT 4:4:4",
+              ext: "mov",
+              baseMbps: 14.2,
+              armed: true,
+              focus: 1.5,
+              ev: 0.0,
+              iso: 200,
+              wb: 5600,
+              flipH: false,
+              flipV: false,
+              rot: 0,
+              clipHighlight: false,
+              histR: new Uint32Array(64),
+              histG: new Uint32Array(64),
+              histB: new Uint32Array(64),
+              histL: new Uint32Array(64),
+              histMax: 1,
+            },
+          },
+
+          audio: {
+            mic1: {
+              id: "mic1",
+              label: "MIC 1",
+              codec: "WAV 48kHz 24-bit Mono",
+              mbps: 2.3,
+              gainDb: 0.0,
+              nr: true,
+              aec: true,
+              agc: false,
+              armed: true,
+              history: new Float32Array(180),
+              peakDb: -42,
+              peakHoldDb: -42,
+              peakHoldTimer: 0,
+              agcGain: 1.0,
+              dragging: false,
+              dragHintUntil: 0,
+            },
+            mic2: {
+              id: "mic2",
+              label: "MIC 2",
+              codec: "WAV 48kHz 24-bit Mono",
+              mbps: 2.3,
+              gainDb: 0.0,
+              nr: true,
+              aec: false,
+              agc: true,
+              armed: false,
+              history: new Float32Array(180),
+              peakDb: -48,
+              peakHoldDb: -48,
+              peakHoldTimer: 0,
+              agcGain: 1.0,
+              dragging: false,
+              dragHintUntil: 0,
+            },
+            sys: {
+              id: "sys",
+              label: "SYS OUT",
+              codec: "WAV 48kHz 24-bit Stereo",
+              mbps: 2.3,
+              gainDb: 0.0,
+              nr: false,
+              aec: false,
+              agc: false,
+              armed: true,
+              history: new Float32Array(180),
+              peakDb: -36,
+              peakHoldDb: -36,
+              peakHoldTimer: 0,
+              agcGain: 1.0,
+              dragging: false,
+              dragHintUntil: 0,
+            },
+          },
+
+          takes: [],
+          stills: [],
+          currentLightboxStill: null,
+        };
+
+        /* =========================================================================
+     2. OPTICAL MATH & FORMATTING HELPERS
+     ========================================================================= */
+        const FOCUS_MIN = 0.15;
+        const FOCUS_INF = 20.0; // >= 19.5 displays as ∞
+
+        // Logarithmic mapping so 0.15m..1.5m has ultra-fine tactile resolution like a cinema lens
+        function focusToNorm(m) {
+          const clamped = Math.max(FOCUS_MIN, Math.min(FOCUS_INF, m));
+          return Math.log(clamped / FOCUS_MIN) / Math.log(FOCUS_INF / FOCUS_MIN);
+        }
+        function normToFocus(n) {
+          const clamped = Math.max(0, Math.min(1, n));
+          return FOCUS_MIN * Math.pow(FOCUS_INF / FOCUS_MIN, clamped);
+        }
+        function formatFocus(m) {
+          if (m >= 19.2) return "∞";
+          if (m >= 10) return m.toFixed(1) + "m";
+          return m.toFixed(2) + "m";
+        }
+        function formatEv(ev) {
+          const r = Math.round(ev * 10) / 10;
+          return (r >= 0 ? "+" : "") + r.toFixed(1);
+        }
+        function formatIso(iso) {
+          return String(Math.round(iso / 10) * 10);
+        }
+        function formatWb(k) {
+          return Math.round(k / 50) * 50 + "K";
+        }
+        function formatSmpte(totalFrames) {
+          const fps = 60;
+          const f = Math.floor(totalFrames % fps);
+          const s = Math.floor((totalFrames / fps) % 60);
+          const m = Math.floor((totalFrames / (fps * 60)) % 60);
+          const h = Math.floor((totalFrames / (fps * 3600)) % 24);
+          return String(h).padStart(2, "0") + ":" + String(m).padStart(2, "0") + ":" + String(s).padStart(2, "0") + ":" + String(f).padStart(2, "0");
+        }
+        function formatBytesMB(bytes) {
+          const mb = bytes / (1024 * 1024);
+          if (mb >= 1024) return (mb / 1024).toFixed(2) + " GB";
+          return mb.toFixed(1) + " MB";
+        }
+
+        // Circle of Confusion optical blur radius in px given lens focus (m) and subject plane depth (m)
+        function calcCocBlur(focusM, planeDepthM, strength) {
+          const invF = focusM >= 19.2 ? 0 : 1 / focusM;
+          const invP = 1 / planeDepthM;
+          const diff = Math.abs(invF - invP);
+          // Near zero deadband for crisp mechanical lock at focal plane
+          const blur = Math.max(0, diff * strength - 0.12);
+          return Math.min(14, blur);
+        }
+
+        // White balance Kelvin -> RGB multiplier / subtle optical tint
+        function kelvinToRgbTint(wb) {
+          // 5600K = neutral; lower camera WB cools blue; higher camera WB warms amber
+          const t = (wb - 5600) / 2800; // roughly -1.0 (2800K) to +0.68 (7500K)
+          let r = 1,
+            g = 1,
+            b = 1;
+          if (t < 0) {
+            const a = Math.min(1, -t);
+            r = 1 - a * 0.28;
+            g = 1 - a * 0.06;
+            b = 1 + a * 0.34;
+          } else {
+            const a = Math.min(1, t);
+            r = 1 + a * 0.32;
+            g = 1 + a * 0.07;
+            b = 1 - a * 0.34;
+          }
+          return { r, g, b, t };
+        }
+
+        function kelvinSwatchCss(wb) {
+          const { t } = kelvinToRgbTint(wb);
+          if (t < 0) {
+            const a = Math.min(1, -t);
+            return `rgb(${Math.round(228 - a * 120)}, ${Math.round(230 - a * 30)}, 255)`;
+          }
+          const a = Math.min(1, t);
+          return `rgb(255, ${Math.round(230 - a * 68)}, ${Math.round(224 - a * 155)})`;
+        }
+
+        function exposureMultiplier(cam) {
+          const isoStops = Math.log2(cam.iso / 400) * 0.55;
+          const totalStops = cam.ev + isoStops;
+          return Math.pow(2, totalStops * 0.62);
+        }
+
+        /* =========================================================================
+     3. CANVAS PIPELINE & OFFSCREEN BUFFERS
+     ========================================================================= */
+        const ANALYSIS_W = 288;
+        const ANALYSIS_H = 162;
+
+        const buffers = {};
+        CAM_IDS.forEach((id) => {
+          const display = document.getElementById("canvas-" + id);
+          const displayCtx = display.getContext("2d", { alpha: false });
+
+          const scene = document.createElement("canvas");
+          scene.width = 960;
+          scene.height = 540;
+          const sceneCtx = scene.getContext("2d", { alpha: false });
+
+          const analysis = document.createElement("canvas");
+          analysis.width = ANALYSIS_W;
+          analysis.height = ANALYSIS_H;
+          const analysisCtx = analysis.getContext("2d", { willReadFrequently: true });
+
+          const overlay = document.createElement("canvas");
+          overlay.width = ANALYSIS_W;
+          overlay.height = ANALYSIS_H;
+          const overlayCtx = overlay.getContext("2d");
+          const overlayImg = overlayCtx.createImageData(ANALYSIS_W, ANALYSIS_H);
+
+          const histCanvas = document.getElementById("hist-" + id);
+          const histCtx = histCanvas.getContext("2d");
+
+          buffers[id] = {
+            display,
+            displayCtx,
+            scene,
+            sceneCtx,
+            analysis,
+            analysisCtx,
+            overlay,
+            overlayCtx,
+            overlayImg,
+            histCanvas,
+            histCtx,
+            lastAnalysisPixels: null,
+          };
+        });
+
+        // Scopes canvas (4th tile in QUAD)
+        const scopesCanvas = document.getElementById("canvas-scopes");
+        const scopesCtx = scopesCanvas.getContext("2d", { alpha: false });
+
+        // Lens wheel canvas
+        const lensWheelCanvas = document.getElementById("lensWheelCanvas");
+        const lensWheelCtx = lensWheelCanvas.getContext("2d");
+
+        // Audio waveform canvases
+        const audioCanvases = {};
+        ["mic1", "mic2", "sys"].forEach((id) => {
+          const c = document.getElementById("wave-" + id);
+          audioCanvases[id] = { canvas: c, ctx: c.getContext("2d") };
+        });
+
+        // Pre-generated subtle sensor noise tile for high ISO film grain
+        const grainCanvas = document.createElement("canvas");
+        grainCanvas.width = 128;
+        grainCanvas.height = 128;
+        (function initGrainTile() {
+          const gctx = grainCanvas.getContext("2d");
+          const img = gctx.createImageData(128, 128);
+          const d = img.data;
+          for (let i = 0; i < d.length; i += 4) {
+            const v = (Math.random() * 255) | 0;
+            d[i] = v;
+            d[i + 1] = v;
+            d[i + 2] = v;
+            d[i + 3] = 255;
+          }
+          gctx.putImageData(img, 0, 0);
+        })();
+
+        // Responsive HiDPI sizing via ResizeObserver
+        function sizeCanvasToElement(canvas, maxDpr) {
+          const rect = canvas.getBoundingClientRect();
+          if (rect.width < 2 || rect.height < 2) return;
+          const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
+          const w = Math.round(rect.width * dpr);
+          const h = Math.round(rect.height * dpr);
+          if (canvas.width !== w || canvas.height !== h) {
+            canvas.width = w;
+            canvas.height = h;
+          }
+        }
+
+        function resizeAllCanvases() {
+          CAM_IDS.forEach((id) => {
+            sizeCanvasToElement(buffers[id].display, 1.5);
+            sizeCanvasToElement(buffers[id].histCanvas, 2);
+            const rf = document.querySelector("#retFocus-" + id + " canvas");
+            const re = document.querySelector("#retEv-" + id + " canvas");
+            if (rf) sizeCanvasToElement(rf, 2);
+            if (re) sizeCanvasToElement(re, 2);
+          });
+          sizeCanvasToElement(scopesCanvas, 1.5);
+          sizeCanvasToElement(lensWheelCanvas, 2);
+          ["mic1", "mic2", "sys"].forEach((id) => sizeCanvasToElement(audioCanvases[id].canvas, 2));
+        }
+
+        const ro = new ResizeObserver(resizeAllCanvases);
+        ro.observe(document.getElementById("monitorStage"));
+        ro.observe(document.querySelector(".bottom-rail"));
+
+        /* =========================================================================
+     4. RICH PROCEDURAL CINEMA SCENES (MULTI-PLANE TRUE DEPTH-OF-FIELD)
+     ========================================================================= */
+
+        // Helper: Rounded rect path (pure canvas helper for industrial hardware shapes)
+        function pathRect(ctx, x, y, w, h, r) {
+          ctx.beginPath();
+          if (!r) {
+            ctx.rect(x, y, w, h);
+          } else {
+            ctx.moveTo(x + r, y);
+            ctx.arcTo(x + w, y, x + w, y + h, r);
+            ctx.arcTo(x + w, y + h, x, y + h, r);
+            ctx.arcTo(x, y + h, x, y, r);
+            ctx.arcTo(x, y, x + w, y, r);
+          }
+          ctx.closePath();
+        }
+
+        // ---- SCENE 1: CAM A · 4K60 (Studio Presenter & Cinema Rig — 3 Depth Planes) ----
+        const dustMotes = Array.from({ length: 28 }, (_, i) => ({
+          x: (i * 173) % 960,
+          y: (i * 97) % 540,
+          r: 0.7 + (i % 4) * 0.45,
+          vx: 4 + (i % 5) * 1.4,
+          vy: -2 - (i % 3) * 0.9,
+          phase: i * 0.7,
+        }));
+
+        function renderCamAScene(ctx, w, h, t, cam) {
+          // 1. FAR BACKGROUND PLANE (depth = 4.60m, T1.4 shallow optical DOF)
+          const blurBg = calcCocBlur(cam.focus, 4.6, 11.2);
+          ctx.save();
+          ctx.filter = blurBg > 0.25 ? `blur(${blurBg.toFixed(1)}px)` : "none";
+
+          // Darkroom studio architectural backdrop
+          const bgGrad = ctx.createLinearGradient(0, 0, w, h);
+          bgGrad.addColorStop(0, "#1B1511");
+          bgGrad.addColorStop(0.45, "#101014");
+          bgGrad.addColorStop(1, "#090D12");
+          ctx.fillStyle = bgGrad;
+          ctx.fillRect(-20, -20, w + 40, h + 40);
+
+          // Architectural acoustic wood/slate vertical slats on studio rear wall
+          const slatCount = 34;
+          const slatW = w / slatCount;
+          for (let i = 0; i < slatCount; i++) {
+            const sx = i * slatW;
+            const keyFalloff = Math.max(0, 1 - Math.abs(i / slatCount - 0.24) * 1.6);
+            const rimFalloff = Math.max(0, 1 - Math.abs(i / slatCount - 0.86) * 2.4);
+            const baseR = Math.round(16 + keyFalloff * 38 + rimFalloff * 6);
+            const baseG = Math.round(15 + keyFalloff * 26 + rimFalloff * 24);
+            const baseB = Math.round(18 + keyFalloff * 14 + rimFalloff * 34);
+            ctx.fillStyle = `rgb(${baseR},${baseG},${baseB})`;
+            ctx.fillRect(sx + 2, 0, slatW - 5, h * 0.78);
+            // Specular edge catch on slat
+            if (keyFalloff > 0.15) {
+              ctx.fillStyle = `rgba(255, 206, 140, ${(keyFalloff * 0.22).toFixed(3)})`;
+              ctx.fillRect(sx + 2, 0, 1.5, h * 0.78);
+            }
+            if (rimFalloff > 0.15) {
+              ctx.fillStyle = `rgba(48, 215, 240, ${(rimFalloff * 0.26).toFixed(3)})`;
+              ctx.fillRect(sx + slatW - 4, 0, 1.5, h * 0.78);
+            }
+          }
+
+          // Studio back shelf & reference monitor (sharp when focus pulled to 4.6m / ∞!)
+          ctx.fillStyle = "#0D0D11";
+          ctx.fillRect(w * 0.05, h * 0.56, w * 0.9, 8);
+          ctx.fillStyle = "rgba(255, 200, 130, 0.18)";
+          ctx.fillRect(w * 0.05, h * 0.56, w * 0.5, 1.5);
+
+          // Practical Tungsten Studio Lamp (calibrated right below 95 IRE at EV 0.0 so pushing +EV trips Zebras cleanly!)
+          const lampX = w * 0.145;
+          const lampY = h * 0.225;
+          const lampGlow = ctx.createRadialGradient(lampX, lampY, 6, lampX, lampY, 210);
+          lampGlow.addColorStop(0, "rgba(232, 218, 192, 0.96)");
+          lampGlow.addColorStop(0.16, "rgba(236, 178, 92, 0.72)");
+          lampGlow.addColorStop(0.42, "rgba(220, 128, 42, 0.20)");
+          lampGlow.addColorStop(1, "rgba(220, 112, 28, 0)");
+          ctx.fillStyle = lampGlow;
+          ctx.fillRect(0, 0, w * 0.55, h * 0.75);
+
+          // Practical lamp housing & filament core
+          ctx.fillStyle = "#18181D";
+          ctx.fillRect(lampX - 24, lampY - 46, 48, 12);
+          ctx.beginPath();
+          ctx.arc(lampX, lampY, 22, 0, Math.PI * 2);
+          ctx.fillStyle = "#E4D6B8";
+          ctx.fill();
+          ctx.beginPath();
+          ctx.arc(lampX, lampY, 12, 0, Math.PI * 2);
+          ctx.fillStyle = "#ECE2CC";
+          ctx.fill();
+
+          // Optical Focus Test Target (Siemens Star + Resolution Bars on far right wall at 4.6m)
+          const chartX = w * 0.81;
+          const chartY = h * 0.26;
+          ctx.fillStyle = "#17181E";
+          ctx.fillRect(chartX - 58, chartY - 44, 116, 88);
+          ctx.strokeStyle = "rgba(228,228,232,0.55)";
+          ctx.lineWidth = 1.2;
+          ctx.strokeRect(chartX - 54, chartY - 40, 108, 80);
+          // Siemens Star spokes
+          for (let s = 0; s < 18; s++) {
+            const a0 = (s / 18) * Math.PI * 2;
+            const a1 = ((s + 0.5) / 18) * Math.PI * 2;
+            ctx.beginPath();
+            ctx.moveTo(chartX - 18, chartY);
+            ctx.arc(chartX - 18, chartY, 28, a0, a1);
+            ctx.closePath();
+            ctx.fillStyle = "#DCE0E8";
+            ctx.fill();
+          }
+          // Fine line-pair bars on chart
+          for (let b = 0; b < 7; b++) {
+            ctx.fillStyle = "#DCE0E8";
+            ctx.fillRect(chartX + 20, chartY - 28 + b * 8, 24, 3);
+          }
+
+          // Background Studio Rack Practical Bokeh LEDs (right side)
+          const leds = [
+            { x: 0.74, y: 0.49, r: 9, c: "rgba(34, 211, 238, 0.92)" },
+            { x: 0.79, y: 0.51, r: 6, c: "rgba(232, 168, 56, 0.90)" },
+            { x: 0.85, y: 0.48, r: 11, c: "rgba(34, 211, 238, 0.75)" },
+            { x: 0.91, y: 0.52, r: 7, c: "rgba(255, 86, 64, 0.82)" },
+            { x: 0.25, y: 0.51, r: 8, c: "rgba(255, 206, 128, 0.85)" },
+          ];
+          leds.forEach((ld, idx) => {
+            const pulse = 0.85 + 0.15 * Math.sin(t * 2.1 + idx * 1.3);
+            const lx = w * ld.x;
+            const ly = h * ld.y;
+            const g = ctx.createRadialGradient(lx, ly, 1, lx, ly, ld.r * 3.4);
+            g.addColorStop(0, ld.c);
+            g.addColorStop(1, "rgba(0,0,0,0)");
+            ctx.globalAlpha = pulse;
+            ctx.fillStyle = g;
+            ctx.beginPath();
+            ctx.arc(lx, ly, ld.r * 3.4, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = "#FFFFFF";
+            ctx.beginPath();
+            ctx.arc(lx, ly, ld.r * 0.45, 0, Math.PI * 2);
+            ctx.fill();
+          });
+          ctx.globalAlpha = 1;
+
+          // Cool cyan practical LED tube vertical strip far right
+          const tubeGrad = ctx.createLinearGradient(w * 0.935, 0, w * 0.945, 0);
+          tubeGrad.addColorStop(0, "rgba(34, 211, 238, 0)");
+          tubeGrad.addColorStop(0.5, "rgba(140, 244, 255, 0.92)");
+          tubeGrad.addColorStop(1, "rgba(34, 211, 238, 0)");
+          ctx.fillStyle = tubeGrad;
+          ctx.fillRect(w * 0.932, h * 0.12, 14, h * 0.62);
+          ctx.fillStyle = "#E8FCFF";
+          ctx.fillRect(w * 0.938, h * 0.14, 3, h * 0.58);
+
+          ctx.restore();
+
+          // 2. MIDGROUND SUBJECT PLANE (depth = 1.20m — default razor-sharp focus plane!)
+          const blurMid = calcCocBlur(cam.focus, 1.2, 11.4);
+          ctx.save();
+          ctx.filter = blurMid > 0.25 ? `blur(${blurMid.toFixed(1)}px)` : "none";
+
+          const breathY = Math.sin(t * 1.45) * 2.6;
+          const swayX = Math.sin(t * 0.62) * 3.2;
+
+          // Studio desk surface (midground lower third)
+          const deskY = h * 0.77;
+          const deskGrad = ctx.createLinearGradient(0, deskY, 0, h);
+          deskGrad.addColorStop(0, "#1B1A1F");
+          deskGrad.addColorStop(0.15, "#121216");
+          deskGrad.addColorStop(1, "#0A0A0D");
+          ctx.fillStyle = deskGrad;
+          ctx.fillRect(0, deskY, w, h - deskY);
+          // Crisp desk front key-light bevel
+          const deskEdge = ctx.createLinearGradient(0, deskY, w, deskY);
+          deskEdge.addColorStop(0, "rgba(255, 210, 145, 0.52)");
+          deskEdge.addColorStop(0.55, "rgba(228, 228, 232, 0.24)");
+          deskEdge.addColorStop(1, "rgba(34, 211, 238, 0.45)");
+          ctx.fillStyle = deskEdge;
+          ctx.fillRect(0, deskY, w, 2);
+
+          // Sculpted Cinema Subject (Presenter / Cinematographer at desk — chiaroscuro key + cyan rim)
+          const cx = w * 0.49 + swayX;
+          const headY = h * 0.36 + breathY;
+
+          // Shoulders & tailored dark studio jacket
+          ctx.beginPath();
+          ctx.moveTo(cx - 178, deskY + 12);
+          ctx.quadraticCurveTo(cx - 156, h * 0.59 + breathY, cx - 58, h * 0.54 + breathY);
+          ctx.lineTo(cx + 58, h * 0.54 + breathY);
+          ctx.quadraticCurveTo(cx + 158, h * 0.59 + breathY, cx + 184, deskY + 12);
+          ctx.closePath();
+          const jacketGrad = ctx.createLinearGradient(cx - 170, h * 0.56, cx + 175, h * 0.68);
+          jacketGrad.addColorStop(0, "#3C322A");
+          jacketGrad.addColorStop(0.16, "#232227");
+          jacketGrad.addColorStop(0.62, "#141519");
+          jacketGrad.addColorStop(0.92, "#15232A");
+          jacketGrad.addColorStop(1, "#2D6270");
+          ctx.fillStyle = jacketGrad;
+          ctx.fill();
+
+          // Warm key highlight along left shoulder & crisp cyan rim along right shoulder
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          ctx.moveTo(cx - 172, deskY + 2);
+          ctx.quadraticCurveTo(cx - 152, h * 0.59 + breathY, cx - 54, h * 0.54 + breathY);
+          ctx.strokeStyle = "rgba(255, 212, 152, 0.72)";
+          ctx.stroke();
+
+          ctx.beginPath();
+          ctx.moveTo(cx + 54, h * 0.54 + breathY);
+          ctx.quadraticCurveTo(cx + 154, h * 0.59 + breathY, cx + 176, deskY + 2);
+          ctx.strokeStyle = "rgba(92, 232, 250, 0.72)";
+          ctx.stroke();
+
+          // Structured collar lapels & subtle shirt V
+          ctx.beginPath();
+          ctx.moveTo(cx - 38, h * 0.54 + breathY);
+          ctx.lineTo(cx, h * 0.67 + breathY);
+          ctx.lineTo(cx + 38, h * 0.54 + breathY);
+          ctx.strokeStyle = "rgba(228, 228, 232, 0.28)";
+          ctx.lineWidth = 1.6;
+          ctx.stroke();
+
+          // Neck
+          const neckGrad = ctx.createLinearGradient(cx - 28, headY + 60, cx + 28, headY + 60);
+          neckGrad.addColorStop(0, "#B88462");
+          neckGrad.addColorStop(0.55, "#594236");
+          neckGrad.addColorStop(1, "#28363E");
+          ctx.fillStyle = neckGrad;
+          ctx.fillRect(cx - 24, headY + 52, 48, 56);
+
+          // Sculpted Head with realistic Rembrandt studio key lighting
+          ctx.beginPath();
+          ctx.ellipse(cx, headY, 56, 70, 0, 0, Math.PI * 2);
+          const faceGrad = ctx.createRadialGradient(cx - 28, headY - 18, 6, cx + 8, headY + 8, 86);
+          faceGrad.addColorStop(0, "#F0C7A2");
+          faceGrad.addColorStop(0.32, "#C8926E");
+          faceGrad.addColorStop(0.65, "#6B4D3E");
+          faceGrad.addColorStop(0.92, "#2B2B33");
+          faceGrad.addColorStop(1, "#3D7C8C");
+          ctx.fillStyle = faceGrad;
+          ctx.fill();
+
+          // Hair silhouette with crisp specular highlight
+          ctx.beginPath();
+          ctx.ellipse(cx, headY - 22, 58, 50, 0, Math.PI * 0.96, Math.PI * 2.05);
+          ctx.quadraticCurveTo(cx + 22, headY - 40, cx - 22, headY - 46);
+          ctx.closePath();
+          const hairGrad = ctx.createLinearGradient(cx - 56, headY - 70, cx + 56, headY - 20);
+          hairGrad.addColorStop(0, "#5A4434");
+          hairGrad.addColorStop(0.3, "#1D1B1E");
+          hairGrad.addColorStop(0.85, "#131418");
+          hairGrad.addColorStop(1, "#44A8BC");
+          ctx.fillStyle = hairGrad;
+          ctx.fill();
+
+          // Warm key rim on left cheek & cyan rim on right jawline (prime focus-peaking targets!)
+          ctx.lineWidth = 2.0;
+          ctx.beginPath();
+          ctx.arc(cx, headY, 57, Math.PI * 0.72, Math.PI * 1.32);
+          ctx.strokeStyle = "rgba(255, 224, 178, 0.78)";
+          ctx.stroke();
+
+          ctx.beginPath();
+          ctx.arc(cx, headY, 57, -Math.PI * 0.3, Math.PI * 0.3);
+          ctx.strokeStyle = "rgba(116, 236, 255, 0.76)";
+          ctx.stroke();
+
+          // Precision architectural eyeglasses frames (razor-sharp high-contrast focus target!)
+          const eyeY = headY - 2;
+          ctx.strokeStyle = "#E6E2DA";
+          ctx.lineWidth = 2.1;
+          pathRect(ctx, cx - 44, eyeY - 11, 36, 23, 5);
+          ctx.stroke();
+          pathRect(ctx, cx + 8, eyeY - 11, 36, 23, 5);
+          ctx.stroke();
+          // Bridge
+          ctx.beginPath();
+          ctx.moveTo(cx - 8, eyeY - 2);
+          ctx.lineTo(cx + 8, eyeY - 2);
+          ctx.stroke();
+          // Lens subtle catchlight reflection
+          ctx.fillStyle = "rgba(255, 234, 196, 0.22)";
+          ctx.beginPath();
+          ctx.moveTo(cx - 40, eyeY - 8);
+          ctx.lineTo(cx - 26, eyeY - 8);
+          ctx.lineTo(cx - 34, eyeY + 8);
+          ctx.lineTo(cx - 42, eyeY + 8);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = "rgba(80, 226, 248, 0.18)";
+          ctx.beginPath();
+          ctx.moveTo(cx + 24, eyeY - 8);
+          ctx.lineTo(cx + 39, eyeY - 8);
+          ctx.lineTo(cx + 33, eyeY + 8);
+          ctx.lineTo(cx + 19, eyeY + 8);
+          ctx.closePath();
+          ctx.fill();
+
+          // Subtle iris catchlights
+          ctx.fillStyle = "#18181D";
+          ctx.beginPath();
+          ctx.arc(cx - 24, eyeY + 1, 3.6, 0, Math.PI * 2);
+          ctx.arc(cx + 24, eyeY + 1, 3.6, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = "#FFF4DC";
+          ctx.beginPath();
+          ctx.arc(cx - 25.5, eyeY - 0.5, 1.3, 0, Math.PI * 2);
+          ctx.arc(cx + 22.5, eyeY - 0.5, 1.3, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Studio Condenser Broadcast Microphone on Desk Boom (midground right-of-center)
+          const micX = cx + 106;
+          const micY = h * 0.635 + breathY * 0.3;
+          ctx.strokeStyle = "#2B2C34";
+          ctx.lineWidth = 7;
+          ctx.beginPath();
+          ctx.moveTo(w * 0.88, h + 10);
+          ctx.lineTo(micX + 46, h * 0.72);
+          ctx.lineTo(micX + 8, micY + 12);
+          ctx.stroke();
+          ctx.strokeStyle = "rgba(228,228,232,0.38)";
+          ctx.lineWidth = 1.2;
+          ctx.stroke();
+
+          // Condenser mic capsule + machined metallic grille
+          ctx.save();
+          ctx.translate(micX, micY);
+          ctx.rotate(-0.42);
+          pathRect(ctx, -18, -32, 36, 68, 16);
+          const micGrad = ctx.createLinearGradient(-18, 0, 18, 0);
+          micGrad.addColorStop(0, "#50473E");
+          micGrad.addColorStop(0.35, "#1D1E24");
+          micGrad.addColorStop(0.85, "#121318");
+          micGrad.addColorStop(1, "#58B6C8");
+          ctx.fillStyle = micGrad;
+          ctx.fill();
+          ctx.strokeStyle = "rgba(228,228,232,0.52)";
+          ctx.lineWidth = 1.3;
+          ctx.stroke();
+          // Crisp high-contrast mesh grille lines
+          ctx.strokeStyle = "rgba(235, 224, 206, 0.58)";
+          ctx.lineWidth = 1;
+          for (let gy = -22; gy <= 6; gy += 4) {
+            ctx.beginPath();
+            ctx.moveTo(-14, gy);
+            ctx.lineTo(14, gy);
+            ctx.stroke();
+          }
+          // Tiny glowing amber power ring on mic
+          ctx.fillStyle = "#E8A838";
+          ctx.fillRect(-14, 14, 28, 2.2);
+          ctx.restore();
+
+          // Midground Cinema Slate / Field Monitor on left of desk (at 1.20m)
+          const slX = w * 0.14;
+          const slY = deskY - 68;
+          ctx.fillStyle = "#15161B";
+          ctx.fillRect(slX, slY, 134, 68);
+          ctx.strokeStyle = "rgba(255, 214, 152, 0.48)";
+          ctx.lineWidth = 1.4;
+          ctx.strokeRect(slX, slY, 134, 68);
+          // Clapper stripes
+          for (let c = 0; c < 6; c++) {
+            ctx.fillStyle = c % 2 === 0 ? "#E4E4E8" : "#18181D";
+            ctx.beginPath();
+            ctx.moveTo(slX + c * 22, slY);
+            ctx.lineTo(slX + c * 22 + 16, slY);
+            ctx.lineTo(slX + c * 22 + 10, slY + 12);
+            ctx.lineTo(slX + c * 22 - 6, slY + 12);
+            ctx.closePath();
+            ctx.fill();
+          }
+          ctx.fillStyle = "#E4E4E8";
+          ctx.font = "600 10px ui-monospace, monospace";
+          ctx.fillText("ROLL 02 · CAM A", slX + 10, slY + 30);
+          ctx.fillStyle = "#E8A838";
+          ctx.font = "500 11px ui-monospace, monospace";
+          ctx.fillText("50MM T1.4", slX + 10, slY + 46);
+          ctx.fillStyle = "#72727C";
+          ctx.font = "500 9px ui-monospace, monospace";
+          ctx.fillText("60FPS · 180°", slX + 10, slY + 59);
+
+          // Floating dust motes in volumetric studio beam
+          dustMotes.forEach((m) => {
+            const mx = (m.x + t * m.vx) % w;
+            const my = (m.y + t * m.vy + h * 10) % (h * 0.85);
+            const alpha = (0.14 + 0.14 * Math.sin(t * 2 + m.phase)) * Math.max(0, 1 - mx / (w * 0.7));
+            if (alpha > 0.03) {
+              ctx.fillStyle = `rgba(255, 224, 175, ${alpha.toFixed(3)})`;
+              ctx.beginPath();
+              ctx.arc(mx, my, m.r, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          });
+
+          ctx.restore();
+
+          // 3. FOREGROUND PLANE (depth = 0.35m — sharp when focus racked close!)
+          const blurFg = calcCocBlur(cam.focus, 0.35, 5.4);
+          ctx.save();
+          ctx.filter = blurFg > 0.25 ? `blur(${blurFg.toFixed(1)}px)` : "none";
+
+          // Close-up Foreground Cinema Lens Barrel / Matte-box edge at bottom-right
+          const fgX = w * 0.79;
+          const fgY = h * 0.76;
+          ctx.save();
+          ctx.translate(fgX, fgY);
+          ctx.rotate(-0.18);
+          // Anodized foreground barrel
+          const barGrad = ctx.createLinearGradient(0, -40, 0, 120);
+          barGrad.addColorStop(0, "#444854");
+          barGrad.addColorStop(0.14, "#181920");
+          barGrad.addColorStop(0.7, "#0C0C10");
+          barGrad.addColorStop(1, "#1E252D");
+          ctx.fillStyle = barGrad;
+          ctx.fillRect(-20, -24, 240, 160);
+
+          // Machined knurled focus gear teeth (high contrast when pulled to 0.35m!)
+          for (let g = 0; g < 26; g++) {
+            ctx.fillStyle = g % 2 === 0 ? "#D8DCE4" : "#111115";
+            ctx.fillRect(10 + g * 7, -24, 3, 22);
+          }
+          // Engraved silver witness markings on foreground prime lens
+          ctx.strokeStyle = "#E4E4E8";
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(0, 16);
+          ctx.lineTo(200, 16);
+          ctx.stroke();
+          ctx.fillStyle = "#E8A838";
+          ctx.font = "600 13px ui-monospace, monospace";
+          ctx.fillText("0.35m   1.4   2   2.8   4", 18, 42);
+          ctx.fillStyle = "#E4E4E8";
+          ctx.font = "500 11px ui-monospace, monospace";
+          ctx.fillText("SUMMILUX-C · 35MM T1.4", 18, 66);
+          ctx.restore();
+
+          // Foreground upper-left cinema matte flag edge + specular glint
+          ctx.fillStyle = "#0D0E12";
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(w * 0.08, 0);
+          ctx.lineTo(w * 0.03, h * 0.24);
+          ctx.lineTo(0, h * 0.24);
+          ctx.closePath();
+          ctx.fill();
+          ctx.strokeStyle = "rgba(255, 220, 168, 0.55)";
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(w * 0.08, 0);
+          ctx.lineTo(w * 0.03, h * 0.24);
+          ctx.stroke();
+
+          ctx.restore();
+        }
+
+        // ---- SCENE 2: CAM B · OVERHEAD (Top-Down Hardware Demo Workbench — 3 Depth Planes) ----
+        function renderCamBScene(ctx, w, h, t, cam) {
+          // 1. WORKBENCH MAT PLANE (depth = 1.18m)
+          const blurMat = calcCocBlur(cam.focus, 1.18, 12.0);
+          ctx.save();
+          ctx.filter = blurMat > 0.25 ? `blur(${blurMat.toFixed(1)}px)` : "none";
+
+          ctx.fillStyle = "#111216";
+          ctx.fillRect(-20, -20, w + 40, h + 40);
+
+          // Overhead warm desk lamp directional illumination cone
+          const cone = ctx.createRadialGradient(w * 0.44, h * 0.45, 20, w * 0.48, h * 0.48, w * 0.58);
+          cone.addColorStop(0, "rgba(255, 232, 194, 0.14)");
+          cone.addColorStop(0.55, "rgba(200, 190, 180, 0.05)");
+          cone.addColorStop(1, "rgba(0, 0, 0, 0.55)");
+          ctx.fillStyle = cone;
+          ctx.fillRect(0, 0, w, h);
+
+          // Precision dark calibration cutting-mat grid
+          ctx.strokeStyle = "rgba(228, 228, 232, 0.08)";
+          ctx.lineWidth = 1;
+          const step = 40;
+          for (let x = step; x < w; x += step) {
+            ctx.beginPath();
+            ctx.moveTo(x, 0);
+            ctx.lineTo(x, h);
+            ctx.stroke();
+          }
+          for (let y = step; y < h; y += step) {
+            ctx.beginPath();
+            ctx.moveTo(0, y);
+            ctx.lineTo(w, y);
+            ctx.stroke();
+          }
+          // Calibration ruler ticks along bottom edge of mat
+          ctx.fillStyle = "rgba(228, 228, 232, 0.26)";
+          ctx.font = "500 9px ui-monospace, monospace";
+          for (let i = 1; i < 23; i++) {
+            const rx = i * 40;
+            ctx.fillRect(rx, h - 22, 1, 10);
+            if (i % 2 === 0) ctx.fillText(String(i * 10), rx - 6, h - 26);
+          }
+
+          // Braided SDI / USB-C cables sweeping across mat
+          ctx.strokeStyle = "#1E2027";
+          ctx.lineWidth = 9;
+          ctx.beginPath();
+          ctx.moveTo(w * 0.36, h * 0.24);
+          ctx.bezierCurveTo(w * 0.34, h * 0.08, w * 0.22, h * 0.06, w * 0.14, -10);
+          ctx.stroke();
+          ctx.strokeStyle = "rgba(255, 220, 170, 0.28)";
+          ctx.lineWidth = 1.4;
+          ctx.stroke();
+
+          ctx.strokeStyle = "#25262E";
+          ctx.lineWidth = 7;
+          ctx.beginPath();
+          ctx.moveTo(w * 0.56, h * 0.24);
+          ctx.bezierCurveTo(w * 0.58, h * 0.12, w * 0.68, h * 0.08, w * 0.72, -10);
+          ctx.stroke();
+
+          ctx.restore();
+
+          // 2. HARDWARE DEMO UNIT PLANE (depth = 0.85m — default razor-sharp focus!)
+          const blurDev = calcCocBlur(cam.focus, 0.85, 11.5);
+          ctx.save();
+          ctx.filter = blurDev > 0.25 ? `blur(${blurDev.toFixed(1)}px)` : "none";
+
+          // Machined anodized cinema audio/control deck
+          const bx = w * 0.19;
+          const by = h * 0.23;
+          const bw = w * 0.48;
+          const bh = h * 0.54;
+
+          // Grounded soft shadow
+          ctx.fillStyle = "rgba(0, 0, 0, 0.62)";
+          pathRect(ctx, bx + 10, by + 14, bw, bh, 8);
+          ctx.fill();
+
+          // Brushed slate aluminum chassis
+          const chGrad = ctx.createLinearGradient(bx, by, bx + bw, by + bh);
+          chGrad.addColorStop(0, "#2C2D34");
+          chGrad.addColorStop(0.4, "#1B1C21");
+          chGrad.addColorStop(1, "#121317");
+          ctx.fillStyle = chGrad;
+          pathRect(ctx, bx, by, bw, bh, 6);
+          ctx.fill();
+
+          // Bright specular machined chamfer bevel (triggers crisp peaking & zebras!)
+          ctx.strokeStyle = "rgba(255, 240, 214, 0.68)";
+          ctx.lineWidth = 2;
+          pathRect(ctx, bx + 1, by + 1, bw - 2, bh - 2, 6);
+          ctx.stroke();
+
+          // Embedded OLED telemetry display inside hardware controller
+          const ox = bx + 26;
+          const oy = by + 26;
+          const ow = bw - 52;
+          const oh = 92;
+          ctx.fillStyle = "#07080B";
+          ctx.fillRect(ox, oy, ow, oh);
+          ctx.strokeStyle = "rgba(228, 228, 232, 0.35)";
+          ctx.lineWidth = 1;
+          ctx.strokeRect(ox, oy, ow, oh);
+
+          // Live animated OLED oscilloscope + amber VU bars
+          ctx.strokeStyle = "#22D3EE";
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          for (let i = 0; i < 120; i++) {
+            const px = ox + 10 + (i / 119) * (ow - 120);
+            const wave = Math.sin(i * 0.24 - t * 7.5) * 14 * (0.5 + 0.5 * Math.sin(i * 0.06 + t * 2)) + Math.sin(i * 0.62 - t * 12) * 5;
+            const py = oy + oh * 0.52 + wave;
+            if (i === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.stroke();
+
+          // OLED Right-side phosphor amber level bars
+          for (let b = 0; b < 4; b++) {
+            const lvl = 0.25 + 0.65 * Math.abs(Math.sin(t * (2.6 + b * 0.7) + b));
+            const barH = Math.round(lvl * 62);
+            const lx = ox + ow - 86 + b * 19;
+            ctx.fillStyle = "rgba(232, 168, 56, 0.16)";
+            ctx.fillRect(lx, oy + 15, 11, 62);
+            ctx.fillStyle = lvl > 0.82 ? "#FF453A" : "#E8A838";
+            ctx.fillRect(lx, oy + 15 + (62 - barH), 11, barH);
+          }
+          ctx.fillStyle = "#E4E4E8";
+          ctx.font = "600 10px ui-monospace, monospace";
+          ctx.fillText("MIXPRE-6 II · 48KHZ · GENLOCK", ox + 10, oy + 18);
+
+          // 4 Machined Knurled Rotary Encoders with specular highlights
+          const knobY = by + 178;
+          const knobLabels = ["CH1 GAIN", "CH2 GAIN", "HPF FREQ", "HEADPHONES"];
+          for (let k = 0; k < 4; k++) {
+            const kx = bx + 68 + k * 108;
+            // Scale ticks around knob
+            for (let tk = -5; tk <= 5; tk++) {
+              const ang = -Math.PI / 2 + tk * 0.42;
+              ctx.strokeStyle = tk > 3 ? "#E8A838" : "rgba(228,228,232,0.45)";
+              ctx.lineWidth = 1.2;
+              ctx.beginPath();
+              ctx.moveTo(kx + Math.cos(ang) * 33, knobY + Math.sin(ang) * 33);
+              ctx.lineTo(kx + Math.cos(ang) * 39, knobY + Math.sin(ang) * 39);
+              ctx.stroke();
+            }
+            // Knob body
+            ctx.beginPath();
+            ctx.arc(kx, knobY, 27, 0, Math.PI * 2);
+            const kGrad = ctx.createLinearGradient(kx - 26, knobY - 26, kx + 26, knobY + 26);
+            kGrad.addColorStop(0, "#5A5E6B");
+            kGrad.addColorStop(0.35, "#22242B");
+            kGrad.addColorStop(1, "#0F1014");
+            ctx.fillStyle = kGrad;
+            ctx.fill();
+            // Specular metallic top rim
+            ctx.strokeStyle = "rgba(255, 246, 226, 0.85)";
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.arc(kx, knobY, 23, Math.PI * 0.9, Math.PI * 1.75);
+            ctx.stroke();
+            // Rotating indicator notch
+            const notchAng = -Math.PI * 0.7 + k * 0.55 + Math.sin(t * 0.6 + k * 1.7) * 0.35;
+            ctx.strokeStyle = k === 0 ? "#E8A838" : "#E4E4E8";
+            ctx.lineWidth = 2.6;
+            ctx.beginPath();
+            ctx.moveTo(kx + Math.cos(notchAng) * 8, knobY + Math.sin(notchAng) * 8);
+            ctx.lineTo(kx + Math.cos(notchAng) * 23, knobY + Math.sin(notchAng) * 23);
+            ctx.stroke();
+            // Silkscreen label
+            ctx.fillStyle = "#C8C8D2";
+            ctx.font = "600 9.5px ui-monospace, monospace";
+            ctx.textAlign = "center";
+            ctx.fillText(knobLabels[k], kx, knobY + 52);
+          }
+          ctx.textAlign = "left";
+
+          // Bottom tactile illuminated switch strip
+          const swY = by + bh - 46;
+          const swNames = ["48V", "LIM", "NR", "ISO", "REC"];
+          for (let s = 0; s < 5; s++) {
+            const sx = bx + 30 + s * 82;
+            ctx.fillStyle = "#14151A";
+            ctx.fillRect(sx, swY, 64, 24);
+            ctx.strokeStyle = "rgba(228,228,232,0.34)";
+            ctx.lineWidth = 1;
+            ctx.strokeRect(sx, swY, 64, 24);
+            const isLit = s === 0 || s === 2 || (s === 4 && state.recording);
+            ctx.fillStyle = isLit ? (s === 4 ? "#FF2A2A" : "#E8A838") : "#383842";
+            ctx.fillRect(sx + 6, swY + 9, 10, 6);
+            ctx.fillStyle = "#E4E4E8";
+            ctx.font = "600 9.5px ui-monospace, monospace";
+            ctx.fillText(swNames[s], sx + 22, swY + 15);
+          }
+
+          // Companion Leica Prime Lens resting upright on right side of workbench
+          const lx = w * 0.805;
+          const ly = h * 0.49;
+          ctx.beginPath();
+          ctx.arc(lx + 6, ly + 8, 76, 0, Math.PI * 2);
+          ctx.fillStyle = "rgba(0,0,0,0.6)";
+          ctx.fill();
+
+          // Outer barrel
+          ctx.beginPath();
+          ctx.arc(lx, ly, 74, 0, Math.PI * 2);
+          const lGrad = ctx.createLinearGradient(lx - 74, ly - 74, lx + 74, ly + 74);
+          lGrad.addColorStop(0, "#444650");
+          lGrad.addColorStop(0.5, "#17181E");
+          lGrad.addColorStop(1, "#0C0D10");
+          ctx.fillStyle = lGrad;
+          ctx.fill();
+          ctx.strokeStyle = "rgba(255, 240, 215, 0.72)";
+          ctx.lineWidth = 1.8;
+          ctx.stroke();
+
+          // Inner optical element rings & emerald/magenta multi-coating reflection
+          ctx.beginPath();
+          ctx.arc(lx, ly, 56, 0, Math.PI * 2);
+          ctx.strokeStyle = "#9EA2B0";
+          ctx.lineWidth = 1.2;
+          ctx.stroke();
+
+          ctx.beginPath();
+          ctx.arc(lx, ly, 44, 0, Math.PI * 2);
+          const glassGrad = ctx.createRadialGradient(lx - 14, ly - 14, 4, lx, ly, 46);
+          glassGrad.addColorStop(0, "#10343C");
+          glassGrad.addColorStop(0.45, "#09151E");
+          glassGrad.addColorStop(0.8, "#231026");
+          glassGrad.addColorStop(1, "#06070A");
+          ctx.fillStyle = glassGrad;
+          ctx.fill();
+
+          // Crisp bright overhead specular glass highlight (triggers zebras when EV pushed!)
+          ctx.beginPath();
+          ctx.ellipse(lx - 17, ly - 16, 15, 7, -0.65, 0, Math.PI * 2);
+          ctx.fillStyle = "rgba(255, 250, 238, 0.92)";
+          ctx.fill();
+          ctx.beginPath();
+          ctx.ellipse(lx + 15, ly + 17, 10, 4, -0.65, 0, Math.PI * 2);
+          ctx.fillStyle = "rgba(46, 224, 200, 0.52)";
+          ctx.fill();
+
+          // Engraved lens bezel text
+          ctx.fillStyle = "#E4E4E8";
+          ctx.font = "600 9px ui-monospace, monospace";
+          ctx.textAlign = "center";
+          ctx.fillText("SUMMILUX-M 1:1.4/50 ASPH", lx, ly - 58);
+          ctx.fillStyle = "#E8A838";
+          ctx.fillText("E46 · GERMANY", lx, ly + 66);
+          ctx.textAlign = "left";
+
+          ctx.restore();
+
+          // 3. FOREGROUND ELEVATED CALIBRATION CARD & CLAMP (depth = 0.42m)
+          const blurFg = calcCocBlur(cam.focus, 0.42, 6.8);
+          ctx.save();
+          ctx.filter = blurFg > 0.25 ? `blur(${blurFg.toFixed(1)}px)` : "none";
+
+          // Upper-left elevated color-checker chip chart corner
+          ctx.save();
+          ctx.translate(w * 0.04, h * 0.72);
+          ctx.rotate(0.08);
+          ctx.fillStyle = "#121317";
+          ctx.fillRect(0, 0, 118, 92);
+          ctx.strokeStyle = "#E4E4E8";
+          ctx.lineWidth = 1.4;
+          ctx.strokeRect(0, 0, 118, 92);
+          const chips = ["#D6453A", "#E8A838", "#38A86B", "#2A82C9", "#FFFFFF", "#B6B6BE", "#66666E", "#1E1E22"];
+          chips.forEach((col, i) => {
+            const cx2 = 10 + (i % 4) * 26;
+            const cy2 = 14 + Math.floor(i / 4) * 32;
+            ctx.fillStyle = col;
+            ctx.fillRect(cx2, cy2, 20, 24);
+          });
+          ctx.fillStyle = "#E4E4E8";
+          ctx.font = "600 8px ui-monospace, monospace";
+          ctx.fillText("COLORCHECKER 0.42m", 10, 84);
+          ctx.restore();
+
+          ctx.restore();
+        }
+
+        // ---- SCENE 3: DESKTOP · 1440P60 (Darkroom Color Grading & Shader DSP Workspace) ----
+        const CODE_LINES = [
+          ["// optical_peaking.glsl — Real-time edge gradient & IRE zebra pass", "#6E7485"],
+          ["uniform sampler2D u_frame;   uniform float u_zebraIRE;", "#C8CEDB"],
+          ["uniform vec3      u_wbGain;  uniform float u_exposureGain;", "#C8CEDB"],
+          ["", "#C8CEDB"],
+          ["float luma709(vec3 c) {", "#E8A838"],
+          ["  return dot(c, vec3(0.2126, 0.7152, 0.0722));", "#E4E4E8"],
+          ["}", "#E8A838"],
+          ["", "#C8CEDB"],
+          ["vec4 processOptical(vec2 uv) {", "#22D3EE"],
+          ["  vec3 rgb = texture(u_frame, uv).rgb * u_wbGain * u_exposureGain;", "#E4E4E8"],
+          ["  float gx = lumaAt(uv + dx) - lumaAt(uv - dx);", "#C8CEDB"],
+          ["  float gy = lumaAt(uv + dy) - lumaAt(uv - dy);", "#C8CEDB"],
+          ["  float edge = sqrt(gx * gx + gy * gy) + laplacian(uv);", "#E4E4E8"],
+          ["  if (edge > 0.24) rgb = mix(rgb, vec3(0.13, 0.83, 0.93), 0.82);", "#22D3EE"],
+          ["  if (luma709(rgb) >= u_zebraIRE) rgb = zebraStripe(uv);", "#E8A838"],
+          ["  return vec4(rgb, 1.0);", "#E4E4E8"],
+          ["}", "#22D3EE"],
+        ];
+
+        function renderDesktopScene(ctx, w, h, t, cam) {
+          // Digital source still responds smoothly to Focus/Sharpness trim around 1.50m
+          const blurAmt = calcCocBlur(cam.focus, 1.5, 2.2);
+          ctx.save();
+          ctx.filter = blurAmt > 0.25 ? `blur(${blurAmt.toFixed(1)}px)` : "none";
+
+          // Crisp Dark Studio IDE / Node Compositor Surface
+          ctx.fillStyle = "#0D0E12";
+          ctx.fillRect(0, 0, w, h);
+
+          // Top Application Menu Bar
+          ctx.fillStyle = "#15161C";
+          ctx.fillRect(0, 0, w, 30);
+          ctx.fillStyle = "rgba(228,228,232,0.12)";
+          ctx.fillRect(0, 30, w, 1);
+
+          // Window dots & app title
+          ["#FF5F56", "#FFBD2E", "#27C93F"].forEach((c, idx) => {
+            ctx.fillStyle = c;
+            ctx.beginPath();
+            ctx.arc(18 + idx * 16, 15, 4.5, 0, Math.PI * 2);
+            ctx.fill();
+          });
+          ctx.fillStyle = "#E4E4E8";
+          ctx.font = "600 11px ui-monospace, monospace";
+          ctx.fillText("RESOLVE · SHADER PIPELINE — multi_stem_recorder.drp", 78, 19);
+          ctx.fillStyle = "#E8A838";
+          ctx.fillText("2560×1440 · 60.00 Hz · RGB 10-BIT", w - 246, 19);
+
+          // Pane dividers
+          const splitX = Math.round(w * 0.49);
+          const splitY = Math.round(h * 0.62);
+          ctx.fillStyle = "rgba(228,228,232,0.1)";
+          ctx.fillRect(splitX, 31, 1, h - 31);
+          ctx.fillRect(splitX, splitY, w - splitX, 1);
+
+          // LEFT PANE: Shader & Audio DSP Code Editor
+          ctx.fillStyle = "#101117";
+          ctx.fillRect(0, 31, splitX, h - 31);
+          ctx.fillStyle = "#171820";
+          ctx.fillRect(0, 31, splitX, 24);
+          ctx.fillStyle = "#E4E4E8";
+          ctx.font = "600 10px ui-monospace, monospace";
+          ctx.fillText("optical_peaking.glsl", 16, 47);
+          ctx.fillStyle = "#72727C";
+          ctx.fillText("audio_dsp.ts", 164, 47);
+          ctx.fillStyle = "#E8A838";
+          ctx.fillRect(14, 53, 128, 2);
+
+          const activeLine = Math.floor((t * 0.85) % CODE_LINES.length);
+          ctx.font = "500 11.5px ui-monospace, monospace";
+          CODE_LINES.forEach((line, idx) => {
+            const ly = 80 + idx * 24;
+            if (idx === activeLine) {
+              ctx.fillStyle = "rgba(232, 168, 56, 0.08)";
+              ctx.fillRect(0, ly - 15, splitX, 22);
+            }
+            ctx.fillStyle = "#4B4E5C";
+            ctx.fillText(String(idx + 1).padStart(2, "0"), 14, ly);
+            ctx.fillStyle = line[1];
+            ctx.fillText(line[0], 44, ly);
+          });
+          // Blinking editor cursor
+          if (Math.floor(t * 2.2) % 2 === 0) {
+            const curY = 80 + activeLine * 24;
+            const curX = 46 + Math.min(360, CODE_LINES[activeLine][0].length * 6.9);
+            ctx.fillStyle = "#E8A838";
+            ctx.fillRect(curX, curY - 12, 7, 15);
+          }
+
+          // TOP-RIGHT PANE: Live Color / Source Compositor Node Graph
+          const gx0 = splitX + 1;
+          ctx.fillStyle = "#0C0D11";
+          ctx.fillRect(gx0, 31, w - gx0, splitY - 31);
+          // Subtle dot grid
+          ctx.fillStyle = "rgba(228,228,232,0.09)";
+          for (let dx = gx0 + 20; dx < w; dx += 24) {
+            for (let dy = 52; dy < splitY; dy += 24) {
+              ctx.fillRect(dx, dy, 1.5, 1.5);
+            }
+          }
+
+          const nodes = [
+            { x: gx0 + 30, y: 92, w: 112, h: 48, title: "01 · CAM A RAW", sub: "4K60 · LOG-C", accent: "#E8A838" },
+            { x: gx0 + 30, y: 190, w: 112, h: 48, title: "02 · CAM B", sub: "1080P60", accent: "#72727C" },
+            { x: gx0 + 188, y: 138, w: 122, h: 52, title: "03 · WB + LUT", sub: "5600K · 709", accent: "#22D3EE" },
+            { x: gx0 + 354, y: 138, w: 110, h: 52, title: "04 · ISO STEMS", sub: "GENLOCK OUT", accent: "#FF453A" },
+          ];
+
+          // Animated Bezier signal links
+          const links = [
+            [0, 2],
+            [1, 2],
+            [2, 3],
+          ];
+          links.forEach(([a, b], li) => {
+            const na = nodes[a],
+              nb = nodes[b];
+            const x1 = na.x + na.w,
+              y1 = na.y + na.h / 2;
+            const x2 = nb.x,
+              y2 = nb.y + nb.h / 2;
+            const mx = (x1 + x2) / 2;
+            ctx.strokeStyle = "rgba(228,228,232,0.38)";
+            ctx.lineWidth = 1.8;
+            ctx.beginPath();
+            ctx.moveTo(x1, y1);
+            ctx.bezierCurveTo(mx, y1, mx, y2, x2, y2);
+            ctx.stroke();
+
+            // Glowing packet traveling along cubic bezier
+            const p = (t * 0.55 + li * 0.33) % 1;
+            const inv = 1 - p;
+            const px = inv * inv * inv * x1 + 3 * inv * inv * p * mx + 3 * inv * p * p * mx + p * p * p * x2;
+            const py = inv * inv * inv * y1 + 3 * inv * inv * p * y1 + 3 * inv * p * p * y2 + p * p * p * y2;
+            ctx.fillStyle = "#22D3EE";
+            ctx.beginPath();
+            ctx.arc(px, py, 3.5, 0, Math.PI * 2);
+            ctx.fill();
+          });
+
+          nodes.forEach((n) => {
+            ctx.fillStyle = "#181A22";
+            ctx.fillRect(n.x, n.y, n.w, n.h);
+            ctx.strokeStyle = "rgba(228,228,232,0.35)";
+            ctx.lineWidth = 1;
+            ctx.strokeRect(n.x, n.y, n.w, n.h);
+            ctx.fillStyle = n.accent;
+            ctx.fillRect(n.x, n.y, n.w, 3);
+            ctx.fillStyle = "#F2F2F6";
+            ctx.font = "600 9.5px ui-monospace, monospace";
+            ctx.fillText(n.title, n.x + 8, n.y + 22);
+            ctx.fillStyle = "#9094A4";
+            ctx.font = "500 9px ui-monospace, monospace";
+            ctx.fillText(n.sub, n.x + 8, n.y + 38);
+          });
+
+          // Bright specular preview badge (triggers zebras when EV pushed)
+          ctx.fillStyle = "#F4F5F8";
+          ctx.fillRect(gx0 + 354, 62, 110, 26);
+          ctx.fillStyle = "#0B0B0F";
+          ctx.font = "700 10px ui-monospace, monospace";
+          ctx.fillText("MASTER 100 IRE", gx0 + 365, 79);
+
+          // BOTTOM-RIGHT PANE: Multi-Track Parallel Timeline with Sweeping Playhead
+          const ty0 = splitY + 1;
+          ctx.fillStyle = "#111218";
+          ctx.fillRect(gx0, ty0, w - gx0, h - ty0);
+          const tracks = [
+            { label: "V1 · CAM A", col: "#E8A838" },
+            { label: "V2 · CAM B", col: "#526072" },
+            { label: "V3 · DESKTOP", col: "#22D3EE" },
+            { label: "A1 · MIC 1", col: "#5CE08C" },
+            { label: "A2 · SYS OUT", col: "#8E98B0" },
+          ];
+          tracks.forEach((tr, ti) => {
+            const y = ty0 + 22 + ti * 34;
+            ctx.fillStyle = "#181A22";
+            ctx.fillRect(gx0 + 12, y, w - gx0 - 24, 26);
+            ctx.fillStyle = tr.col;
+            ctx.fillRect(gx0 + 12, y, 4, 26);
+            ctx.fillStyle = "#D8DCE6";
+            ctx.font = "600 9px ui-monospace, monospace";
+            ctx.fillText(tr.label, gx0 + 24, y + 16);
+
+            // Animated clip waveform inside track
+            ctx.strokeStyle = tr.col;
+            ctx.globalAlpha = 0.65;
+            ctx.lineWidth = 1.2;
+            ctx.beginPath();
+            for (let sx = 0; sx < 280; sx += 4) {
+              const val = Math.sin(sx * 0.11 + ti * 1.9 + t * 2.2) * Math.cos(sx * 0.03 + ti) * 8;
+              const px = gx0 + 124 + sx;
+              if (px < w - 18) {
+                if (sx === 0) ctx.moveTo(px, y + 13 + val);
+                else ctx.lineTo(px, y + 13 + val);
+              }
+            }
+            ctx.stroke();
+            ctx.globalAlpha = 1;
+          });
+
+          // Sweeping red/amber timeline playhead
+          const playX = gx0 + 124 + ((t * 48) % (w - gx0 - 148));
+          ctx.strokeStyle = "#FF3B30";
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(playX, ty0 + 10);
+          ctx.lineTo(playX, h - 8);
+          ctx.stroke();
+          ctx.fillStyle = "#FF3B30";
+          ctx.beginPath();
+          ctx.moveTo(playX - 5, ty0 + 10);
+          ctx.lineTo(playX + 5, ty0 + 10);
+          ctx.lineTo(playX, ty0 + 17);
+          ctx.closePath();
+          ctx.fill();
+
+          ctx.restore();
+        }
+
+        /* =========================================================================
+     5. EXPOSURE, WHITE BALANCE, FOCUS PEAKING, ZEBRAS & HISTOGRAM ENGINE
+     ========================================================================= */
+
+        function renderMonitorFeed(id, t, now) {
+          const cam = state.cameras[id];
+          const buf = buffers[id];
+          const dCanvas = buf.display;
+          const dCtx = buf.displayCtx;
+          const dw = dCanvas.width;
+          const dh = dCanvas.height;
+          if (dw < 4 || dh < 4) return;
+
+          // 1. Render procedural multi-plane scene into 960x540 sensor buffer
+          const sCtx = buf.sceneCtx;
+          const sw = buf.scene.width;
+          const sh = buf.scene.height;
+          if (id === "camA") renderCamAScene(sCtx, sw, sh, t, cam);
+          else if (id === "camB") renderCamBScene(sCtx, sw, sh, t, cam);
+          else renderDesktopScene(sCtx, sw, sh, t, cam);
+
+          // 2. Blit sensor buffer onto display canvas with Cover framing, Flip/Rot, Exposure & WB
+          const expGain = exposureMultiplier(cam);
+          const wb = kelvinToRgbTint(cam.wb);
+
+          dCtx.save();
+          dCtx.fillStyle = "#08080A";
+          dCtx.fillRect(0, 0, dw, dh);
+
+          // Apply Flip H / Flip V / Rotate 90° around center
+          dCtx.translate(dw / 2, dh / 2);
+          if (cam.rot !== 0) dCtx.rotate((cam.rot * Math.PI) / 180);
+          dCtx.scale(cam.flipH ? -1 : 1, cam.flipV ? -1 : 1);
+
+          // Compute cover scaling so the frame fills edge-to-edge cleanly without stretching
+          const rotated = cam.rot % 180 !== 0;
+          const targetW = rotated ? dh : dw;
+          const targetH = rotated ? dw : dh;
+          const scale = Math.max(targetW / sw, targetH / sh);
+          const drawW = sw * scale;
+          const drawH = sh * scale;
+
+          // GPU Exposure brightness & gentle highlight contrast
+          const contrast = cam.ev > 0 ? 1 + cam.ev * 0.04 : 1;
+          dCtx.filter = `brightness(${expGain.toFixed(3)}) contrast(${contrast.toFixed(3)})`;
+          dCtx.drawImage(buf.scene, -drawW / 2, -drawH / 2, drawW, drawH);
+          dCtx.filter = "none";
+
+          // High-EV bloom lift for realistic clipping over 95 IRE (drives Zebras smoothly)
+          if (expGain > 1.35) {
+            const lift = Math.min(0.45, (expGain - 1.35) * 0.22);
+            dCtx.globalCompositeOperation = "lighter";
+            dCtx.globalAlpha = lift;
+            dCtx.drawImage(buf.scene, -drawW / 2, -drawH / 2, drawW, drawH);
+            dCtx.globalAlpha = 1;
+            dCtx.globalCompositeOperation = "source-over";
+          }
+          dCtx.restore();
+
+          // 3. White Balance Kelvin Color Balance Pass (shifts R/B authentically in image & histogram!)
+          if (Math.abs(wb.t) > 0.015) {
+            dCtx.save();
+            const mag = Math.min(1, Math.abs(wb.t));
+            // Multiply pass tints highlights & midtones accurately
+            dCtx.globalCompositeOperation = "multiply";
+            if (wb.t < 0) {
+              // Cool 2800K shift
+              dCtx.fillStyle = `rgb(${Math.round(255 - mag * 92)}, ${Math.round(255 - mag * 22)}, 255)`;
+            } else {
+              // Warm 7500K shift
+              dCtx.fillStyle = `rgb(255, ${Math.round(255 - mag * 28)}, ${Math.round(255 - mag * 112)})`;
+            }
+            dCtx.fillRect(0, 0, dw, dh);
+
+            // Subtle screen counter-lift on dominant channel so overall exposure stays balanced
+            dCtx.globalCompositeOperation = "screen";
+            dCtx.fillStyle = wb.t < 0 ? `rgba(28, 76, 155, ${(mag * 0.22).toFixed(3)})` : `rgba(170, 92, 22, ${(mag * 0.22).toFixed(3)})`;
+            dCtx.fillRect(0, 0, dw, dh);
+            dCtx.restore();
+          }
+
+          // 4. Subtle High-ISO Sensor Grain (ISO > 400)
+          if (cam.iso > 450) {
+            const grainAlpha = Math.min(0.16, ((cam.iso - 400) / 2800) * 0.16);
+            dCtx.save();
+            dCtx.globalCompositeOperation = "overlay";
+            dCtx.globalAlpha = grainAlpha;
+            const ox = (Math.random() * 128) | 0;
+            const oy = (Math.random() * 128) | 0;
+            const pat = dCtx.createPattern(grainCanvas, "repeat");
+            if (pat) {
+              dCtx.translate(-ox, -oy);
+              dCtx.fillStyle = pat;
+              dCtx.fillRect(ox, oy, dw + 128, dh + 128);
+            }
+            dCtx.restore();
+          }
+
+          // 5. Subtle Leica Optical Vignette
+          if (id !== "desktop") {
+            const vig = dCtx.createRadialGradient(dw / 2, dh / 2, Math.min(dw, dh) * 0.36, dw / 2, dh / 2, Math.max(dw, dh) * 0.76);
+            vig.addColorStop(0, "rgba(0,0,0,0)");
+            vig.addColorStop(1, "rgba(4,4,6,0.44)");
+            dCtx.fillStyle = vig;
+            dCtx.fillRect(0, 0, dw, dh);
+          }
+
+          // 6. REAL-TIME PIXEL ANALYSIS PASS (Focus Peaking + Exposure Zebras + Live RGB/Luma Histogram)
+          const needPeaking = state.assists.peaking || now < state.tempPeakingUntil[id];
+          const needZebra = state.assists.zebra;
+          const needHist = id === state.activeCam && (state.assists.histogram || state.layout === "quad");
+
+          if (needPeaking || needZebra || needHist) {
+            const aCtx = buf.analysisCtx;
+            aCtx.drawImage(dCanvas, 0, 0, ANALYSIS_W, ANALYSIS_H);
+            const srcImg = aCtx.getImageData(0, 0, ANALYSIS_W, ANALYSIS_H);
+            const src = srcImg.data;
+            buf.lastAnalysisPixels = src;
+
+            const out = buf.overlayImg.data;
+            out.fill(0);
+
+            if (needHist) {
+              cam.histR.fill(0);
+              cam.histG.fill(0);
+              cam.histB.fill(0);
+              cam.histL.fill(0);
+            }
+
+            const zebraPhase = Math.floor(t * 28);
+            const zebraThresh = 232; // ~91-95 IRE
+            let clippedPixels = 0;
+
+            // Precompute luminance array for fast Sobel + Laplacian focus peaking
+            const totalPx = ANALYSIS_W * ANALYSIS_H;
+            if (!buf.lumaArr) buf.lumaArr = new Uint8Array(totalPx);
+            const luma = buf.lumaArr;
+
+            for (let i = 0, p = 0; p < totalPx; p++, i += 4) {
+              const r = src[i];
+              const g = src[i + 1];
+              const b = src[i + 2];
+              const y = (r * 54 + g * 183 + b * 19) >> 8;
+              luma[p] = y;
+
+              if (needHist) {
+                cam.histR[r >> 2]++;
+                cam.histG[g >> 2]++;
+                cam.histB[b >> 2]++;
+                cam.histL[y >> 2]++;
+              }
+              if (y >= 248) clippedPixels++;
+
+              // Animated diagonal 45° monochrome Exposure Zebras on clipped highlights
+              if (needZebra && y >= zebraThresh) {
+                const x = p % ANALYSIS_W;
+                const row = (p / ANALYSIS_W) | 0;
+                const stripe = ((x + row + zebraPhase) & 7) < 3;
+                if (stripe) {
+                  out[i] = 14;
+                  out[i + 1] = 14;
+                  out[i + 2] = 18;
+                  out[i + 3] = 215;
+                } else {
+                  out[i] = 250;
+                  out[i + 1] = 250;
+                  out[i + 2] = 252;
+                  out[i + 3] = 185;
+                }
+              }
+            }
+
+            cam.clipHighlight = clippedPixels > 40;
+
+            if (needHist) {
+              let maxBin = 1;
+              for (let b = 2; b < 62; b++) {
+                if (cam.histR[b] > maxBin) maxBin = cam.histR[b];
+                if (cam.histG[b] > maxBin) maxBin = cam.histG[b];
+                if (cam.histB[b] > maxBin) maxBin = cam.histB[b];
+                if (cam.histL[b] > maxBin) maxBin = cam.histL[b];
+              }
+              cam.histMax = maxBin;
+            }
+
+            // Focus Peaking: High-frequency Sobel + Laplacian edge detector in crisp #22D3EE cyan
+            if (needPeaking) {
+              const thresh = id === "desktop" ? 76 : 58;
+              for (let row = 1; row < ANALYSIS_H - 1; row++) {
+                const rowOff = row * ANALYSIS_W;
+                for (let col = 1; col < ANALYSIS_W - 1; col++) {
+                  const p = rowOff + col;
+                  const c = luma[p];
+                  const l = luma[p - 1];
+                  const r = luma[p + 1];
+                  const u = luma[p - ANALYSIS_W];
+                  const d = luma[p + ANALYSIS_W];
+
+                  const gx = r - l;
+                  const gy = d - u;
+                  const sobel = Math.abs(gx) + Math.abs(gy);
+                  const lap = Math.abs(4 * c - l - r - u - d);
+                  const edge = sobel * 0.48 + lap * 1.15;
+
+                  if (edge > thresh) {
+                    const i = p * 4;
+                    // Do not obscure zebra pixels if already hatched, blend cyan neatly
+                    if (out[i + 3] < 80) {
+                      const intensity = Math.min(1, (edge - thresh) / 72);
+                      out[i] = 34;
+                      out[i + 1] = 211;
+                      out[i + 2] = 238;
+                      out[i + 3] = Math.round(90 + intensity * 160);
+                    }
+                  }
+                }
+              }
+            }
+
+            // Composite Peaking + Zebras onto Display Canvas
+            if (needPeaking || needZebra) {
+              buf.overlayCtx.putImageData(buf.overlayImg, 0, 0);
+              dCtx.save();
+              dCtx.imageSmoothingEnabled = true;
+              dCtx.drawImage(buf.overlay, 0, 0, dw, dh);
+              dCtx.restore();
+            }
+          }
+
+          // 7. Optical Viewfinder Framing Guides (Rule-of-Thirds + Subtle Leica Ground-Glass Ticks)
+          if (state.assists.thirds) {
+            dCtx.save();
+            dCtx.strokeStyle = "rgba(228, 228, 232, 0.24)";
+            dCtx.lineWidth = 1;
+            const x1 = Math.round(dw / 3) + 0.5;
+            const x2 = Math.round((dw * 2) / 3) + 0.5;
+            const y1 = Math.round(dh / 3) + 0.5;
+            const y2 = Math.round((dh * 2) / 3) + 0.5;
+            dCtx.beginPath();
+            dCtx.moveTo(x1, 0);
+            dCtx.lineTo(x1, dh);
+            dCtx.moveTo(x2, 0);
+            dCtx.lineTo(x2, dh);
+            dCtx.moveTo(0, y1);
+            dCtx.lineTo(dw, y1);
+            dCtx.moveTo(0, y2);
+            dCtx.lineTo(dw, y2);
+            dCtx.stroke();
+
+            // Delicate optical center crosshair
+            const cx = Math.round(dw / 2) + 0.5;
+            const cy = Math.round(dh / 2) + 0.5;
+            dCtx.strokeStyle = "rgba(232, 168, 56, 0.5)";
+            dCtx.beginPath();
+            dCtx.moveTo(cx - 10, cy);
+            dCtx.lineTo(cx - 3, cy);
+            dCtx.moveTo(cx + 3, cy);
+            dCtx.lineTo(cx + 10, cy);
+            dCtx.moveTo(cx, cy - 10);
+            dCtx.lineTo(cx, cy - 3);
+            dCtx.moveTo(cx, cy + 3);
+            dCtx.lineTo(cx, cy + 10);
+            dCtx.stroke();
+
+            // Outer cinema safety corner ticks
+            const m = Math.round(Math.min(dw, dh) * 0.055);
+            const tick = 12;
+            dCtx.strokeStyle = "rgba(228, 228, 232, 0.28)";
+            dCtx.beginPath();
+            dCtx.moveTo(m, m + tick);
+            dCtx.lineTo(m, m);
+            dCtx.lineTo(m + tick, m);
+            dCtx.moveTo(dw - m - tick, m);
+            dCtx.lineTo(dw - m, m);
+            dCtx.lineTo(dw - m, m + tick);
+            dCtx.moveTo(m, dh - m - tick);
+            dCtx.lineTo(m, dh - m);
+            dCtx.lineTo(m + tick, dh - m);
+            dCtx.moveTo(dw - m - tick, dh - m);
+            dCtx.lineTo(dw - m, dh - m);
+            dCtx.lineTo(dw - m, dh - m - tick);
+            dCtx.stroke();
+            dCtx.restore();
+          }
+
+          // 8. Draw Live Corner Histogram if active camera
+          if (id === state.activeCam && state.assists.histogram) {
+            drawHistogram(cam, buf.histCanvas, buf.histCtx);
+          }
+
+          // 9. Draw On-Screen Reticles if visible
+          const rfEl = document.getElementById("retFocus-" + id);
+          const rfActive = now < state.reticleFocusUntil[id];
+          rfEl.classList.toggle("visible", rfActive);
+          if (rfActive) drawFocusReticle(cam, rfEl.querySelector("canvas"));
+
+          const reEl = document.getElementById("retEv-" + id);
+          const reActive = now < state.reticleEvUntil[id];
+          reEl.classList.toggle("visible", reActive);
+          if (reActive) drawEvReticle(cam, reEl.querySelector("canvas"));
+        }
+
+        function drawHistogram(cam, canvas, ctx) {
+          const w = canvas.width;
+          const h = canvas.height;
+          if (w < 4 || h < 4) return;
+          ctx.clearRect(0, 0, w, h);
+
+          // Subtle IRE 25 / 50 / 75 hairline guides
+          ctx.strokeStyle = "rgba(228, 228, 232, 0.10)";
+          ctx.lineWidth = 1;
+          [0.25, 0.5, 0.75].forEach((f) => {
+            const gx = Math.round(w * f) + 0.5;
+            ctx.beginPath();
+            ctx.moveTo(gx, 4);
+            ctx.lineTo(gx, h - 2);
+            ctx.stroke();
+          });
+          // Baseline
+          ctx.strokeStyle = "rgba(228, 228, 232, 0.22)";
+          ctx.beginPath();
+          ctx.moveTo(0, h - 1.5);
+          ctx.lineTo(w, h - 1.5);
+          ctx.stroke();
+
+          const max = cam.histMax * 1.15;
+          const padTop = 8;
+          const plotH = h - padTop - 2;
+
+          function fillChannel(bins, fillCol, strokeCol) {
+            ctx.beginPath();
+            ctx.moveTo(0, h - 2);
+            for (let i = 0; i < 64; i++) {
+              const x = (i / 63) * w;
+              const val = Math.min(1, bins[i] / max);
+              const y = h - 2 - val * plotH;
+              ctx.lineTo(x, y);
+            }
+            ctx.lineTo(w, h - 2);
+            ctx.closePath();
+            ctx.fillStyle = fillCol;
+            ctx.fill();
+            if (strokeCol) {
+              ctx.strokeStyle = strokeCol;
+              ctx.lineWidth = 1.2;
+              ctx.stroke();
+            }
+          }
+
+          ctx.save();
+          ctx.globalCompositeOperation = "screen";
+          fillChannel(cam.histR, "rgba(255, 68, 68, 0.36)");
+          fillChannel(cam.histG, "rgba(64, 214, 114, 0.32)");
+          fillChannel(cam.histB, "rgba(56, 152, 255, 0.38)");
+          ctx.restore();
+
+          // Crisp silver luma outline
+          ctx.beginPath();
+          for (let i = 0; i < 64; i++) {
+            const x = (i / 63) * w;
+            const val = Math.min(1, cam.histL[i] / max);
+            const y = h - 2 - val * plotH;
+            if (i === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          }
+          ctx.strokeStyle = "rgba(228, 228, 232, 0.78)";
+          ctx.lineWidth = 1.3;
+          ctx.stroke();
+
+          // Clip indicator pip on top-right when highlights clip
+          if (cam.clipHighlight) {
+            ctx.fillStyle = "#FF2A2A";
+            ctx.fillRect(w - 6, 4, 4, 4);
+          }
+        }
+
+        /* =========================================================================
+     6. LIVE BLACKMAGIC OPTICAL SCOPES (4TH QUADRANT IN QUAD MODE)
+     ========================================================================= */
+        function renderScopesTile() {
+          if (state.layout !== "quad") return;
+          const activeId = state.activeCam;
+          const buf = buffers[activeId];
+          const pixels = buf.lastAnalysisPixels;
+          if (!pixels) return;
+
+          const w = scopesCanvas.width;
+          const h = scopesCanvas.height;
+          if (w < 4 || h < 4) return;
+          const ctx = scopesCtx;
+
+          ctx.fillStyle = "#07070A";
+          ctx.fillRect(0, 0, w, h);
+
+          const padL = 42;
+          const padR = 18;
+          const padT = 46;
+          const padB = 22;
+          const pw = w - padL - padR;
+          const ph = h - padT - padB;
+
+          if (state.scopeMode === "vector") {
+            // VECTORSCOPE
+            const cx = w * 0.5;
+            const cy = h * 0.53;
+            const rad = Math.min(w * 0.38, h * 0.38);
+
+            // Circular graticule
+            ctx.strokeStyle = "rgba(228, 228, 232, 0.14)";
+            ctx.lineWidth = 1;
+            [0.25, 0.5, 0.75, 1.0].forEach((f) => {
+              ctx.beginPath();
+              ctx.arc(cx, cy, rad * f, 0, Math.PI * 2);
+              ctx.stroke();
+            });
+            // Crosshair + I-line (skin tone line at ~123°)
+            ctx.beginPath();
+            ctx.moveTo(cx - rad, cy);
+            ctx.lineTo(cx + rad, cy);
+            ctx.moveTo(cx, cy - rad);
+            ctx.lineTo(cx, cy + rad);
+            ctx.stroke();
+
+            const iAng = (-123 * Math.PI) / 180;
+            ctx.strokeStyle = "rgba(232, 168, 56, 0.38)";
+            ctx.beginPath();
+            ctx.moveTo(cx, cy);
+            ctx.lineTo(cx + Math.cos(iAng) * rad, cy + Math.sin(iAng) * rad);
+            ctx.stroke();
+
+            // Target boxes R, Mg, B, Cy, G, Yl
+            const targets = [
+              { l: "R", a: -103, c: "#FF453A" },
+              { l: "YL", a: -167, c: "#E8A838" },
+              { l: "G", a: 119, c: "#34D399" },
+              { l: "CY", a: 77, c: "#22D3EE" },
+              { l: "B", a: 13, c: "#3B82F6" },
+              { l: "MG", a: -61, c: "#E879F9" },
+            ];
+            ctx.font = "600 10px ui-monospace, monospace";
+            targets.forEach((tg) => {
+              const a = (tg.a * Math.PI) / 180;
+              const tx = cx + Math.cos(a) * rad * 0.76;
+              const ty = cy + Math.sin(a) * rad * 0.76;
+              ctx.strokeStyle = tg.c;
+              ctx.strokeRect(tx - 5, ty - 5, 10, 10);
+              ctx.fillStyle = tg.c;
+              ctx.fillText(tg.l, tx + 8, ty + 3);
+            });
+
+            // Plot real Cb/Cr chroma cloud from active monitor's pixels
+            ctx.fillStyle = "rgba(34, 211, 238, 0.24)";
+            for (let i = 0; i < pixels.length; i += 16) {
+              const r = pixels[i] / 255;
+              const g = pixels[i + 1] / 255;
+              const b = pixels[i + 2] / 255;
+              const cb = -0.1687 * r - 0.3313 * g + 0.5 * b;
+              const cr = 0.5 * r - 0.4187 * g - 0.0813 * b;
+              const px = cx + cb * rad * 1.9;
+              const py = cy - cr * rad * 1.9;
+              ctx.fillRect(px, py, 2, 2);
+            }
+            return;
+          }
+
+          // IRE Graticules (0, 25, 50, 75, 95 ZEBRA, 100)
+          const ires = [0, 25, 50, 75, 95, 100];
+          ctx.font = "500 10px ui-monospace, monospace";
+          ires.forEach((ire) => {
+            const y = Math.round(padT + (1 - ire / 100) * ph) + 0.5;
+            ctx.strokeStyle = ire === 95 ? "rgba(232, 168, 56, 0.36)" : "rgba(228, 228, 232, 0.11)";
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(padL, y);
+            ctx.lineTo(w - padR, y);
+            ctx.stroke();
+            ctx.fillStyle = ire === 95 ? "#E8A838" : "#72727C";
+            ctx.fillText(String(ire).padStart(3, " "), 8, y + 3);
+          });
+
+          if (state.scopeMode === "parade") {
+            // RGB PARADE (3 side-by-side real-time traces)
+            const chW = (pw - 16) / 3;
+            const chColors = ["rgba(255, 72, 72, 0.42)", "rgba(72, 220, 128, 0.38)", "rgba(72, 164, 255, 0.44)"];
+            const chOffsets = [0, chW + 8, (chW + 8) * 2];
+
+            for (let c = 0; c < 3; c++) {
+              ctx.fillStyle = chColors[c];
+              const x0 = padL + chOffsets[c];
+              for (let col = 0; col < ANALYSIS_W; col += 2) {
+                const sx = x0 + (col / ANALYSIS_W) * chW;
+                for (let row = 0; row < ANALYSIS_H; row += 3) {
+                  const idx = (row * ANALYSIS_W + col) * 4 + c;
+                  const v = pixels[idx] / 255;
+                  const sy = padT + (1 - v) * ph;
+                  ctx.fillRect(sx, sy, 1.8, 1.8);
+                }
+              }
+            }
+          } else {
+            // LUMA WAVEFORM
+            ctx.fillStyle = "rgba(228, 234, 240, 0.34)";
+            for (let col = 0; col < ANALYSIS_W; col += 2) {
+              const sx = padL + (col / ANALYSIS_W) * pw;
+              for (let row = 0; row < ANALYSIS_H; row += 2) {
+                const idx = (row * ANALYSIS_W + col) * 4;
+                const yv = (pixels[idx] * 0.2126 + pixels[idx + 1] * 0.7152 + pixels[idx + 2] * 0.0722) / 255;
+                const sy = padT + (1 - yv) * ph;
+                ctx.fillRect(sx, sy, 2, 1.8);
+              }
+            }
+          }
+        }
+
+        /* =========================================================================
+     7. ON-SCREEN DIRECT-MANIPULATION RETICLES & BOTTOM ENGRAVED LENS RING
+     ========================================================================= */
+
+        function drawFocusReticle(cam, canvas) {
+          sizeCanvasToElement(canvas, 2);
+          const w = canvas.width;
+          const h = canvas.height;
+          if (w < 4 || h < 4) return;
+          const ctx = canvas.getContext("2d");
+          ctx.clearRect(0, 0, w, h);
+
+          const cx = w / 2;
+          const norm = focusToNorm(cam.focus);
+          const pxPerUnit = w * 1.15;
+
+          // Header label
+          ctx.fillStyle = "#22D3EE";
+          ctx.font = `600 ${Math.round(h * 0.22)}px ui-monospace, monospace`;
+          ctx.textAlign = "center";
+          ctx.fillText("FOCUS  " + formatFocus(cam.focus), cx, h * 0.28);
+
+          // Scrolling engraved focus ticks
+          const stops = [0.15, 0.2, 0.3, 0.4, 0.5, 0.7, 0.85, 1.0, 1.2, 1.5, 2.0, 3.0, 5.0, 10.0, 20.0];
+          const tickY = h * 0.62;
+
+          // Fine ticks
+          for (let i = 0; i <= 80; i++) {
+            const n = i / 80;
+            const x = cx + (n - norm) * pxPerUnit;
+            if (x < 8 || x > w - 8) continue;
+            const edgeFade = Math.max(0, 1 - Math.abs(x - cx) / (w * 0.48));
+            const isMed = i % 4 === 0;
+            ctx.strokeStyle = `rgba(228, 228, 232, ${(edgeFade * (isMed ? 0.55 : 0.24)).toFixed(3)})`;
+            ctx.lineWidth = isMed ? 1.4 : 1;
+            ctx.beginPath();
+            ctx.moveTo(x, tickY - (isMed ? 9 : 5));
+            ctx.lineTo(x, tickY + 3);
+            ctx.stroke();
+          }
+
+          // Major distance labels
+          ctx.font = `500 ${Math.round(h * 0.17)}px ui-monospace, monospace`;
+          stops.forEach((m) => {
+            const n = focusToNorm(m);
+            const x = cx + (n - norm) * pxPerUnit;
+            if (x < 18 || x > w - 18) return;
+            const edgeFade = Math.max(0, 1 - Math.abs(x - cx) / (w * 0.47));
+            ctx.strokeStyle = `rgba(34, 211, 238, ${(edgeFade * 0.85).toFixed(3)})`;
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.moveTo(x, tickY - 12);
+            ctx.lineTo(x, tickY + 4);
+            ctx.stroke();
+            ctx.fillStyle = `rgba(228, 228, 232, ${(edgeFade * 0.85).toFixed(3)})`;
+            ctx.fillText(m >= 19.5 ? "∞" : m >= 2 ? m.toFixed(0) : m.toFixed(2), x, h * 0.9);
+          });
+
+          // Center glowing cyan witness needle
+          ctx.strokeStyle = "#22D3EE";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(cx, h * 0.36);
+          ctx.lineTo(cx, h * 0.72);
+          ctx.stroke();
+          ctx.textAlign = "left";
+        }
+
+        function drawEvReticle(cam, canvas) {
+          sizeCanvasToElement(canvas, 2);
+          const w = canvas.width;
+          const h = canvas.height;
+          if (w < 4 || h < 4) return;
+          const ctx = canvas.getContext("2d");
+          ctx.clearRect(0, 0, w, h);
+
+          const padT = h * 0.14;
+          const padB = h * 0.1;
+          const span = h - padT - padB;
+          const axisX = w * 0.72;
+
+          // EV Header value
+          ctx.fillStyle = "#E8A838";
+          ctx.font = `600 ${Math.round(w * 0.17)}px ui-monospace, monospace`;
+          ctx.textAlign = "right";
+          ctx.fillText("EV " + formatEv(cam.ev), w - 6, padT * 0.65);
+
+          // Tick ladder from +3.0 (top) to -3.0 (bottom)
+          ctx.font = `500 ${Math.round(w * 0.13)}px ui-monospace, monospace`;
+          for (let step = -30; step <= 30; step += 2) {
+            const evVal = step / 10;
+            const tNorm = (3.0 - evVal) / 6.0;
+            const y = padT + tNorm * span;
+            const isInt = step % 10 === 0;
+            const isHalf = step % 5 === 0;
+            ctx.strokeStyle = isInt ? "rgba(228,228,232,0.72)" : "rgba(228,228,232,0.28)";
+            ctx.lineWidth = isInt ? 1.5 : 1;
+            const len = isInt ? 16 : isHalf ? 10 : 6;
+            ctx.beginPath();
+            ctx.moveTo(axisX - len, y);
+            ctx.lineTo(axisX, y);
+            ctx.stroke();
+
+            if (isInt) {
+              ctx.fillStyle = evVal === 0 ? "#E4E4E8" : "rgba(228,228,232,0.58)";
+              ctx.fillText((evVal > 0 ? "+" : "") + evVal.toFixed(0), axisX - 22, y + 4);
+            }
+          }
+
+          // Current EV amber pointer caret
+          const curY = padT + ((3.0 - cam.ev) / 6.0) * span;
+          ctx.fillStyle = "#E8A838";
+          ctx.beginPath();
+          ctx.moveTo(axisX + 3, curY);
+          ctx.lineTo(axisX + 14, curY - 6);
+          ctx.lineTo(axisX + 14, curY + 6);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillRect(axisX - 20, curY - 1, 22, 2);
+          ctx.textAlign = "left";
+        }
+
+        // Bottom Precision Machined Leica Lens Barrel / Optical Tick-Wheel
+        function drawLensWheel() {
+          const c = lensWheelCanvas;
+          const ctx = lensWheelCtx;
+          const w = c.width;
+          const h = c.height;
+          if (w < 4 || h < 4) return;
+
+          ctx.clearRect(0, 0, w, h);
+
+          const cam = state.cameras[state.activeCam];
+          const param = state.activeParam;
+          const isFocus = param === "focus";
+          const accent = isFocus ? "#22D3EE" : "#E8A838";
+
+          // Subtle cylindrical anodized metal falloff across barrel
+          const barrelGrad = ctx.createLinearGradient(0, 0, w, 0);
+          barrelGrad.addColorStop(0, "rgba(8, 8, 10, 0.92)");
+          barrelGrad.addColorStop(0.18, "rgba(24, 24, 30, 0.45)");
+          barrelGrad.addColorStop(0.5, "rgba(34, 35, 42, 0.56)");
+          barrelGrad.addColorStop(0.82, "rgba(24, 24, 30, 0.45)");
+          barrelGrad.addColorStop(1, "rgba(8, 8, 10, 0.92)");
+          ctx.fillStyle = barrelGrad;
+          ctx.fillRect(0, h * 0.22, w, h * 0.62);
+
+          // Top & bottom whisper-thin engraved groove hairlines
+          ctx.strokeStyle = "rgba(228, 228, 232, 0.08)";
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(0, h * 0.22);
+          ctx.lineTo(w, h * 0.22);
+          ctx.moveTo(0, h * 0.84);
+          ctx.lineTo(w, h * 0.84);
+          ctx.stroke();
+
+          // Normalized value [0..1] for current parameter
+          let norm = 0.5;
+          let labels = [];
+          if (param === "focus") {
+            norm = focusToNorm(cam.focus);
+            const stops = [0.15, 0.25, 0.35, 0.5, 0.85, 1.2, 2.0, 4.6, 10, 20];
+            labels = stops.map((m) => ({ n: focusToNorm(m), text: m >= 19.5 ? "∞" : m >= 10 ? "10m" : m.toFixed(2) + "m" }));
+          } else if (param === "ev") {
+            norm = (cam.ev + 3.0) / 6.0;
+            for (let e = -3; e <= 3; e++) {
+              labels.push({ n: (e + 3) / 6, text: (e > 0 ? "+" : "") + e.toFixed(1) });
+            }
+          } else if (param === "iso") {
+            norm = Math.log2(cam.iso / 100) / Math.log2(3200 / 100);
+            [100, 200, 400, 800, 1600, 3200].forEach((iso) => {
+              labels.push({ n: Math.log2(iso / 100) / 5, text: String(iso) });
+            });
+          } else if (param === "wb") {
+            norm = (cam.wb - 2800) / (7500 - 2800);
+            [2800, 3200, 4300, 5600, 6500, 7500].forEach((k) => {
+              labels.push({ n: (k - 2800) / (7500 - 2800), text: k + "K" });
+            });
+          }
+
+          // Subtle Kelvin spectral gradient bar when WB is selected
+          if (param === "wb") {
+            const kGrad = ctx.createLinearGradient(w * 0.1, 0, w * 0.9, 0);
+            kGrad.addColorStop(0, "rgba(92, 168, 255, 0.45)");
+            kGrad.addColorStop(0.55, "rgba(232, 232, 238, 0.25)");
+            kGrad.addColorStop(1, "rgba(255, 168, 68, 0.52)");
+            ctx.fillStyle = kGrad;
+            ctx.fillRect(0, h * 0.8, w, 3);
+          }
+
+          const cx = w * 0.5;
+          const scalePx = w * 1.18;
+          const tickBase = h * 0.56;
+
+          // Fine knurled vernier ticks with subtle cylindrical perspective fade
+          const totalTicks = 96;
+          for (let i = 0; i <= totalTicks; i++) {
+            const tn = i / totalTicks;
+            const dx = (tn - norm) * scalePx;
+            const rel = dx / (w * 0.52);
+            if (Math.abs(rel) > 1.0) continue;
+            // Subtle lens barrel curvature compression toward edges
+            const curvedX = cx + Math.sin(rel * 1.12) * (w * 0.54);
+            const fade = Math.max(0, Math.cos(rel * Math.PI * 0.5));
+            const isMajor = i % 8 === 0;
+            const isMed = i % 4 === 0;
+            const tickH = isMajor ? h * 0.22 : isMed ? h * 0.14 : h * 0.085;
+
+            ctx.strokeStyle = isMajor
+              ? `rgba(228, 228, 232, ${(fade * 0.65).toFixed(3)})`
+              : `rgba(148, 148, 160, ${(fade * (isMed ? 0.45 : 0.26)).toFixed(3)})`;
+            ctx.lineWidth = isMajor ? 1.5 : 1;
+            ctx.beginPath();
+            ctx.moveTo(curvedX, tickBase - tickH);
+            ctx.lineTo(curvedX, tickBase + 2);
+            ctx.stroke();
+          }
+
+          // Major engraved optical scale values
+          ctx.font = `500 ${Math.max(10, Math.round(h * 0.165))}px ui-monospace, monospace`;
+          ctx.textAlign = "center";
+          labels.forEach((lb) => {
+            const dx = (lb.n - norm) * scalePx;
+            const rel = dx / (w * 0.52);
+            if (Math.abs(rel) > 0.94) return;
+            const curvedX = cx + Math.sin(rel * 1.12) * (w * 0.54);
+            const fade = Math.max(0, Math.cos(rel * Math.PI * 0.5));
+            const nearCenter = Math.abs(curvedX - cx) < 26;
+
+            ctx.strokeStyle = nearCenter ? accent : `rgba(228, 228, 232, ${(fade * 0.72).toFixed(3)})`;
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.moveTo(curvedX, tickBase - h * 0.24);
+            ctx.lineTo(curvedX, tickBase + 3);
+            ctx.stroke();
+
+            ctx.fillStyle = nearCenter ? accent : `rgba(178, 178, 190, ${(fade * 0.82).toFixed(3)})`;
+            ctx.fillText(lb.text, curvedX, h * 0.78);
+          });
+
+          // Center Witness Index Line + Diamond Marker
+          ctx.fillStyle = accent;
+          ctx.beginPath();
+          ctx.moveTo(cx, h * 0.2);
+          ctx.lineTo(cx - 5.5, h * 0.08);
+          ctx.lineTo(cx + 5.5, h * 0.08);
+          ctx.closePath();
+          ctx.fill();
+
+          ctx.strokeStyle = accent;
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.moveTo(cx, h * 0.22);
+          ctx.lineTo(cx, h * 0.62);
+          ctx.stroke();
+
+          // Subtle left/right edge optical vignette mask
+          const maskL = ctx.createLinearGradient(0, 0, w * 0.12, 0);
+          maskL.addColorStop(0, "#08080A");
+          maskL.addColorStop(1, "rgba(8,8,10,0)");
+          ctx.fillStyle = maskL;
+          ctx.fillRect(0, 0, w * 0.12, h);
+
+          const maskR = ctx.createLinearGradient(w * 0.88, 0, w, 0);
+          maskR.addColorStop(0, "rgba(8,8,10,0)");
+          maskR.addColorStop(1, "#08080A");
+          ctx.fillStyle = maskR;
+          ctx.fillRect(w * 0.88, 0, w * 0.12, h);
+
+          ctx.textAlign = "left";
+        }
+
+        /* =========================================================================
+     8. REAL-TIME PROCEDURAL AUDIO ENGINE & SCROLLING WAVEFORM STRIP
+     ========================================================================= */
+
+        let lastAudioSampleT = 0;
+
+        function updateAudioEngine(t, dt, now) {
+          // Base procedural program signal (SYS OUT) — smooth melodic + percussive cadence
+          const beat = Math.pow(Math.max(0, Math.sin(t * 4.2)), 6) * 0.36;
+          const pad = (0.18 + 0.11 * Math.sin(t * 1.1) + 0.06 * Math.sin(t * 2.9)) * (0.7 + 0.3 * Math.sin(t * 0.45));
+          const sysRaw = Math.min(1, beat + pad + Math.random() * 0.04);
+
+          // MIC 1 — Realistic presenter speech cadence (syllabic bursts + natural pauses)
+          const talkGate1 = Math.sin(t * 0.72) > -0.32 ? 1 : 0.04;
+          const syllables1 = Math.pow(Math.max(0, Math.sin(t * 8.4) * 0.6 + Math.sin(t * 13.7 + 1.1) * 0.4), 1.4);
+          const mic1Floor = state.audio.mic1.nr ? 0.014 : 0.088;
+          const mic1Bleed = state.audio.mic1.aec ? 0.0 : sysRaw * 0.24;
+          const mic1Raw = talkGate1 * (0.12 + syllables1 * 0.42) + mic1Floor * (0.6 + Math.random() * 0.8) + mic1Bleed;
+
+          // MIC 2 — Guest / room ambience (alternates with MIC 1)
+          const talkGate2 = Math.sin(t * 0.58 + 2.4) > 0.28 ? 1 : 0.03;
+          const syllables2 = Math.pow(Math.max(0, Math.sin(t * 7.2 + 0.5) * 0.65 + Math.cos(t * 11.3) * 0.35), 1.5);
+          const mic2Floor = state.audio.mic2.nr ? 0.012 : 0.095;
+          const mic2Bleed = state.audio.mic2.aec ? 0.0 : sysRaw * 0.32;
+          const mic2Raw = talkGate2 * (0.1 + syllables2 * 0.34) + mic2Floor * (0.6 + Math.random() * 0.8) + mic2Bleed;
+
+          const raws = { mic1: mic1Raw, mic2: mic2Raw, sys: sysRaw };
+
+          // Push sample into scrolling buffer at ~45 Hz
+          const pushSample = t - lastAudioSampleT >= 1 / 45;
+          if (pushSample) lastAudioSampleT = t;
+
+          ["mic1", "mic2", "sys"].forEach((id) => {
+            const ch = state.audio[id];
+            const gainLin = ch.gainDb <= -23.8 ? 0 : Math.pow(10, ch.gainDb / 20);
+            let sig = raws[id] * gainLin;
+
+            // Real-time AGC envelope levelling
+            if (ch.agc && sig > 0.02) {
+              const target = 0.42;
+              const desiredGain = Math.min(2.4, Math.max(0.45, target / Math.max(0.06, sig)));
+              ch.agcGain += (desiredGain - ch.agcGain) * Math.min(1, dt * 3.8);
+              sig *= ch.agcGain;
+            } else {
+              ch.agcGain += (1.0 - ch.agcGain) * Math.min(1, dt * 4.0);
+            }
+
+            const clamped = Math.min(1.05, Math.max(0, sig));
+            const db = clamped < 0.0008 ? -60 : Math.min(0, 20 * Math.log10(clamped));
+            ch.peakDb += (db - ch.peakDb) * Math.min(1, dt * 16);
+
+            if (db > ch.peakHoldDb) {
+              ch.peakHoldDb = db;
+              ch.peakHoldTimer = 1.1;
+            } else {
+              ch.peakHoldTimer -= dt;
+              if (ch.peakHoldTimer <= 0) {
+                ch.peakHoldDb = Math.max(ch.peakDb, ch.peakHoldDb - dt * 18);
+              }
+            }
+
+            if (pushSample) {
+              ch.history.copyWithin(0, 1);
+              ch.history[ch.history.length - 1] = clamped;
+            }
+
+            // Update numeric peak dB readout
+            const peakEl = document.getElementById("peak-" + id);
+            if (peakEl) {
+              peakEl.textContent = ch.gainDb <= -23.8 ? "-∞ dB" : ch.peakHoldDb <= -58 ? "-60.0 dB" : ch.peakHoldDb.toFixed(1) + " dB";
+              peakEl.classList.toggle("clip", ch.peakHoldDb > -1.2);
+              peakEl.classList.toggle("hot", ch.peakHoldDb <= -1.2 && ch.peakHoldDb > -6.5);
+            }
+
+            drawAudioWaveform(id, ch, now);
+          });
+        }
+
+        function drawAudioWaveform(id, ch, now) {
+          const { canvas, ctx } = audioCanvases[id];
+          const w = canvas.width;
+          const h = canvas.height;
+          if (w < 4 || h < 4) return;
+
+          ctx.clearRect(0, 0, w, h);
+
+          const midY = h * 0.5;
+          // Center hairline zero axis
+          ctx.strokeStyle = "rgba(228, 228, 232, 0.09)";
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(0, midY);
+          ctx.lineTo(w, midY);
+          ctx.stroke();
+
+          // Subtle -6dB reference guide
+          const refOff = h * 0.34;
+          ctx.strokeStyle = "rgba(232, 168, 56, 0.08)";
+          ctx.beginPath();
+          ctx.moveTo(0, midY - refOff);
+          ctx.lineTo(w, midY - refOff);
+          ctx.moveTo(0, midY + refOff);
+          ctx.lineTo(w, midY + refOff);
+          ctx.stroke();
+
+          // Draw sleek scrolling amplitude bars
+          const hist = ch.history;
+          const len = hist.length;
+          const barW = Math.max(1.5, w / len);
+          const isMuted = ch.gainDb <= -23.8;
+
+          for (let i = 0; i < len; i++) {
+            const v = isMuted ? 0 : Math.min(1, hist[i]);
+            const x = (i / len) * w;
+            const amp = Math.max(1, v * (h * 0.46));
+
+            let col;
+            if (v > 0.88) col = "#FF2A2A";
+            else if (v > 0.56) col = "#E8A838";
+            else if (ch.armed && state.recording) col = "rgba(255, 118, 108, 0.78)";
+            else col = ch.armed ? "rgba(228, 228, 232, 0.72)" : "rgba(114, 114, 124, 0.55)";
+
+            ctx.fillStyle = col;
+            ctx.fillRect(x, midY - amp, Math.max(1.2, barW - 0.8), amp * 2);
+          }
+
+          // Active drag gain horizon overlay (borderless translucent amber line)
+          if (ch.dragging || now < ch.dragHintUntil) {
+            const gNorm = (ch.gainDb + 24) / 36; // -24dB..+12dB
+            const gy = Math.max(3, Math.min(h - 3, (1 - gNorm) * h));
+            ctx.strokeStyle = "rgba(232, 168, 56, 0.85)";
+            ctx.lineWidth = 1.4;
+            ctx.beginPath();
+            ctx.moveTo(0, gy);
+            ctx.lineTo(w, gy);
+            ctx.stroke();
+
+            ctx.fillStyle = "rgba(8, 8, 10, 0.8)";
+            ctx.fillRect(w - 86, 2, 84, h - 4);
+            ctx.fillStyle = "#E8A838";
+            ctx.font = `600 ${Math.max(10, Math.round(h * 0.38))}px ui-monospace, monospace`;
+            ctx.textAlign = "right";
+            const label = ch.gainDb <= -23.8 ? "MUTE" : (ch.gainDb >= 0 ? "+" : "") + ch.gainDb.toFixed(1) + " dB";
+            ctx.fillText(label, w - 6, h * 0.64);
+            ctx.textAlign = "left";
+          }
+        }
+
+        /* =========================================================================
+     9. UI SYNCHRONIZATION & PARALLEL BITRATE / STEMS ACCOUNTING
+     ========================================================================= */
+
+        function calcTotalArmedMbps() {
+          let mbps = 0;
+          let stems = 0;
+          CAM_IDS.forEach((id) => {
+            if (state.cameras[id].armed) {
+              mbps += state.cameras[id].baseMbps;
+              stems++;
+            }
+          });
+          ["mic1", "mic2", "sys"].forEach((id) => {
+            if (state.audio[id].armed) {
+              mbps += state.audio[id].mbps;
+              stems++;
+            }
+          });
+          return { mbps, stems };
+        }
+
+        function syncUI() {
+          const stage = document.getElementById("monitorStage");
+          stage.className = "monitor-stage mode-" + state.layout;
+
+          // Assign hero / sub slots cleanly
+          const others = CAM_IDS.filter((id) => id !== state.heroCam);
+          CAM_IDS.forEach((id) => {
+            const tile = document.querySelector(`.monitor-tile[data-cam="${id}"]`);
+            const cam = state.cameras[id];
+            tile.classList.remove("slot-hero", "slot-sub-0", "slot-sub-1");
+            if (id === state.heroCam) tile.classList.add("slot-hero");
+            else tile.classList.add("slot-sub-" + others.indexOf(id));
+
+            tile.classList.toggle("is-active", id === state.activeCam);
+            tile.classList.toggle("is-armed", cam.armed);
+            tile.classList.toggle("tally-live", state.recording && cam.armed);
+            tile.classList.toggle("show-hist", state.assists.histogram);
+            tile.classList.toggle("show-hint", !state.hasInteracted);
+
+            // Update per-monitor optical telemetry micro-line
+            const metaEl = document.getElementById("meta-" + id);
+            const tfTags = [];
+            if (cam.flipH) tfTags.push("H");
+            if (cam.flipV) tfTags.push("V");
+            if (cam.rot) tfTags.push(cam.rot + "°");
+            const tfHtml = tfTags.length ? `<span>${tfTags.join("·")}</span>` : "";
+            metaEl.innerHTML =
+              `<span class="meta-focus">${formatFocus(cam.focus)}</span>` +
+              `<span class="meta-ev">EV ${formatEv(cam.ev)}</span>` +
+              `<span>ISO ${formatIso(cam.iso)}</span>` +
+              `<span>${formatWb(cam.wb)}</span>` +
+              tfHtml;
+
+            // Hover corner buttons state
+            const tr = tile.querySelector(".mon-hud-tr");
+            const heroBtn = tr.querySelector('[data-action="hero"]');
+            if (heroBtn) heroBtn.style.display = state.layout === "focus" && id !== state.heroCam ? "" : "none";
+            tr.querySelector('[data-action="arm"]').classList.toggle("arm-on", cam.armed);
+            tr.querySelector('[data-action="flipH"]').classList.toggle("on", cam.flipH);
+            tr.querySelector('[data-action="flipV"]').classList.toggle("on", cam.flipV);
+            const rotBtn = tr.querySelector('[data-action="rot90"]');
+            rotBtn.classList.toggle("on", cam.rot !== 0);
+            rotBtn.textContent = cam.rot ? `ROT ${cam.rot}°` : "ROT 90°";
+          });
+
+          // Top HUD layout buttons
+          document.querySelectorAll("[data-layout]").forEach((btn) => {
+            btn.classList.toggle("active", btn.dataset.layout === state.layout);
+          });
+
+          // Assist toggles
+          document.getElementById("togPeaking").className = "hud-btn" + (state.assists.peaking ? " active-cyan" : "");
+          document.getElementById("togZebra").className = "hud-btn" + (state.assists.zebra ? " active-amber" : "");
+          document.getElementById("togThirds").className = "hud-btn" + (state.assists.thirds ? " active" : "");
+          document.getElementById("togHistogram").className = "hud-btn" + (state.assists.histogram ? " active" : "");
+
+          // REC button & live size
+          const recBtn = document.getElementById("recBtn");
+          recBtn.classList.toggle("is-rec", state.recording);
+          document.getElementById("recLabel").textContent = state.recording ? "STOP" : "REC";
+          document.getElementById("smpteTc").classList.toggle("recording", state.recording);
+          document.getElementById("liveRecSizeWrap").style.display = state.recording ? "" : "none";
+
+          // Bitrate & Stems count
+          const { mbps, stems } = calcTotalArmedMbps();
+          document.getElementById("armedStemsCount").textContent = String(stems);
+          if (!state.recording) {
+            document.getElementById("liveBitrate").textContent = mbps.toFixed(1);
+          }
+
+          // Scopes tile title
+          const scopeNames = { parade: "RGB PARADE", luma: "LUMA WAVEFORM", vector: "VECTORSCOPE" };
+          document.getElementById("scopesTitle").textContent = `SCOPES · ${scopeNames[state.scopeMode]} · ${state.cameras[state.activeCam].short}`;
+          document.querySelectorAll("[data-scope]").forEach((b) => {
+            b.classList.toggle("on", b.dataset.scope === state.scopeMode);
+          });
+
+          // Bottom Rail active camera tabs & readouts
+          document.querySelectorAll("[data-select-cam]").forEach((btn) => {
+            btn.classList.toggle("active", btn.dataset.selectCam === state.activeCam);
+          });
+
+          const ac = state.cameras[state.activeCam];
+          document.getElementById("val-focus").textContent = formatFocus(ac.focus);
+          document.getElementById("val-ev").textContent = formatEv(ac.ev);
+          document.getElementById("val-iso").textContent = formatIso(ac.iso);
+          document.getElementById("val-wb").textContent = formatWb(ac.wb);
+          document.getElementById("wbSwatch").style.background = kelvinSwatchCss(ac.wb);
+
+          document.querySelectorAll(".param-readout").forEach((btn) => {
+            btn.classList.toggle("selected", btn.dataset.param === state.activeParam);
+          });
+
+          const rFH = document.getElementById("railFlipH");
+          const rFV = document.getElementById("railFlipV");
+          const rRot = document.getElementById("railRot");
+          rFH.classList.toggle("on", ac.flipH);
+          rFV.classList.toggle("on", ac.flipV);
+          rRot.classList.toggle("on", ac.rot !== 0);
+          rRot.textContent = ac.rot + "°";
+
+          // Audio lanes UI
+          ["mic1", "mic2", "sys"].forEach((id) => {
+            const ch = state.audio[id];
+            const lane = document.querySelector(`.audio-lane[data-audio="${id}"]`);
+            lane.classList.toggle("armed", ch.armed);
+            lane.classList.toggle("tally-live", state.recording && ch.armed);
+
+            const gEl = document.getElementById("gain-" + id);
+            gEl.textContent = ch.gainDb <= -23.8 ? "MUTE" : (ch.gainDb >= 0 ? "+" : "") + ch.gainDb.toFixed(1) + " dB";
+            gEl.classList.toggle("adjusted", Math.abs(ch.gainDb) > 0.05);
+
+            lane.querySelector('[data-dsp="nr"]').classList.toggle("on", ch.nr);
+            lane.querySelector('[data-dsp="aec"]').classList.toggle("on", ch.aec);
+            lane.querySelector('[data-dsp="agc"]').classList.toggle("on-amber", ch.agc);
+            lane.querySelector('[data-dsp="arm"]').classList.toggle("arm-on", ch.armed);
+          });
+
+          // Drawer counts
+          document.getElementById("drawerBadge").textContent = `${state.takes.length}·${state.stills.length}`;
+          document.getElementById("tabStemsCount").textContent = String(state.takes.length);
+          document.getElementById("tabStillsCount").textContent = String(state.stills.length);
+          document.getElementById("drawerToggleBtn").classList.toggle("open", state.drawerOpen);
+          document.getElementById("mediaDrawer").classList.toggle("open", state.drawerOpen);
+
+          resizeAllCanvases();
+          drawLensWheel();
+        }
+
+        /* =========================================================================
+     10. OPTICAL PARAMETER ADJUSTERS & TOAST NOTIFICATIONS
+     ========================================================================= */
+        let toastTimer = null;
+        function showToast(msg) {
+          const el = document.getElementById("hudToast");
+          el.textContent = msg;
+          el.classList.add("show");
+          clearTimeout(toastTimer);
+          toastTimer = setTimeout(() => el.classList.remove("show"), 1800);
+        }
+
+        function setCameraParam(camId, param, deltaNorm, fromMonitor) {
+          state.hasInteracted = true;
+          const cam = state.cameras[camId];
+          const now = performance.now();
+
+          if (param === "focus") {
+            const n = Math.max(0, Math.min(1, focusToNorm(cam.focus) + deltaNorm));
+            cam.focus = normToFocus(n);
+            state.tempPeakingUntil[camId] = now + 750;
+            state.reticleFocusUntil[camId] = now + 900;
+          } else if (param === "ev") {
+            cam.ev = Math.max(-3.0, Math.min(3.0, cam.ev + deltaNorm * 6.0));
+            state.reticleEvUntil[camId] = now + 900;
+          } else if (param === "iso") {
+            const n = Math.max(0, Math.min(1, Math.log2(cam.iso / 100) / 5 + deltaNorm));
+            cam.iso = Math.round(100 * Math.pow(2, n * 5));
+          } else if (param === "wb") {
+            cam.wb = Math.max(2800, Math.min(7500, cam.wb + deltaNorm * (7500 - 2800)));
+          }
+
+          if (!fromMonitor && camId === state.activeCam) {
+            state.activeParam = param;
+          }
+          syncUI();
+        }
+
+        function selectCamera(camId, promoteToHero) {
+          state.activeCam = camId;
+          if (promoteToHero && state.layout === "focus") {
+            state.heroCam = camId;
+          }
+          syncUI();
+        }
+
+        function triggerAutoReset() {
+          const id = state.activeCam;
+          const cam = state.cameras[id];
+          const def = DEFAULT_OPTICS[id];
+          state.autoAnim = {
+            camId: id,
+            start: performance.now(),
+            duration: 320,
+            from: { focus: focusToNorm(cam.focus), ev: cam.ev, iso: cam.iso, wb: cam.wb },
+            to: { focus: focusToNorm(def.focus), ev: def.ev, iso: def.iso, wb: def.wb },
+          };
+          showToast(`${cam.short} · AUTO OPTICS RESTORED`);
+        }
+
+        /* =========================================================================
+     11. RECORDING, STILL CAPTURE & SLIDE-UP STEMS/STILLS DRAWER
+     ========================================================================= */
+
+        function captureCleanFrameDataURL(camId, maxW) {
+          // Capture clean frame from the scene+exposed display canvas (using offscreen copy without reticle)
+          const src = buffers[camId].display;
+          const scale = maxW ? Math.min(1, maxW / src.width) : 1;
+          const tmp = document.createElement("canvas");
+          tmp.width = Math.max(16, Math.round(src.width * scale));
+          tmp.height = Math.max(16, Math.round(src.height * scale));
+          tmp.getContext("2d").drawImage(src, 0, 0, tmp.width, tmp.height);
+          return tmp.toDataURL("image/png");
+        }
+
+        function captureStill(camId) {
+          const id = camId || state.activeCam;
+          const cam = state.cameras[id];
+          const flashEl = document.getElementById("flash-" + id);
+          if (flashEl) {
+            flashEl.classList.add("flash");
+            requestAnimationFrame(() => {
+              requestAnimationFrame(() => flashEl.classList.remove("flash"));
+            });
+          }
+
+          state.stillCounter++;
+          const tc = formatSmpte(state.recFrames);
+          const dataUrl = captureCleanFrameDataURL(id, 960);
+          const filename = `STILL_${String(state.stillCounter).padStart(2, "0")}_${cam.short.replace(/\s+/g, "-")}_${cam.resLabel}.png`;
+
+          state.stills.unshift({
+            id: "still-" + state.stillCounter,
+            filename,
+            camLabel: cam.label,
+            dataUrl,
+            tc,
+            optics: `${formatFocus(cam.focus)} · EV ${formatEv(cam.ev)} · ISO ${formatIso(cam.iso)} · ${formatWb(cam.wb)}`,
+            timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }),
+          });
+
+          showToast(`STILL CAPTURED · ${cam.short} · ${formatFocus(cam.focus)} · ISO ${formatIso(cam.iso)}`);
+          syncUI();
+          if (state.drawerOpen) renderDrawerBody();
+        }
+
+        function toggleRecording() {
+          const { mbps, stems } = calcTotalArmedMbps();
+          if (!state.recording) {
+            if (stems === 0) {
+              showToast("NO SOURCES ARMED — ARM AT LEAST 1 VIDEO OR AUDIO STEM");
+              return;
+            }
+            state.recording = true;
+            state.recStartTime = performance.now();
+            state.recFrames = 0;
+            state.recBytes = 0;
+            showToast(`● REC STARTED · ${stems} PARALLEL STEMS (${mbps.toFixed(1)} Mbps)`);
+            syncUI();
+          } else {
+            state.recording = false;
+            const durSec = Math.max(0.2, state.recFrames / 60);
+            const tcStr = formatSmpte(state.recFrames);
+            const takeNum = String(state.takeCounter).padStart(2, "0");
+            state.takeCounter++;
+
+            const stemsList = [];
+            let totalBytes = 0;
+
+            CAM_IDS.forEach((id) => {
+              const cam = state.cameras[id];
+              if (!cam.armed) return;
+              const bytes = ((cam.baseMbps * 1000 * 1000) / 8) * durSec;
+              totalBytes += bytes;
+              stemsList.push({
+                type: "video",
+                name: `TAKE_${takeNum}_${cam.short.replace(/\s+/g, "-")}_${cam.resLabel}.${cam.ext}`,
+                spec: `${cam.codec} · ${cam.baseMbps.toFixed(1)} Mbps · ${formatBytesMB(bytes)}`,
+                thumb: captureCleanFrameDataURL(id, 220),
+                bytes,
+              });
+            });
+
+            ["mic1", "mic2", "sys"].forEach((id) => {
+              const ch = state.audio[id];
+              if (!ch.armed) return;
+              const bytes = ((ch.mbps * 1000 * 1000) / 8) * durSec;
+              totalBytes += bytes;
+              const dsp = [ch.nr && "NR", ch.aec && "AEC", ch.agc && "AGC"].filter(Boolean).join("/") || "RAW";
+              stemsList.push({
+                type: "audio",
+                name: `TAKE_${takeNum}_${ch.label.replace(/\s+/g, "-")}_48K24B.wav`,
+                spec: `${ch.codec} · ${dsp} · ${formatBytesMB(bytes)}`,
+                bytes,
+              });
+            });
+
+            state.takes.unshift({
+              id: "take-" + takeNum,
+              title: `TAKE_${takeNum}`,
+              tc: tcStr,
+              durationSec: durSec,
+              totalBytes,
+              stems: stemsList,
+              recordedAt: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }),
+            });
+
+            showToast(`SAVED TAKE_${takeNum} · ${stemsList.length} ISOLATED STEMS · ${formatBytesMB(totalBytes)}`);
+            syncUI();
+            if (state.drawerOpen) renderDrawerBody();
+          }
+        }
+
+        function seedInitialReferenceTake() {
+          // Render one initial frame first so thumbnails are authentic rendered frames
+          const now = performance.now();
+          CAM_IDS.forEach((id) => renderMonitorFeed(id, 1.2, now));
+
+          const durSec = 14.37;
+          const stems = [
+            {
+              type: "video",
+              name: "TAKE_00_CAM-A_4K60.mov",
+              spec: `HEVC 10b 4:2:2 · 24.0 Mbps · ${formatBytesMB(24.0 * 125000 * durSec)}`,
+              thumb: captureCleanFrameDataURL("camA", 220),
+            },
+            {
+              type: "video",
+              name: "TAKE_00_DESKTOP_1440P60.mov",
+              spec: `ProRes LT 4:4:4 · 14.2 Mbps · ${formatBytesMB(14.2 * 125000 * durSec)}`,
+              thumb: captureCleanFrameDataURL("desktop", 220),
+            },
+            {
+              type: "audio",
+              name: "TAKE_00_MIC-1_48K24B.wav",
+              spec: `WAV 48kHz 24-bit Mono · NR/AEC · ${formatBytesMB(2.3 * 125000 * durSec)}`,
+            },
+            {
+              type: "audio",
+              name: "TAKE_00_SYS-OUT_48K24B.wav",
+              spec: `WAV 48kHz 24-bit Stereo · RAW · ${formatBytesMB(2.3 * 125000 * durSec)}`,
+            },
+          ];
+          state.takes.push({
+            id: "take-00",
+            title: "TAKE_00 · CALIBRATION",
+            tc: "00:00:14:22",
+            durationSec: durSec,
+            totalBytes: 42.8 * 125000 * durSec,
+            stems,
+            recordedAt: "SESSION INIT",
+          });
+          syncUI();
+        }
+
+        function renderDrawerBody() {
+          const body = document.getElementById("drawerBody");
+          document.querySelectorAll("[data-drawer-tab]").forEach((t) => {
+            t.classList.toggle("active", t.dataset.drawerTab === state.drawerTab);
+          });
+
+          if (state.drawerTab === "stems") {
+            if (!state.takes.length) {
+              body.innerHTML = `<div class="empty-state">NO TAKES RECORDED YET · PRESS [SPACE] TO CAPTURE PARALLEL MULTI-SOURCE STEMS</div>`;
+              return;
+            }
+            body.innerHTML = state.takes
+              .map(
+                (tk) => `
+        <div class="take-row">
+          <div class="take-header">
+            <div class="take-title">
+              <strong>${tk.title}</strong>
+              <span class="take-tc">${tk.tc}</span>
+              <span>${tk.stems.length} STEMS · ${formatBytesMB(tk.totalBytes)}</span>
+              <span class="take-sync">GENLOCK ±0.0ms</span>
+            </div>
+            <div class="take-actions">
+              <span>${tk.recordedAt}</span>
+              <button class="hud-btn active-amber" data-export-take="${tk.id}">↓ MANIFEST JSON</button>
+            </div>
+          </div>
+          <div class="stems-grid">
+            ${tk.stems
+              .map(
+                (st) => `
+              <div class="stem-item">
+                <div class="stem-thumb ${st.type === "audio" ? "audio-stem" : ""}">
+                  ${st.thumb ? `<img src="${st.thumb}" alt="${st.name}">` : "WAV"}
+                </div>
+                <div class="stem-info">
+                  <div class="stem-file" title="${st.name}">${st.name}</div>
+                  <div class="stem-spec">${st.spec}</div>
+                </div>
+              </div>
+            `,
+              )
+              .join("")}
+          </div>
+        </div>
+      `,
+              )
+              .join("");
+
+            body.querySelectorAll("[data-export-take]").forEach((btn) => {
+              btn.addEventListener("click", () => {
+                const tk = state.takes.find((x) => x.id === btn.dataset.exportTake);
+                if (!tk) return;
+                const manifest = {
+                  take: tk.title,
+                  timecode: tk.tc,
+                  fps: 60,
+                  genlock: "0.0ms",
+                  totalBytes: Math.round(tk.totalBytes),
+                  stems: tk.stems.map(({ name, type, spec }) => ({ name, type, spec })),
+                };
+                const blob = new Blob([JSON.stringify(manifest, null, 2)], { type: "application/json" });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement("a");
+                a.href = url;
+                a.download = tk.title.replace(/\s+/g, "_") + "_manifest.json";
+                a.click();
+                setTimeout(() => URL.revokeObjectURL(url), 1000);
+                showToast(`EXPORTED ${tk.title} PARALLEL STEM MANIFEST`);
+              });
+            });
+          } else {
+            if (!state.stills.length) {
+              body.innerHTML = `<div class="empty-state">NO STILLS CAPTURED YET · PRESS [P] OR CLICK SNAP ON ANY MONITOR</div>`;
+              return;
+            }
+            body.innerHTML = `
+        <div class="stills-strip">
+          ${state.stills
+            .map(
+              (st) => `
+            <div class="still-item" data-open-still="${st.id}">
+              <div class="still-img-wrap"><img src="${st.dataUrl}" alt="${st.filename}"></div>
+              <div class="still-meta">
+                <strong>${st.filename}</strong>
+                <span>${st.tc}</span>
+              </div>
+              <div class="still-meta">
+                <span>${st.optics}</span>
+              </div>
+            </div>
+          `,
+            )
+            .join("")}
+        </div>
+      `;
+
+            body.querySelectorAll("[data-open-still]").forEach((el) => {
+              el.addEventListener("click", () => {
+                const st = state.stills.find((x) => x.id === el.dataset.openStill);
+                if (!st) return;
+                state.currentLightboxStill = st;
+                document.getElementById("lightboxImg").src = st.dataUrl;
+                document.getElementById("lightboxTitle").textContent = st.filename;
+                document.getElementById("lightboxMeta").textContent = `${st.camLabel} · ${st.optics} · TC ${st.tc}`;
+                document.getElementById("stillLightbox").classList.add("open");
+              });
+            });
+          }
+        }
+
+        /* =========================================================================
+     12. DIRECT MANIPULATION GESTURES (MONITOR DRAG, LENS WHEEL, AUDIO DRAG)
+     ========================================================================= */
+
+        // A. Direct Drag & Wheel on Camera Monitors
+        document.querySelectorAll(".monitor-tile[data-cam]").forEach((tile) => {
+          const camId = tile.dataset.cam;
+          let pointerId = null;
+          let startX = 0,
+            startY = 0;
+          let lastX = 0,
+            lastY = 0;
+          let dragMode = null; // null | 'focus' | 'ev'
+          let moved = false;
+
+          tile.addEventListener("pointerdown", (e) => {
+            if (e.target.closest("button")) return;
+            if (e.button !== 0) return;
+            pointerId = e.pointerId;
+            tile.setPointerCapture(pointerId);
+            startX = lastX = e.clientX;
+            startY = lastY = e.clientY;
+            dragMode = null;
+            moved = false;
+            selectCamera(camId, false);
+          });
+
+          tile.addEventListener("pointermove", (e) => {
+            if (e.pointerId !== pointerId) return;
+            const dxTotal = e.clientX - startX;
+            const dyTotal = e.clientY - startY;
+
+            if (!dragMode && (Math.abs(dxTotal) > 5 || Math.abs(dyTotal) > 5)) {
+              moved = true;
+              dragMode = Math.abs(dxTotal) >= Math.abs(dyTotal) ? "focus" : "ev";
+              tile.classList.add("dragging");
+              state.activeParam = dragMode;
+            }
+
+            if (dragMode === "focus") {
+              const dx = e.clientX - lastX;
+              setCameraParam(camId, "focus", dx / 360, true);
+            } else if (dragMode === "ev") {
+              const dy = e.clientY - lastY;
+              // Drag UP brightens (+EV), drag DOWN darkens (-EV)
+              setCameraParam(camId, "ev", -dy / 260, true);
+            }
+
+            lastX = e.clientX;
+            lastY = e.clientY;
+          });
+
+          function endDrag(e) {
+            if (e.pointerId !== pointerId) return;
+            tile.releasePointerCapture(pointerId);
+            tile.classList.remove("dragging");
+            if (!moved) {
+              // Crisp click on secondary monitor in FOCUS mode swaps it to Hero!
+              if (state.layout === "focus" && camId !== state.heroCam) {
+                selectCamera(camId, true);
+              } else {
+                selectCamera(camId, false);
+              }
+            }
+            pointerId = null;
+            dragMode = null;
+          }
+          tile.addEventListener("pointerup", endDrag);
+          tile.addEventListener("pointercancel", endDrag);
+
+          // Smooth Mouse Wheel over monitor: Focus by default, Shift+Wheel for EV
+          tile.addEventListener(
+            "wheel",
+            (e) => {
+              e.preventDefault();
+              selectCamera(camId, false);
+              const step = -Math.sign(e.deltaY) * (e.shiftKey ? 0.018 : 0.024);
+              const param = e.shiftKey ? "ev" : "focus";
+              state.activeParam = param;
+              setCameraParam(camId, param, step, true);
+            },
+            { passive: false },
+          );
+        });
+
+        // Hover Corner Action Buttons on Monitors
+        document.querySelectorAll(".mon-hud-tr").forEach((bar) => {
+          const camId = bar.dataset.cam;
+          bar.addEventListener("click", (e) => {
+            const btn = e.target.closest("[data-action]");
+            if (!btn) return;
+            e.stopPropagation();
+            const cam = state.cameras[camId];
+            const act = btn.dataset.action;
+            if (act === "hero") {
+              selectCamera(camId, true);
+            } else if (act === "arm") {
+              cam.armed = !cam.armed;
+              showToast(`${cam.short} · ${cam.armed ? "ARMED FOR PARALLEL REC" : "DISARMED"}`);
+              syncUI();
+            } else if (act === "flipH") {
+              cam.flipH = !cam.flipH;
+              syncUI();
+            } else if (act === "flipV") {
+              cam.flipV = !cam.flipV;
+              syncUI();
+            } else if (act === "rot90") {
+              cam.rot = (cam.rot + 90) % 360;
+              syncUI();
+            } else if (act === "snap") {
+              captureStill(camId);
+            }
+          });
+        });
+
+        // B. Bottom Optical Lens Ring Scrubbing + Inertial Momentum
+        const lensWrap = document.getElementById("lensWheelWrap");
+        let wheelDragId = null;
+        let wheelLastX = 0;
+        let wheelLastMoveTime = 0;
+        let wheelVelocity = 0;
+
+        lensWrap.addEventListener("pointerdown", (e) => {
+          if (e.button !== 0) return;
+          wheelDragId = e.pointerId;
+          lensWrap.setPointerCapture(wheelDragId);
+          wheelLastX = e.clientX;
+          wheelLastMoveTime = performance.now();
+          wheelVelocity = 0;
+        });
+
+        lensWrap.addEventListener("pointermove", (e) => {
+          if (e.pointerId !== wheelDragId) return;
+          const dx = e.clientX - wheelLastX;
+          wheelLastX = e.clientX;
+          wheelLastMoveTime = performance.now();
+          const deltaNorm = -dx / 380; // Turning a physical lens ring left/right pulls scale naturally
+          wheelVelocity = deltaNorm;
+          setCameraParam(state.activeCam, state.activeParam, deltaNorm, false);
+        });
+
+        function endWheelDrag(e) {
+          if (e.pointerId !== wheelDragId) return;
+          lensWrap.releasePointerCapture(wheelDragId);
+          if (performance.now() - wheelLastMoveTime > 48) {
+            wheelVelocity = 0;
+          }
+          wheelDragId = null;
+        }
+        lensWrap.addEventListener("pointerup", endWheelDrag);
+        lensWrap.addEventListener("pointercancel", endWheelDrag);
+
+        lensWrap.addEventListener(
+          "wheel",
+          (e) => {
+            e.preventDefault();
+            const step = -Math.sign(e.deltaY) * 0.022;
+            setCameraParam(state.activeCam, state.activeParam, step, false);
+          },
+          { passive: false },
+        );
+
+        // C. Direct Scrub / Wheel / Double-Click on Individual Optical Readouts (FOCUS / EV / ISO / WB)
+        document.querySelectorAll(".param-readout").forEach((btn) => {
+          const param = btn.dataset.param;
+          let pId = null,
+            lastX = 0,
+            dragged = false;
+
+          btn.addEventListener("pointerdown", (e) => {
+            if (e.button !== 0) return;
+            pId = e.pointerId;
+            btn.setPointerCapture(pId);
+            lastX = e.clientX;
+            dragged = false;
+            state.activeParam = param;
+            syncUI();
+          });
+
+          btn.addEventListener("pointermove", (e) => {
+            if (e.pointerId !== pId) return;
+            const dx = e.clientX - lastX;
+            if (Math.abs(dx) > 1) {
+              dragged = true;
+              lastX = e.clientX;
+              setCameraParam(state.activeCam, param, dx / 220, false);
+            }
+          });
+
+          btn.addEventListener("pointerup", (e) => {
+            if (e.pointerId !== pId) return;
+            btn.releasePointerCapture(pId);
+            pId = null;
+          });
+
+          btn.addEventListener("dblclick", () => {
+            const def = DEFAULT_OPTICS[state.activeCam];
+            state.cameras[state.activeCam][param] = def[param];
+            showToast(`${state.cameras[state.activeCam].short} · ${param.toUpperCase()} RESET`);
+            syncUI();
+          });
+
+          btn.addEventListener(
+            "wheel",
+            (e) => {
+              e.preventDefault();
+              state.activeParam = param;
+              const step = -Math.sign(e.deltaY) * 0.025;
+              setCameraParam(state.activeCam, param, step, false);
+            },
+            { passive: false },
+          );
+        });
+
+        // D. Direct Vertical Drag & Wheel Right on Audio Waveforms to Adjust Gain
+        document.querySelectorAll("[data-audio-drag]").forEach((wrap) => {
+          const id = wrap.dataset.audioDrag;
+          let pId = null,
+            lastY = 0;
+
+          wrap.addEventListener("pointerdown", (e) => {
+            if (e.button !== 0) return;
+            pId = e.pointerId;
+            wrap.setPointerCapture(pId);
+            lastY = e.clientY;
+            state.audio[id].dragging = true;
+            state.audio[id].dragHintUntil = performance.now() + 900;
+          });
+
+          wrap.addEventListener("pointermove", (e) => {
+            if (e.pointerId !== pId) return;
+            const dy = e.clientY - lastY;
+            lastY = e.clientY;
+            const ch = state.audio[id];
+            ch.gainDb = Math.max(-24, Math.min(12, ch.gainDb - dy * 0.16));
+            ch.dragHintUntil = performance.now() + 900;
+            syncUI();
+          });
+
+          function endAudioDrag(e) {
+            if (e.pointerId !== pId) return;
+            wrap.releasePointerCapture(pId);
+            state.audio[id].dragging = false;
+            pId = null;
+          }
+          wrap.addEventListener("pointerup", endAudioDrag);
+          wrap.addEventListener("pointercancel", endAudioDrag);
+
+          wrap.addEventListener(
+            "wheel",
+            (e) => {
+              e.preventDefault();
+              const ch = state.audio[id];
+              ch.gainDb = Math.max(-24, Math.min(12, ch.gainDb - Math.sign(e.deltaY) * 1.0));
+              ch.dragHintUntil = performance.now() + 900;
+              syncUI();
+            },
+            { passive: false },
+          );
+
+          wrap.addEventListener("dblclick", () => {
+            state.audio[id].gainDb = 0.0;
+            state.audio[id].dragHintUntil = performance.now() + 700;
+            showToast(`${state.audio[id].label} GAIN · 0.0 dB`);
+            syncUI();
+          });
+        });
+
+        // Inline Audio DSP Tags (NR / AEC / AGC / ARM)
+        document.querySelectorAll(".dsp-tag").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const id = btn.dataset.audio;
+            const dsp = btn.dataset.dsp;
+            const ch = state.audio[id];
+            if (dsp === "arm") {
+              ch.armed = !ch.armed;
+              showToast(`${ch.label} · ${ch.armed ? "ARMED" : "DISARMED"}`);
+            } else {
+              ch[dsp] = !ch[dsp];
+            }
+            syncUI();
+          });
+        });
+
+        /* =========================================================================
+     13. TOP HUD, RAIL, SCOPES & DRAWER CONTROLS + KEYBOARD SHORTCUTS
+     ========================================================================= */
+
+        // Layout mode switches
+        document.querySelectorAll("[data-layout]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            state.layout = btn.dataset.layout;
+            syncUI();
+          });
+        });
+
+        // Optical assist toggles
+        document.getElementById("togPeaking").addEventListener("click", () => {
+          state.assists.peaking = !state.assists.peaking;
+          syncUI();
+        });
+        document.getElementById("togZebra").addEventListener("click", () => {
+          state.assists.zebra = !state.assists.zebra;
+          syncUI();
+        });
+        document.getElementById("togThirds").addEventListener("click", () => {
+          state.assists.thirds = !state.assists.thirds;
+          syncUI();
+        });
+        document.getElementById("togHistogram").addEventListener("click", () => {
+          state.assists.histogram = !state.assists.histogram;
+          syncUI();
+        });
+
+        // Still & Rec buttons
+        document.getElementById("stillBtn").addEventListener("click", () => captureStill(state.activeCam));
+        document.getElementById("recBtn").addEventListener("click", toggleRecording);
+
+        // Scopes tile mode switcher
+        document.querySelectorAll("[data-scope]").forEach((btn) => {
+          btn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            state.scopeMode = btn.dataset.scope;
+            syncUI();
+          });
+        });
+        document.getElementById("scopesTile").addEventListener("click", () => {
+          const order = ["parade", "luma", "vector"];
+          state.scopeMode = order[(order.indexOf(state.scopeMode) + 1) % order.length];
+          syncUI();
+        });
+
+        // Bottom rail camera selector & quick transform buttons
+        document.querySelectorAll("[data-select-cam]").forEach((btn) => {
+          btn.addEventListener("click", () => selectCamera(btn.dataset.selectCam, true));
+        });
+        document.getElementById("railFlipH").addEventListener("click", () => {
+          state.cameras[state.activeCam].flipH = !state.cameras[state.activeCam].flipH;
+          syncUI();
+        });
+        document.getElementById("railFlipV").addEventListener("click", () => {
+          state.cameras[state.activeCam].flipV = !state.cameras[state.activeCam].flipV;
+          syncUI();
+        });
+        document.getElementById("railRot").addEventListener("click", () => {
+          state.cameras[state.activeCam].rot = (state.cameras[state.activeCam].rot + 90) % 360;
+          syncUI();
+        });
+        document.getElementById("autoResetBtn").addEventListener("click", triggerAutoReset);
+
+        // Slide-up Drawer controls
+        document.getElementById("drawerToggleBtn").addEventListener("click", () => {
+          state.drawerOpen = !state.drawerOpen;
+          syncUI();
+          if (state.drawerOpen) renderDrawerBody();
+        });
+        document.getElementById("drawerCloseBtn").addEventListener("click", () => {
+          state.drawerOpen = false;
+          syncUI();
+        });
+        document.querySelectorAll("[data-drawer-tab]").forEach((tab) => {
+          tab.addEventListener("click", () => {
+            state.drawerTab = tab.dataset.drawerTab;
+            renderDrawerBody();
+          });
+        });
+
+        // Lightbox controls
+        const lightbox = document.getElementById("stillLightbox");
+        function closeLightbox() {
+          lightbox.classList.remove("open");
+          state.currentLightboxStill = null;
+        }
+        document.getElementById("lightboxClose").addEventListener("click", closeLightbox);
+        lightbox.addEventListener("click", (e) => {
+          if (e.target === lightbox) closeLightbox();
+        });
+        document.getElementById("lightboxDownload").addEventListener("click", () => {
+          const st = state.currentLightboxStill;
+          if (!st) return;
+          const a = document.createElement("a");
+          a.href = st.dataUrl;
+          a.download = st.filename;
+          a.click();
+          showToast(`EXPORTED ${st.filename}`);
+        });
+
+        // Keyboard Shortcuts
+        window.addEventListener("keydown", (e) => {
+          if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA") return;
+          if (e.code === "Space") {
+            e.preventDefault();
+            toggleRecording();
+          } else if (e.key === "p" || e.key === "P") {
+            captureStill(state.activeCam);
+          } else if (e.key === "f" || e.key === "F") {
+            state.assists.peaking = !state.assists.peaking;
+            syncUI();
+          } else if (e.key === "z" || e.key === "Z") {
+            state.assists.zebra = !state.assists.zebra;
+            syncUI();
+          } else if (e.key === "g" || e.key === "G") {
+            state.assists.thirds = !state.assists.thirds;
+            syncUI();
+          } else if (e.key === "h" || e.key === "H") {
+            state.assists.histogram = !state.assists.histogram;
+            syncUI();
+          } else if (e.key === "v" || e.key === "V") {
+            const order = ["focus", "all", "quad"];
+            state.layout = order[(order.indexOf(state.layout) + 1) % order.length];
+            syncUI();
+          } else if (e.key === "d" || e.key === "D") {
+            state.drawerOpen = !state.drawerOpen;
+            syncUI();
+            if (state.drawerOpen) renderDrawerBody();
+          } else if (e.key === "1") {
+            selectCamera("camA", true);
+          } else if (e.key === "2") {
+            selectCamera("camB", true);
+          } else if (e.key === "3") {
+            selectCamera("desktop", true);
+          } else if (e.key === "[") {
+            setCameraParam(state.activeCam, "focus", -0.025, false);
+          } else if (e.key === "]") {
+            setCameraParam(state.activeCam, "focus", 0.025, false);
+          } else if (e.key === "-") {
+            setCameraParam(state.activeCam, "ev", -0.035, false);
+          } else if (e.key === "=" || e.key === "+") {
+            setCameraParam(state.activeCam, "ev", 0.035, false);
+          } else if (e.key === "Escape") {
+            if (lightbox.classList.contains("open")) closeLightbox();
+            else if (state.drawerOpen) {
+              state.drawerOpen = false;
+              syncUI();
+            }
+          }
+        });
+
+        /* =========================================================================
+     14. MAIN 60FPS CINEMA RENDER & TELEMETRY LOOP
+     ========================================================================= */
+        let startTime = performance.now();
+        let lastFrameTime = startTime;
+        let lastBitrateTick = 0;
+
+        function tick(now) {
+          const dt = Math.min(0.05, (now - lastFrameTime) / 1000);
+          lastFrameTime = now;
+          const t = (now - startTime) / 1000;
+
+          // 1. Damped inertial coast on lens wheel after flick
+          if (wheelDragId === null && Math.abs(wheelVelocity) > 0.00035) {
+            wheelVelocity *= Math.pow(0.06, dt);
+            setCameraParam(state.activeCam, state.activeParam, wheelVelocity, false);
+          }
+
+          // 2. Smooth AUTO optics restore spring
+          if (state.autoAnim) {
+            const a = state.autoAnim;
+            const p = Math.min(1, (now - a.start) / a.duration);
+            const ease = 1 - Math.pow(1 - p, 3);
+            const cam = state.cameras[a.camId];
+            cam.focus = normToFocus(a.from.focus + (a.to.focus - a.from.focus) * ease);
+            cam.ev = a.from.ev + (a.to.ev - a.from.ev) * ease;
+            cam.iso = Math.round(a.from.iso + (a.to.iso - a.from.iso) * ease);
+            cam.wb = a.from.wb + (a.to.wb - a.from.wb) * ease;
+            if (p >= 1) state.autoAnim = null;
+            syncUI();
+          }
+
+          // 3. SMPTE 60fps Timecode & Live Parallel Bitrate + Size Accounting
+          if (state.recording) {
+            const elapsedSec = (now - state.recStartTime) / 1000;
+            state.recFrames = Math.floor(elapsedSec * 60);
+            document.getElementById("smpteTc").textContent = formatSmpte(state.recFrames);
+
+            const { mbps } = calcTotalArmedMbps();
+            const jitter = Math.sin(t * 2.3) * 0.35 + Math.cos(t * 5.1) * 0.15;
+            const liveMbps = Math.max(0, mbps + jitter);
+            state.recBytes += ((liveMbps * 1000 * 1000) / 8) * dt;
+            document.getElementById("liveRecSize").textContent = formatBytesMB(state.recBytes);
+            if (now - lastBitrateTick > 240) {
+              lastBitrateTick = now;
+              document.getElementById("liveBitrate").textContent = liveMbps.toFixed(1);
+            }
+          } else if (now - lastBitrateTick > 650) {
+            lastBitrateTick = now;
+            const { mbps } = calcTotalArmedMbps();
+            const idleJitter = mbps > 0 ? Math.sin(t * 1.4) * 0.15 : 0;
+            document.getElementById("liveBitrate").textContent = Math.max(0, mbps + idleJitter).toFixed(1);
+          }
+
+          // 4. Render all 3 live procedural camera monitors + real-time optical overlays
+          CAM_IDS.forEach((id) => renderMonitorFeed(id, t, now));
+
+          // 5. Render 4th quadrant live scopes if QUAD mode
+          if (state.layout === "quad") {
+            renderScopesTile();
+          }
+
+          // 6. Update procedural audio engine & scrolling waveforms
+          updateAudioEngine(t, dt, now);
+
+          requestAnimationFrame(tick);
+        }
+
+        // Boot sequence
+        resizeAllCanvases();
+        syncUI();
+        seedInitialReferenceTake();
+        requestAnimationFrame(tick);
+      })();
+    </script>
+  </body>
+</html>

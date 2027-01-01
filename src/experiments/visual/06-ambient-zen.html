@@ -1,0 +1,4719 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Studio Calm — Ambient Zen Recorder</title>
+    <style>
+      :root {
+        --bg: #f3f4f0;
+        --surface: #e7eae3;
+        --surface-soft: #eef0eb;
+        --surface-deep: #dce1d7;
+        --paper: #f9faf7;
+        --ink: #1d241f;
+        --muted: #667168;
+        --subtle: #859086;
+        --terracotta: #cc5639;
+        --terracotta-hover: #ba4a2e;
+        --terracotta-soft: rgba(204, 86, 57, 0.13);
+        --terracotta-aura: rgba(204, 86, 57, 0.26);
+        --sage: #387a57;
+        --sage-soft: rgba(56, 122, 87, 0.13);
+        --sage-ring: rgba(56, 122, 87, 0.24);
+        --amber: #c4892b;
+        --amber-soft: rgba(196, 137, 43, 0.15);
+
+        --radius-stage: 24px;
+        --radius-drawer: 28px;
+        --radius-pill: 999px;
+        --ease-zen: cubic-bezier(0.22, 1, 0.36, 1);
+        --font-sans: "SF Pro Display", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+        --font-mono: "SF Mono", "JetBrains Mono", ui-monospace, "Menlo", "Consolas", monospace;
+      }
+
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+        -webkit-tap-highlight-color: transparent;
+      }
+
+      html,
+      body {
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: var(--font-sans);
+        font-size: 14px;
+        line-height: 1.4;
+        -webkit-font-smoothing: antialiased;
+        -moz-osx-font-smoothing: grayscale;
+        user-select: none;
+      }
+
+      /* Subtle serene linen warmth wash across viewport */
+      body::before {
+        content: "";
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        background:
+          radial-gradient(ellipse 72% 55% at 18% 8%, rgba(255, 253, 245, 0.62) 0%, transparent 70%),
+          radial-gradient(ellipse 64% 58% at 88% 92%, rgba(220, 227, 214, 0.45) 0%, transparent 72%);
+        z-index: 0;
+      }
+
+      .app-shell {
+        position: relative;
+        z-index: 1;
+        width: 100%;
+        height: 100dvh;
+        display: flex;
+        flex-direction: column;
+        padding: 14px 28px 18px;
+        gap: 12px;
+      }
+
+      /* =====================================================================
+     QUIET FLOATING TOP HEADER
+     ===================================================================== */
+      .top-header {
+        flex: 0 0 auto;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        min-height: 44px;
+        padding: 0 6px;
+      }
+
+      .header-left {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        min-width: 0;
+      }
+
+      .back-link {
+        color: var(--muted);
+        text-decoration: none;
+        font-size: 13px;
+        font-weight: 500;
+        letter-spacing: -0.01em;
+        padding: 6px 10px 6px 4px;
+        border-radius: var(--radius-pill);
+        transition:
+          color 220ms var(--ease-zen),
+          background-color 220ms var(--ease-zen);
+        white-space: nowrap;
+      }
+
+      .back-link:hover {
+        color: var(--ink);
+        background: var(--surface);
+        padding-left: 10px;
+      }
+
+      .dot-sep {
+        color: var(--subtle);
+        opacity: 0.6;
+        font-size: 13px;
+      }
+
+      .brand-title {
+        font-size: 15px;
+        font-weight: 550;
+        letter-spacing: -0.02em;
+        color: var(--ink);
+        white-space: nowrap;
+      }
+
+      .status-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 6px 14px;
+        border-radius: var(--radius-pill);
+        background: var(--surface);
+        color: var(--ink);
+        font-size: 12.5px;
+        font-weight: 500;
+        letter-spacing: -0.005em;
+        transition:
+          background-color 360ms var(--ease-zen),
+          color 360ms var(--ease-zen);
+        white-space: nowrap;
+      }
+
+      .status-pill.is-recording {
+        background: var(--terracotta-soft);
+        color: var(--terracotta);
+      }
+
+      .status-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--sage);
+        flex-shrink: 0;
+        animation: calmBreath 3.8s ease-in-out infinite;
+        transition: background-color 320ms var(--ease-zen);
+      }
+
+      .status-pill.is-recording .status-dot {
+        background: var(--terracotta);
+        animation: recBreath 1.8s ease-in-out infinite;
+      }
+
+      .status-text-mono {
+        font-family: var(--font-mono);
+        font-variant-numeric: tabular-nums;
+        font-size: 12px;
+      }
+
+      @keyframes calmBreath {
+        0%,
+        100% {
+          transform: scale(1);
+          opacity: 0.85;
+        }
+        50% {
+          transform: scale(1.22);
+          opacity: 1;
+        }
+      }
+
+      @keyframes recBreath {
+        0%,
+        100% {
+          transform: scale(0.95);
+          opacity: 0.65;
+        }
+        50% {
+          transform: scale(1.32);
+          opacity: 1;
+        }
+      }
+
+      .header-right {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: nowrap;
+      }
+
+      /* Photo pill & Last Take pill in header */
+      .header-tray-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        padding: 5px 12px 5px 6px;
+        border-radius: var(--radius-pill);
+        background: var(--surface);
+        color: var(--ink);
+        font-size: 12.5px;
+        font-weight: 500;
+        border: none;
+        cursor: pointer;
+        transition:
+          background-color 240ms var(--ease-zen),
+          transform 240ms var(--ease-zen),
+          opacity 280ms var(--ease-zen);
+      }
+
+      .header-tray-pill:hover {
+        background: var(--surface-deep);
+        transform: translateY(-1px);
+      }
+
+      .header-tray-pill.is-hidden {
+        display: none;
+      }
+
+      .photo-pill-thumb {
+        width: 24px;
+        height: 18px;
+        border-radius: 6px;
+        object-fit: cover;
+        display: block;
+        background: var(--surface-deep);
+      }
+
+      .stems-pill-dot {
+        width: 8px;
+        height: 8px;
+        margin-left: 5px;
+        border-radius: 50%;
+        background: var(--terracotta);
+      }
+
+      /* Smart Look Presets Segmented Pill */
+      .preset-group {
+        display: inline-flex;
+        align-items: center;
+        background: var(--surface);
+        border-radius: var(--radius-pill);
+        padding: 3px;
+        gap: 2px;
+      }
+
+      .preset-btn {
+        border: none;
+        background: transparent;
+        color: var(--muted);
+        font-family: var(--font-sans);
+        font-size: 12.5px;
+        font-weight: 500;
+        padding: 6px 13px;
+        border-radius: var(--radius-pill);
+        cursor: pointer;
+        transition:
+          background-color 280ms var(--ease-zen),
+          color 240ms var(--ease-zen);
+        white-space: nowrap;
+      }
+
+      .preset-btn:hover {
+        color: var(--ink);
+      }
+
+      .preset-btn.is-active {
+        background: var(--paper);
+        color: var(--ink);
+      }
+
+      /* =====================================================================
+     EXPANSIVE FRAMELESS PREVIEW STAGE (~70% OF SCREEN)
+     ===================================================================== */
+      .stage-wrap {
+        flex: 1 1 0;
+        min-height: 0;
+        width: 100%;
+        max-width: 1460px;
+        margin: 0 auto;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 4px 8px;
+        position: relative;
+      }
+
+      .preview-stage {
+        width: 100%;
+        height: 100%;
+        display: grid;
+        gap: 18px;
+        align-items: stretch;
+        justify-items: stretch;
+        transition: gap 360ms var(--ease-zen);
+      }
+
+      /* 3 sources: Effortless Golden Ratio layout (1.618fr primary left, 1fr stacked right) */
+      .preview-stage[data-count="3"] {
+        grid-template-columns: 1.618fr 1fr;
+        grid-template-rows: 1fr 1fr;
+      }
+
+      .preview-stage[data-count="3"] .feed-tile.is-primary {
+        grid-column: 1;
+        grid-row: 1 / span 2;
+      }
+
+      /* 2 sources: Serene balanced duo */
+      .preview-stage[data-count="2"] {
+        grid-template-columns: 1fr 1fr;
+        grid-template-rows: 1fr;
+        padding: 2% 2%;
+        gap: 22px;
+      }
+
+      /* 1 source: Expansive serene solo frame */
+      .preview-stage[data-count="1"] {
+        grid-template-columns: 1fr;
+        grid-template-rows: 1fr;
+        max-width: 1060px;
+        padding: 1% 3%;
+      }
+
+      /* 0 sources: Audio-only Zen stage */
+      .preview-stage[data-count="0"] {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      .feed-tile {
+        position: relative;
+        border-radius: var(--radius-stage);
+        overflow: hidden;
+        background: var(--surface);
+        min-width: 0;
+        min-height: 0;
+        cursor: pointer;
+        transition:
+          transform 380ms var(--ease-zen),
+          opacity 340ms var(--ease-zen),
+          box-shadow 420ms var(--ease-zen);
+        box-shadow: 0 0 0 0 transparent;
+      }
+
+      .feed-tile.is-hidden {
+        display: none;
+      }
+
+      .feed-tile.is-selected {
+        box-shadow: 0 0 0 4px var(--sage-ring);
+      }
+
+      .feed-tile.is-recording-armed {
+        animation: tileRecPulse 2.8s ease-in-out infinite;
+      }
+
+      .feed-tile.is-selected.is-recording-armed {
+        animation: tileRecPulse 2.8s ease-in-out infinite;
+      }
+
+      @keyframes tileRecPulse {
+        0%,
+        100% {
+          box-shadow: 0 0 0 3px rgba(204, 86, 57, 0.16);
+        }
+        50% {
+          box-shadow: 0 0 0 6px rgba(204, 86, 57, 0.3);
+        }
+      }
+
+      .feed-canvas {
+        width: 100%;
+        height: 100%;
+        display: block;
+        object-fit: cover;
+      }
+
+      /* Soft Shutter Blink Veil */
+      .shutter-veil {
+        position: absolute;
+        inset: 0;
+        background: #f9faf7;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 110ms ease-out;
+        z-index: 6;
+      }
+
+      .shutter-veil.is-flashing {
+        opacity: 0.78;
+        transition: opacity 55ms ease-in;
+      }
+
+      /* Minimal Frosted Corner Label Pill (No borders) */
+      .feed-meta-pill {
+        position: absolute;
+        left: 14px;
+        bottom: 14px;
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 6px 13px;
+        border-radius: var(--radius-pill);
+        background: rgba(243, 244, 240, 0.78);
+        backdrop-filter: blur(12px);
+        -webkit-backdrop-filter: blur(12px);
+        color: var(--ink);
+        font-size: 12.5px;
+        font-weight: 500;
+        pointer-events: auto;
+        z-index: 4;
+        transition:
+          background-color 240ms var(--ease-zen),
+          transform 240ms var(--ease-zen);
+      }
+
+      .feed-meta-pill:hover {
+        background: rgba(249, 250, 247, 0.92);
+      }
+
+      .feed-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--sage);
+        flex-shrink: 0;
+        transition: background-color 260ms var(--ease-zen);
+      }
+
+      .feed-tile.is-unarmed .feed-dot {
+        background: var(--subtle);
+        opacity: 0.55;
+      }
+
+      .feed-tile.is-recording-armed .feed-dot {
+        background: var(--terracotta);
+        animation: recBreath 1.8s ease-in-out infinite;
+      }
+
+      .feed-telemetry {
+        font-family: var(--font-mono);
+        font-variant-numeric: tabular-nums;
+        font-size: 11px;
+        color: var(--muted);
+        margin-left: 2px;
+        opacity: 0.75;
+        transition: opacity 220ms var(--ease-zen);
+      }
+
+      .feed-tile:hover .feed-telemetry,
+      .feed-tile.is-selected .feed-telemetry {
+        opacity: 1;
+      }
+
+      /* Subtle top-right action pill (only whispers on hover) */
+      .feed-actions {
+        position: absolute;
+        top: 14px;
+        right: 14px;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        opacity: 0;
+        transform: translateY(-2px);
+        transition:
+          opacity 240ms var(--ease-zen),
+          transform 240ms var(--ease-zen);
+        z-index: 5;
+      }
+
+      .feed-tile:hover .feed-actions,
+      .feed-tile.is-selected .feed-actions {
+        opacity: 1;
+        transform: translateY(0);
+      }
+
+      .feed-action-btn {
+        border: none;
+        background: rgba(243, 244, 240, 0.78);
+        backdrop-filter: blur(12px);
+        -webkit-backdrop-filter: blur(12px);
+        color: var(--ink);
+        font-family: var(--font-sans);
+        font-size: 11.5px;
+        font-weight: 500;
+        padding: 5px 10px;
+        border-radius: var(--radius-pill);
+        cursor: pointer;
+        transition:
+          background-color 200ms var(--ease-zen),
+          color 200ms var(--ease-zen);
+      }
+
+      .feed-action-btn:hover {
+        background: rgba(249, 250, 247, 0.95);
+      }
+
+      .feed-action-btn.is-primary-btn {
+        display: none;
+      }
+
+      .preview-stage[data-count="3"] .feed-tile:not(.is-primary) .feed-action-btn.is-primary-btn {
+        display: inline-flex;
+      }
+
+      /* Direct Manipulation: Focus Reticle */
+      .focus-reticle {
+        position: absolute;
+        width: 68px;
+        height: 68px;
+        margin-left: -34px;
+        margin-top: -34px;
+        pointer-events: none;
+        z-index: 5;
+        opacity: 0;
+        transform: scale(1.38);
+        transition:
+          opacity 300ms var(--ease-zen),
+          transform 380ms var(--ease-zen);
+      }
+
+      .focus-reticle.is-active {
+        opacity: 1;
+        transform: scale(1);
+      }
+
+      .focus-reticle.is-fading {
+        opacity: 0;
+        transform: scale(0.92);
+        transition:
+          opacity 650ms var(--ease-zen),
+          transform 650ms var(--ease-zen);
+      }
+
+      .focus-ring-outer {
+        position: absolute;
+        inset: 0;
+        border-radius: 50%;
+        background: radial-gradient(circle, rgba(249, 250, 247, 0.08) 45%, rgba(249, 250, 247, 0.34) 68%, transparent 72%);
+      }
+
+      .focus-ring-inner {
+        position: absolute;
+        inset: 14px;
+        border-radius: 50%;
+        box-shadow: inset 0 0 0 2px rgba(249, 250, 247, 0.92);
+      }
+
+      .focus-dot-center {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        width: 5px;
+        height: 5px;
+        margin: -2.5px 0 0 -2.5px;
+        border-radius: 50%;
+        background: var(--paper);
+      }
+
+      .focus-readout {
+        position: absolute;
+        left: 50%;
+        top: calc(100% + 6px);
+        transform: translateX(-50%);
+        padding: 3px 9px;
+        border-radius: var(--radius-pill);
+        background: rgba(29, 36, 31, 0.68);
+        backdrop-filter: blur(8px);
+        -webkit-backdrop-filter: blur(8px);
+        color: var(--paper);
+        font-family: var(--font-mono);
+        font-variant-numeric: tabular-nums;
+        font-size: 11px;
+        white-space: nowrap;
+      }
+
+      /* Direct Manipulation: Right-Edge Exposure Drag Rail & Sun Indicator */
+      .exposure-edge-zone {
+        position: absolute;
+        top: 44px;
+        right: 0;
+        bottom: 44px;
+        width: 24%;
+        min-width: 58px;
+        max-width: 110px;
+        cursor: ns-resize;
+        z-index: 4;
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        padding-right: 16px;
+      }
+
+      .exposure-whisper-rail {
+        width: 4px;
+        height: 92px;
+        border-radius: var(--radius-pill);
+        background: rgba(249, 250, 247, 0.34);
+        position: relative;
+        opacity: 0;
+        transition:
+          opacity 280ms var(--ease-zen),
+          transform 280ms var(--ease-zen);
+        pointer-events: none;
+      }
+
+      .exposure-edge-zone:hover .exposure-whisper-rail,
+      .exposure-edge-zone.is-dragging .exposure-whisper-rail {
+        opacity: 1;
+      }
+
+      .exposure-whisper-fill {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        border-radius: var(--radius-pill);
+        background: rgba(249, 250, 247, 0.92);
+        height: 50%;
+      }
+
+      .exposure-sun-pill {
+        position: absolute;
+        right: 28px;
+        bottom: 50%;
+        transform: translateY(50%) scale(0.94);
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 6px 11px;
+        border-radius: var(--radius-pill);
+        background: rgba(249, 250, 247, 0.88);
+        backdrop-filter: blur(12px);
+        -webkit-backdrop-filter: blur(12px);
+        color: var(--ink);
+        font-family: var(--font-mono);
+        font-variant-numeric: tabular-nums;
+        font-size: 11.5px;
+        font-weight: 500;
+        opacity: 0;
+        pointer-events: none;
+        transition:
+          opacity 200ms var(--ease-zen),
+          transform 220ms var(--ease-zen);
+        white-space: nowrap;
+      }
+
+      .exposure-edge-zone:hover .exposure-sun-pill {
+        opacity: 0.78;
+        transform: translateY(50%) scale(0.98);
+      }
+
+      .exposure-edge-zone.is-dragging .exposure-sun-pill {
+        opacity: 1;
+        transform: translateY(50%) scale(1.03);
+        background: rgba(249, 250, 247, 0.96);
+      }
+
+      .sun-icon {
+        width: 14px;
+        height: 14px;
+        color: var(--amber);
+        flex-shrink: 0;
+      }
+
+      /* Audio-Only Serene Stage Fallback */
+      .audio-only-zen {
+        display: none;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 20px;
+        text-align: center;
+        padding: 40px;
+      }
+
+      .preview-stage[data-count="0"] .audio-only-zen {
+        display: flex;
+      }
+
+      .zen-wave-orb {
+        width: 180px;
+        height: 180px;
+        border-radius: 50%;
+        background: var(--surface);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        position: relative;
+      }
+
+      .zen-wave-ring {
+        position: absolute;
+        inset: -14px;
+        border-radius: 50%;
+        background: var(--sage-soft);
+        transition:
+          transform 90ms linear,
+          opacity 120ms linear;
+      }
+
+      .zen-wave-ring-2 {
+        position: absolute;
+        inset: -32px;
+        border-radius: 50%;
+        background: rgba(56, 122, 87, 0.06);
+        transition:
+          transform 110ms linear,
+          opacity 140ms linear;
+      }
+
+      .zen-wave-label {
+        font-size: 16px;
+        font-weight: 500;
+        color: var(--ink);
+        letter-spacing: -0.015em;
+      }
+
+      .zen-wave-sub {
+        font-size: 13px;
+        color: var(--muted);
+        max-width: 340px;
+      }
+
+      /* =====================================================================
+     PROGRESSIVE-DISCLOSURE INLINE CONTROL DRAWER (ABOVE DOCK, BORDERLESS)
+     ===================================================================== */
+      .drawer-container {
+        flex: 0 0 auto;
+        width: 100%;
+        max-width: 1060px;
+        margin: 0 auto;
+        overflow: hidden;
+        max-height: 0;
+        opacity: 0;
+        transform: translateY(10px);
+        pointer-events: none;
+        transition:
+          max-height 400ms var(--ease-zen),
+          opacity 300ms var(--ease-zen),
+          transform 380ms var(--ease-zen),
+          margin-bottom 360ms var(--ease-zen);
+      }
+
+      .drawer-container.is-open {
+        max-height: 220px;
+        opacity: 1;
+        transform: translateY(0);
+        pointer-events: auto;
+      }
+
+      .tuning-drawer {
+        background: var(--surface);
+        border-radius: var(--radius-drawer);
+        padding: 15px 22px 18px;
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+      }
+
+      .drawer-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+
+      .drawer-source-tabs {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        flex-wrap: wrap;
+      }
+
+      .drawer-tab {
+        border: none;
+        background: transparent;
+        color: var(--muted);
+        font-family: var(--font-sans);
+        font-size: 12.5px;
+        font-weight: 500;
+        padding: 5px 12px;
+        border-radius: var(--radius-pill);
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        transition:
+          background-color 220ms var(--ease-zen),
+          color 220ms var(--ease-zen);
+      }
+
+      .drawer-tab:hover {
+        color: var(--ink);
+        background: rgba(249, 250, 247, 0.48);
+      }
+
+      .drawer-tab.is-active {
+        background: var(--paper);
+        color: var(--ink);
+      }
+
+      .drawer-tab-dot {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: var(--sage);
+      }
+
+      .drawer-tab-dot.is-off {
+        background: var(--subtle);
+        opacity: 0.45;
+      }
+
+      .drawer-top-right {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .drawer-hint {
+        font-size: 11.5px;
+        color: var(--subtle);
+      }
+
+      .drawer-subtle-btn {
+        border: none;
+        background: transparent;
+        color: var(--muted);
+        font-family: var(--font-sans);
+        font-size: 12px;
+        font-weight: 500;
+        padding: 5px 10px;
+        border-radius: var(--radius-pill);
+        cursor: pointer;
+        transition:
+          background-color 200ms var(--ease-zen),
+          color 200ms var(--ease-zen);
+      }
+
+      .drawer-subtle-btn:hover {
+        background: var(--surface-deep);
+        color: var(--ink);
+      }
+
+      .drawer-controls-grid {
+        display: flex;
+        align-items: center;
+        gap: 22px;
+        flex-wrap: wrap;
+      }
+
+      /* Custom Minimalist Sliders */
+      .zen-slider-block {
+        flex: 1 1 135px;
+        min-width: 126px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      .zen-slider-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+
+      .zen-slider-label {
+        font-size: 12px;
+        font-weight: 500;
+        color: var(--muted);
+        cursor: pointer;
+      }
+
+      .zen-slider-label:hover {
+        color: var(--ink);
+      }
+
+      .zen-slider-right {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .zen-slider-val {
+        font-family: var(--font-mono);
+        font-variant-numeric: tabular-nums;
+        font-size: 11.5px;
+        font-weight: 500;
+        color: var(--ink);
+      }
+
+      .mini-mode-pill {
+        border: none;
+        background: var(--surface-deep);
+        color: var(--muted);
+        font-family: var(--font-sans);
+        font-size: 10.5px;
+        font-weight: 600;
+        padding: 2px 7px;
+        border-radius: var(--radius-pill);
+        cursor: pointer;
+        transition:
+          background-color 200ms var(--ease-zen),
+          color 200ms var(--ease-zen);
+      }
+
+      .mini-mode-pill.is-auto {
+        background: var(--sage-soft);
+        color: var(--sage);
+      }
+
+      .zen-range-wrap {
+        position: relative;
+        height: 20px;
+        display: flex;
+        align-items: center;
+      }
+
+      .zen-range-track {
+        position: absolute;
+        left: 0;
+        right: 0;
+        height: 6px;
+        border-radius: var(--radius-pill);
+        background: var(--surface-deep);
+        overflow: hidden;
+        pointer-events: none;
+      }
+
+      .zen-range-track.is-kelvin {
+        background: linear-gradient(90deg, #b8c9d8 0%, #e7e6df 50%, #dfba84 100%);
+      }
+
+      .zen-range-fill {
+        position: absolute;
+        left: 0;
+        top: 0;
+        bottom: 0;
+        border-radius: var(--radius-pill);
+        background: var(--sage);
+        opacity: 0.78;
+        width: 50%;
+      }
+
+      .zen-range-fill.is-amber {
+        background: var(--amber);
+        opacity: 0.8;
+      }
+
+      .zen-range-track.is-kelvin .zen-range-fill {
+        opacity: 0;
+      }
+
+      input[type="range"].zen-range {
+        -webkit-appearance: none;
+        appearance: none;
+        position: relative;
+        z-index: 2;
+        width: 100%;
+        height: 20px;
+        background: transparent;
+        cursor: pointer;
+        margin: 0;
+      }
+
+      input[type="range"].zen-range:focus {
+        outline: none;
+      }
+
+      input[type="range"].zen-range::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 17px;
+        height: 17px;
+        border-radius: 50%;
+        background: var(--paper);
+        box-shadow: 0 1px 4px rgba(29, 36, 31, 0.16);
+        transition:
+          transform 180ms var(--ease-zen),
+          background-color 180ms var(--ease-zen);
+      }
+
+      input[type="range"].zen-range:hover::-webkit-slider-thumb,
+      input[type="range"].zen-range:active::-webkit-slider-thumb {
+        transform: scale(1.18);
+      }
+
+      input[type="range"].zen-range::-moz-range-thumb {
+        width: 17px;
+        height: 17px;
+        border: none;
+        border-radius: 50%;
+        background: var(--paper);
+        box-shadow: 0 1px 4px rgba(29, 36, 31, 0.16);
+        transition: transform 180ms var(--ease-zen);
+      }
+
+      /* Tactile Pill Toggles inside Drawer */
+      .zen-toggle-cluster {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+
+      .zen-pill-toggle {
+        border: none;
+        background: var(--surface-soft);
+        color: var(--muted);
+        font-family: var(--font-sans);
+        font-size: 12.5px;
+        font-weight: 500;
+        padding: 8px 14px;
+        border-radius: var(--radius-pill);
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        transition:
+          background-color 220ms var(--ease-zen),
+          color 220ms var(--ease-zen),
+          transform 180ms var(--ease-zen);
+        white-space: nowrap;
+      }
+
+      .zen-pill-toggle:hover {
+        background: var(--paper);
+        color: var(--ink);
+      }
+
+      .zen-pill-toggle:active {
+        transform: scale(0.97);
+      }
+
+      .zen-pill-toggle.is-on {
+        background: var(--sage-soft);
+        color: var(--sage);
+      }
+
+      .zen-pill-toggle.is-amber-on {
+        background: var(--amber-soft);
+        color: var(--amber);
+      }
+
+      .zen-pill-toggle.is-muted-on {
+        background: var(--terracotta-soft);
+        color: var(--terracotta);
+      }
+
+      .toggle-indicator {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: currentColor;
+        opacity: 0.35;
+        transition:
+          opacity 200ms var(--ease-zen),
+          transform 200ms var(--ease-zen);
+      }
+
+      .zen-pill-toggle.is-on .toggle-indicator,
+      .zen-pill-toggle.is-amber-on .toggle-indicator,
+      .zen-pill-toggle.is-muted-on .toggle-indicator {
+        opacity: 1;
+        transform: scale(1.1);
+      }
+
+      /* Soft Live Level Meter inside Audio Drawer */
+      .audio-meter-block {
+        flex: 0 1 160px;
+        min-width: 130px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      .audio-meter-bar {
+        height: 6px;
+        width: 100%;
+        border-radius: var(--radius-pill);
+        background: var(--surface-deep);
+        overflow: hidden;
+        position: relative;
+      }
+
+      .audio-meter-fill {
+        height: 100%;
+        width: 24%;
+        border-radius: var(--radius-pill);
+        background: var(--sage);
+        transition:
+          width 70ms linear,
+          background-color 180ms ease;
+      }
+
+      /* =====================================================================
+     BOTTOM ERGONOMIC FLOATING DOCK (BORDERLESS, ZERO SHADOW)
+     ===================================================================== */
+      .dock-row {
+        flex: 0 0 auto;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding-bottom: 2px;
+      }
+
+      .floating-dock {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 24px;
+        padding: 9px 14px 9px 18px;
+        border-radius: var(--radius-pill);
+        background: var(--surface);
+        max-width: 100%;
+      }
+
+      /* Left: Interactive Acoustic Bubbles */
+      .dock-audio-group {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+      }
+
+      .acoustic-bubble-wrap {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        cursor: ns-resize;
+        padding: 0 2px;
+      }
+
+      .acoustic-bubble {
+        position: relative;
+        width: 48px;
+        height: 48px;
+        border-radius: 50%;
+        background: var(--paper);
+        color: var(--ink);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        transition:
+          background-color 260ms var(--ease-zen),
+          color 260ms var(--ease-zen),
+          transform 120ms ease-out;
+        z-index: 2;
+      }
+
+      .acoustic-bubble-wrap.is-muted .acoustic-bubble {
+        background: var(--surface-deep);
+        color: var(--subtle);
+      }
+
+      .acoustic-bubble-wrap.is-selected .acoustic-bubble {
+        box-shadow: 0 0 0 3px var(--sage-ring);
+      }
+
+      .acoustic-ring-1,
+      .acoustic-ring-2 {
+        position: absolute;
+        left: 50%;
+        top: 24px;
+        width: 48px;
+        height: 48px;
+        margin-left: -24px;
+        margin-top: -24px;
+        border-radius: 50%;
+        pointer-events: none;
+        z-index: 1;
+        background: rgba(56, 122, 87, 0.22);
+        transform: scale(1);
+        opacity: 0;
+        transition: background-color 240ms ease;
+      }
+
+      .acoustic-ring-2 {
+        background: rgba(56, 122, 87, 0.11);
+      }
+
+      .acoustic-bubble-wrap.is-recording .acoustic-ring-1 {
+        background: rgba(204, 86, 57, 0.24);
+      }
+
+      .acoustic-bubble-wrap.is-recording .acoustic-ring-2 {
+        background: rgba(204, 86, 57, 0.12);
+      }
+
+      .acoustic-bubble-wrap.is-hot .acoustic-ring-1 {
+        background: rgba(196, 137, 43, 0.28);
+      }
+
+      .bubble-icon {
+        width: 17px;
+        height: 17px;
+        display: block;
+      }
+
+      .bubble-mini-label {
+        font-size: 9.5px;
+        font-weight: 600;
+        letter-spacing: 0.01em;
+        color: var(--muted);
+        margin-top: 2px;
+        line-height: 1;
+      }
+
+      .acoustic-bubble-wrap.is-muted .bubble-mini-label {
+        color: var(--subtle);
+      }
+
+      /* Floating dB Pill shown on hover / vertical gain drag */
+      .bubble-db-badge {
+        position: absolute;
+        bottom: calc(100% + 10px);
+        left: 50%;
+        transform: translateX(-50%) translateY(4px);
+        padding: 4px 10px;
+        border-radius: var(--radius-pill);
+        background: var(--ink);
+        color: var(--paper);
+        font-family: var(--font-mono);
+        font-variant-numeric: tabular-nums;
+        font-size: 11px;
+        font-weight: 500;
+        white-space: nowrap;
+        opacity: 0;
+        pointer-events: none;
+        transition:
+          opacity 180ms var(--ease-zen),
+          transform 200ms var(--ease-zen);
+        z-index: 20;
+      }
+
+      .acoustic-bubble-wrap:hover .bubble-db-badge,
+      .acoustic-bubble-wrap.is-dragging .bubble-db-badge {
+        opacity: 1;
+        transform: translateX(-50%) translateY(0);
+      }
+
+      .acoustic-bubble-wrap.is-dragging .bubble-db-badge {
+        background: var(--sage);
+      }
+
+      /* Center: Record / Stop Terracotta Pill + Snap Photo */
+      .dock-center-group {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .record-btn {
+        border: none;
+        height: 50px;
+        min-width: 142px;
+        padding: 0 24px;
+        border-radius: var(--radius-pill);
+        background: var(--terracotta);
+        color: var(--paper);
+        font-family: var(--font-sans);
+        font-size: 14px;
+        font-weight: 600;
+        letter-spacing: -0.01em;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        cursor: pointer;
+        transition:
+          background-color 240ms var(--ease-zen),
+          transform 200ms var(--ease-zen),
+          min-width 300ms var(--ease-zen),
+          box-shadow 360ms var(--ease-zen);
+      }
+
+      .record-btn:hover {
+        background: var(--terracotta-hover);
+        transform: scale(1.018);
+      }
+
+      .record-btn:active {
+        transform: scale(0.98);
+      }
+
+      .record-btn.is-recording {
+        min-width: 164px;
+        animation: btnRecGlow 2.4s ease-in-out infinite;
+      }
+
+      @keyframes btnRecGlow {
+        0%,
+        100% {
+          box-shadow: 0 0 0 0 rgba(204, 86, 57, 0.28);
+        }
+        50% {
+          box-shadow: 0 0 0 7px rgba(204, 86, 57, 0.14);
+        }
+      }
+
+      .record-glyph {
+        width: 11px;
+        height: 11px;
+        border-radius: 50%;
+        background: var(--paper);
+        transition:
+          border-radius 260ms var(--ease-zen),
+          transform 260ms var(--ease-zen);
+        flex-shrink: 0;
+      }
+
+      .record-btn.is-recording .record-glyph {
+        border-radius: 3px;
+        transform: scale(0.95);
+      }
+
+      .record-btn-time {
+        font-family: var(--font-mono);
+        font-variant-numeric: tabular-nums;
+        font-size: 13px;
+        font-weight: 500;
+      }
+
+      .snap-btn {
+        border: none;
+        width: 50px;
+        height: 50px;
+        border-radius: 50%;
+        background: var(--paper);
+        color: var(--ink);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        transition:
+          background-color 220ms var(--ease-zen),
+          transform 180ms var(--ease-zen);
+      }
+
+      .snap-btn:hover {
+        background: #ffffff;
+        transform: scale(1.04);
+      }
+
+      .snap-btn:active {
+        transform: scale(0.93);
+      }
+
+      .snap-btn svg {
+        width: 20px;
+        height: 20px;
+      }
+
+      /* Right: Quick Source Selector Chips + Tune Controls Drawer Toggle */
+      .dock-right-group {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .source-chips {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 3px;
+        border-radius: var(--radius-pill);
+        background: var(--surface-deep);
+      }
+
+      .source-chip {
+        border: none;
+        background: transparent;
+        color: var(--muted);
+        font-family: var(--font-sans);
+        font-size: 12.5px;
+        font-weight: 500;
+        padding: 7px 12px;
+        border-radius: var(--radius-pill);
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        transition:
+          background-color 240ms var(--ease-zen),
+          color 240ms var(--ease-zen);
+        white-space: nowrap;
+      }
+
+      .source-chip:hover {
+        color: var(--ink);
+      }
+
+      .source-chip.is-active {
+        background: var(--paper);
+        color: var(--ink);
+      }
+
+      .chip-dot {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: var(--subtle);
+        opacity: 0.45;
+        transition:
+          background-color 240ms var(--ease-zen),
+          opacity 240ms var(--ease-zen);
+      }
+
+      .source-chip.is-active .chip-dot {
+        background: var(--sage);
+        opacity: 1;
+      }
+
+      .source-chip.is-active.is-rec .chip-dot {
+        background: var(--terracotta);
+      }
+
+      .tune-btn {
+        border: none;
+        height: 40px;
+        padding: 0 15px;
+        border-radius: var(--radius-pill);
+        background: var(--surface-soft);
+        color: var(--ink);
+        font-family: var(--font-sans);
+        font-size: 12.5px;
+        font-weight: 550;
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        cursor: pointer;
+        transition:
+          background-color 240ms var(--ease-zen),
+          color 240ms var(--ease-zen);
+        white-space: nowrap;
+      }
+
+      .tune-btn:hover {
+        background: var(--paper);
+      }
+
+      .tune-btn.is-open {
+        background: var(--ink);
+        color: var(--paper);
+      }
+
+      .tune-btn svg {
+        width: 15px;
+        height: 15px;
+      }
+
+      /* =====================================================================
+     LIGHTWEIGHT FLOATING SHEETS (PHOTO GALLERY & RECORDED STEMS)
+     ===================================================================== */
+      .floating-sheet {
+        position: fixed;
+        top: 72px;
+        right: 32px;
+        width: min(440px, calc(100vw - 48px));
+        max-height: calc(100dvh - 180px);
+        overflow-y: auto;
+        background: rgba(235, 238, 231, 0.94);
+        backdrop-filter: blur(20px);
+        -webkit-backdrop-filter: blur(20px);
+        border-radius: 26px;
+        padding: 18px 20px 20px;
+        z-index: 30;
+        opacity: 0;
+        transform: translateY(-10px) scale(0.98);
+        pointer-events: none;
+        transition:
+          opacity 260ms var(--ease-zen),
+          transform 300ms var(--ease-zen);
+      }
+
+      .floating-sheet.is-open {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+        pointer-events: auto;
+      }
+
+      .sheet-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 14px;
+      }
+
+      .sheet-title {
+        font-size: 14.5px;
+        font-weight: 600;
+        color: var(--ink);
+        letter-spacing: -0.015em;
+      }
+
+      .sheet-sub {
+        font-size: 12px;
+        color: var(--muted);
+        margin-top: 2px;
+      }
+
+      .sheet-close {
+        border: none;
+        width: 30px;
+        height: 30px;
+        border-radius: 50%;
+        background: var(--surface-deep);
+        color: var(--muted);
+        font-size: 16px;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        transition:
+          background-color 200ms var(--ease-zen),
+          color 200ms var(--ease-zen);
+      }
+
+      .sheet-close:hover {
+        background: var(--paper);
+        color: var(--ink);
+      }
+
+      /* Photo Gallery Grid */
+      .gallery-featured {
+        width: 100%;
+        aspect-ratio: 16 / 10;
+        border-radius: 18px;
+        overflow: hidden;
+        background: var(--surface-deep);
+        margin-bottom: 12px;
+        position: relative;
+      }
+
+      .gallery-featured img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+      }
+
+      .gallery-meta-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        margin-bottom: 14px;
+      }
+
+      .gallery-exif {
+        font-family: var(--font-mono);
+        font-size: 11px;
+        color: var(--muted);
+      }
+
+      .gallery-action-link {
+        border: none;
+        text-decoration: none;
+        background: var(--paper);
+        color: var(--ink);
+        font-size: 12px;
+        font-weight: 550;
+        padding: 6px 13px;
+        border-radius: var(--radius-pill);
+        cursor: pointer;
+        transition: background-color 200ms var(--ease-zen);
+      }
+
+      .gallery-action-link:hover {
+        background: #ffffff;
+      }
+
+      .gallery-strip {
+        display: flex;
+        gap: 8px;
+        overflow-x: auto;
+        padding-bottom: 2px;
+      }
+
+      .gallery-thumb-btn {
+        border: none;
+        padding: 0;
+        width: 68px;
+        height: 46px;
+        border-radius: 12px;
+        overflow: hidden;
+        flex-shrink: 0;
+        cursor: pointer;
+        opacity: 0.65;
+        transition:
+          opacity 200ms var(--ease-zen),
+          transform 200ms var(--ease-zen);
+        background: var(--surface-deep);
+      }
+
+      .gallery-thumb-btn.is-active,
+      .gallery-thumb-btn:hover {
+        opacity: 1;
+        transform: translateY(-1px);
+      }
+
+      .gallery-thumb-btn.is-active {
+        box-shadow: 0 0 0 2.5px var(--sage);
+      }
+
+      .gallery-thumb-btn img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+      }
+
+      /* Parallel Stems Output Chips */
+      .stems-list {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        margin-bottom: 14px;
+      }
+
+      .stem-chip {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 10px 14px;
+        border-radius: 16px;
+        background: var(--paper);
+        transition: background-color 200ms var(--ease-zen);
+      }
+
+      .stem-chip:hover {
+        background: #ffffff;
+      }
+
+      .stem-left {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-width: 0;
+      }
+
+      .stem-badge {
+        width: 28px;
+        height: 28px;
+        border-radius: 50%;
+        background: var(--sage-soft);
+        color: var(--sage);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+      }
+
+      .stem-badge.is-audio {
+        background: var(--amber-soft);
+        color: var(--amber);
+      }
+
+      .stem-name {
+        font-size: 13px;
+        font-weight: 550;
+        color: var(--ink);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .stem-info {
+        font-family: var(--font-mono);
+        font-size: 11px;
+        color: var(--muted);
+      }
+
+      .stem-save-btn {
+        border: none;
+        background: var(--surface);
+        color: var(--ink);
+        font-size: 11.5px;
+        font-weight: 500;
+        padding: 5px 11px;
+        border-radius: var(--radius-pill);
+        cursor: pointer;
+        flex-shrink: 0;
+        transition: background-color 200ms var(--ease-zen);
+      }
+
+      .stem-save-btn:hover {
+        background: var(--surface-deep);
+      }
+
+      .sheet-footer {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+      }
+
+      .primary-soft-btn {
+        border: none;
+        background: var(--sage);
+        color: var(--paper);
+        font-family: var(--font-sans);
+        font-size: 12.5px;
+        font-weight: 550;
+        padding: 8px 16px;
+        border-radius: var(--radius-pill);
+        cursor: pointer;
+        transition:
+          opacity 200ms var(--ease-zen),
+          transform 180ms var(--ease-zen);
+      }
+
+      .primary-soft-btn:hover {
+        opacity: 0.92;
+      }
+
+      /* Whisper Toast (Non-intrusive bottom-top feedback) */
+      .zen-toast {
+        position: fixed;
+        top: 66px;
+        left: 50%;
+        transform: translateX(-50%) translateY(-8px);
+        padding: 7px 16px;
+        border-radius: var(--radius-pill);
+        background: rgba(29, 36, 31, 0.84);
+        backdrop-filter: blur(12px);
+        -webkit-backdrop-filter: blur(12px);
+        color: var(--paper);
+        font-size: 12.5px;
+        font-weight: 500;
+        opacity: 0;
+        pointer-events: none;
+        z-index: 40;
+        transition:
+          opacity 240ms var(--ease-zen),
+          transform 280ms var(--ease-zen);
+        white-space: nowrap;
+      }
+
+      .zen-toast.is-visible {
+        opacity: 1;
+        transform: translateX(-50%) translateY(0);
+      }
+
+      /* Responsive refinement for compact viewports */
+      @media (max-width: 1020px) {
+        .app-shell {
+          padding: 10px 14px 14px;
+          gap: 10px;
+        }
+        .floating-dock {
+          gap: 12px;
+          padding: 8px 12px;
+          flex-wrap: wrap;
+          justify-content: center;
+          border-radius: 30px;
+        }
+        .preset-btn {
+          padding: 5px 10px;
+          font-size: 12px;
+        }
+        .brand-title,
+        .dot-sep {
+          display: none;
+        }
+        .drawer-container.is-open {
+          max-height: 320px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="app-shell">
+      <!-- QUIET FLOATING TOP HEADER -->
+      <header class="top-header">
+        <div class="header-left">
+          <a href="../../../" class="back-link">← Index</a>
+          <span class="dot-sep">·</span>
+          <span class="brand-title">Studio Calm</span>
+          <div class="status-pill" id="statusPill" role="status" aria-live="polite">
+            <span class="status-dot"></span>
+            <span id="statusLabel">Ready · 4 parallel stems</span>
+          </div>
+        </div>
+
+        <div class="header-right">
+          <button class="header-tray-pill is-hidden" id="photoTrayPill" type="button" title="Inspect captured still photos">
+            <img class="photo-pill-thumb" id="photoTrayThumb" alt="" />
+            <span id="photoTrayCount">1 Photo</span>
+          </button>
+
+          <button class="header-tray-pill is-hidden" id="stemsTrayPill" type="button" title="Inspect recorded parallel stems">
+            <span class="stems-pill-dot"></span>
+            <span id="stemsTrayCount">4 Stems</span>
+          </button>
+
+          <div class="preset-group" role="tablist" aria-label="Smart look presets">
+            <button class="preset-btn is-active" data-preset="natural" type="button">Natural</button>
+            <button class="preset-btn" data-preset="crisp" type="button">Crisp Demo</button>
+            <button class="preset-btn" data-preset="warm" type="button">Warm Studio</button>
+            <button class="preset-btn" data-preset="raw" type="button">Raw Flat</button>
+          </div>
+        </div>
+      </header>
+
+      <!-- EXPANSIVE FRAMELESS PREVIEW STAGE -->
+      <main class="stage-wrap">
+        <div class="preview-stage" id="previewStage" data-count="3">
+          <!-- Feed 1: Face Camera -->
+          <section class="feed-tile is-primary" id="tile-face" data-source="face">
+            <canvas class="feed-canvas" id="canvas-face" width="760" height="475"></canvas>
+            <div class="shutter-veil" id="shutter-face"></div>
+
+            <div class="feed-actions">
+              <button class="feed-action-btn is-primary-btn" data-promote="face" type="button">Hero</button>
+              <button class="feed-action-btn" data-tune="face" type="button">Tune</button>
+            </div>
+
+            <div class="exposure-edge-zone" data-ev-zone="face" title="Drag vertically to adjust Exposure EV">
+              <div class="exposure-sun-pill" id="ev-pill-face">
+                <svg class="sun-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                  <circle cx="12" cy="12" r="4"></circle>
+                  <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"></path>
+                </svg>
+                <span id="ev-val-face">+0.0 EV</span>
+              </div>
+              <div class="exposure-whisper-rail">
+                <div class="exposure-whisper-fill" id="ev-fill-face"></div>
+              </div>
+            </div>
+
+            <div class="focus-reticle" id="reticle-face">
+              <div class="focus-ring-outer"></div>
+              <div class="focus-ring-inner"></div>
+              <div class="focus-dot-center"></div>
+              <div class="focus-readout" id="reticle-readout-face">1.15 m</div>
+            </div>
+
+            <div class="feed-meta-pill" data-select-pill="face">
+              <span class="feed-dot"></span>
+              <span>Face Camera</span>
+              <span class="feed-telemetry" id="meta-face">5300K · ISO 400</span>
+            </div>
+          </section>
+
+          <!-- Feed 2: Demo Screen -->
+          <section class="feed-tile" id="tile-screen" data-source="screen">
+            <canvas class="feed-canvas" id="canvas-screen" width="720" height="450"></canvas>
+            <div class="shutter-veil" id="shutter-screen"></div>
+
+            <div class="feed-actions">
+              <button class="feed-action-btn is-primary-btn" data-promote="screen" type="button">Hero</button>
+              <button class="feed-action-btn" data-tune="screen" type="button">Tune</button>
+            </div>
+
+            <div class="feed-meta-pill" data-select-pill="screen">
+              <span class="feed-dot"></span>
+              <span>Demo Screen</span>
+              <span class="feed-telemetry" id="meta-screen">60 fps · Sys Audio</span>
+            </div>
+          </section>
+
+          <!-- Feed 3: Overhead Camera -->
+          <section class="feed-tile" id="tile-overhead" data-source="overhead">
+            <canvas class="feed-canvas" id="canvas-overhead" width="720" height="450"></canvas>
+            <div class="shutter-veil" id="shutter-overhead"></div>
+
+            <div class="feed-actions">
+              <button class="feed-action-btn is-primary-btn" data-promote="overhead" type="button">Hero</button>
+              <button class="feed-action-btn" data-tune="overhead" type="button">Tune</button>
+            </div>
+
+            <div class="exposure-edge-zone" data-ev-zone="overhead" title="Drag vertically to adjust Exposure EV">
+              <div class="exposure-sun-pill" id="ev-pill-overhead">
+                <svg class="sun-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                  <circle cx="12" cy="12" r="4"></circle>
+                  <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"></path>
+                </svg>
+                <span id="ev-val-overhead">+0.0 EV</span>
+              </div>
+              <div class="exposure-whisper-rail">
+                <div class="exposure-whisper-fill" id="ev-fill-overhead"></div>
+              </div>
+            </div>
+
+            <div class="focus-reticle" id="reticle-overhead">
+              <div class="focus-ring-outer"></div>
+              <div class="focus-ring-inner"></div>
+              <div class="focus-dot-center"></div>
+              <div class="focus-readout" id="reticle-readout-overhead">0.68 m</div>
+            </div>
+
+            <div class="feed-meta-pill" data-select-pill="overhead">
+              <span class="feed-dot"></span>
+              <span>Overhead Camera</span>
+              <span class="feed-telemetry" id="meta-overhead">5300K · ISO 400</span>
+            </div>
+          </section>
+
+          <!-- Audio-Only Zen State when all visual feeds toggled off -->
+          <div class="audio-only-zen" id="audioOnlyZen">
+            <div class="zen-wave-orb">
+              <div class="zen-wave-ring-2" id="zenOrbRing2"></div>
+              <div class="zen-wave-ring" id="zenOrbRing1"></div>
+              <svg
+                width="36"
+                height="36"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="#387A57"
+                stroke-width="1.6"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                style="position: relative; z-index: 2"
+              >
+                <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"></path>
+                <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
+                <line x1="12" y1="19" x2="12" y2="22"></line>
+              </svg>
+            </div>
+            <div class="zen-wave-label">Audio-only studio mode</div>
+            <div class="zen-wave-sub">All cameras are resting. Enable Face, Screen, or Overhead in the dock whenever you're ready.</div>
+          </div>
+        </div>
+      </main>
+
+      <!-- SMOOTH PROGRESSIVE-DISCLOSURE INLINE CONTROL DRAWER -->
+      <section class="drawer-container" id="drawerContainer" aria-label="Source hardware controls">
+        <div class="tuning-drawer">
+          <div class="drawer-top">
+            <div class="drawer-source-tabs" id="drawerTabs">
+              <button class="drawer-tab is-active" data-drawer-tab="face" type="button">
+                <span class="drawer-tab-dot" id="tab-dot-face"></span>Face Camera
+              </button>
+              <button class="drawer-tab" data-drawer-tab="screen" type="button"><span class="drawer-tab-dot" id="tab-dot-screen"></span>Demo Screen</button>
+              <button class="drawer-tab" data-drawer-tab="overhead" type="button"><span class="drawer-tab-dot" id="tab-dot-overhead"></span>Overhead</button>
+              <button class="drawer-tab" data-drawer-tab="mic1" type="button"><span class="drawer-tab-dot" id="tab-dot-mic1"></span>Mic 1</button>
+              <button class="drawer-tab" data-drawer-tab="mic2" type="button"><span class="drawer-tab-dot is-off" id="tab-dot-mic2"></span>Mic 2</button>
+              <button class="drawer-tab" data-drawer-tab="system" type="button"><span class="drawer-tab-dot" id="tab-dot-system"></span>System Audio</button>
+            </div>
+
+            <div class="drawer-top-right">
+              <span class="drawer-hint" id="drawerHint">Click preview to rack focus · Drag right edge for EV</span>
+              <button class="drawer-subtle-btn" id="drawerResetBtn" type="button">Reset</button>
+              <button class="drawer-subtle-btn" id="drawerCloseBtn" type="button" aria-label="Close controls">Done</button>
+            </div>
+          </div>
+
+          <div class="drawer-controls-grid" id="drawerControlsBody"></div>
+        </div>
+      </section>
+
+      <!-- BOTTOM ERGONOMIC FLOATING DOCK -->
+      <footer class="dock-row">
+        <div class="floating-dock">
+          <!-- Left: Interactive Acoustic Bubbles -->
+          <div class="dock-audio-group">
+            <!-- Mic 1 -->
+            <div class="acoustic-bubble-wrap" id="bubble-wrap-mic1" data-audio="mic1" title="Drag up/down for Gain · Click for DSP / Mute">
+              <div class="bubble-db-badge" id="badge-mic1">Mic 1 · 0.0 dB</div>
+              <div class="acoustic-ring-2" id="ring2-mic1"></div>
+              <div class="acoustic-ring-1" id="ring1-mic1"></div>
+              <div class="acoustic-bubble" id="bubble-mic1">
+                <svg
+                  class="bubble-icon"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"></path>
+                  <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
+                  <line x1="12" y1="19" x2="12" y2="22"></line>
+                </svg>
+                <span class="bubble-mini-label">Mic 1</span>
+              </div>
+            </div>
+
+            <!-- Mic 2 -->
+            <div class="acoustic-bubble-wrap is-muted" id="bubble-wrap-mic2" data-audio="mic2" title="Drag up/down for Gain · Click for DSP / Unmute">
+              <div class="bubble-db-badge" id="badge-mic2">Mic 2 · Muted</div>
+              <div class="acoustic-ring-2" id="ring2-mic2"></div>
+              <div class="acoustic-ring-1" id="ring1-mic2"></div>
+              <div class="acoustic-bubble" id="bubble-mic2">
+                <svg
+                  class="bubble-icon"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"></path>
+                  <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
+                  <line x1="12" y1="19" x2="12" y2="22"></line>
+                </svg>
+                <span class="bubble-mini-label">Mic 2</span>
+              </div>
+            </div>
+
+            <!-- System Audio -->
+            <div class="acoustic-bubble-wrap" id="bubble-wrap-system" data-audio="system" title="Drag up/down for Gain · Click for System Audio controls">
+              <div class="bubble-db-badge" id="badge-system">System · -2.0 dB</div>
+              <div class="acoustic-ring-2" id="ring2-system"></div>
+              <div class="acoustic-ring-1" id="ring1-system"></div>
+              <div class="acoustic-bubble" id="bubble-system">
+                <svg
+                  class="bubble-icon"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                  <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+                  <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+                </svg>
+                <span class="bubble-mini-label">Sys</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Center: Record / Stop + Snap Photo -->
+          <div class="dock-center-group">
+            <button class="record-btn" id="recordBtn" type="button" title="Start / Stop Parallel Recording (R)">
+              <span class="record-glyph"></span>
+              <span id="recordBtnText">Record</span>
+            </button>
+
+            <button class="snap-btn" id="snapBtn" type="button" title="Capture Still Photo (P)" aria-label="Capture Still Photo">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"></path>
+                <circle cx="12" cy="13" r="3.2"></circle>
+              </svg>
+            </button>
+          </div>
+
+          <!-- Right: Quick Visual Source Chips + Tune Controls Drawer Toggle -->
+          <div class="dock-right-group">
+            <div class="source-chips" role="group" aria-label="Toggle visual feeds">
+              <button class="source-chip is-active" data-toggle-visual="face" type="button" title="Toggle Face Camera on stage (1)">
+                <span class="chip-dot"></span>Face
+              </button>
+              <button class="source-chip is-active" data-toggle-visual="screen" type="button" title="Toggle Demo Screen on stage (2)">
+                <span class="chip-dot"></span>Screen
+              </button>
+              <button class="source-chip is-active" data-toggle-visual="overhead" type="button" title="Toggle Overhead Camera on stage (3)">
+                <span class="chip-dot"></span>Overhead
+              </button>
+            </div>
+
+            <button class="tune-btn" id="tuneDrawerBtn" type="button" title="Toggle hardware tuning drawer (T)">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
+                <line x1="4" y1="6" x2="20" y2="6"></line>
+                <circle cx="9" cy="6" r="2.2" fill="currentColor"></circle>
+                <line x1="4" y1="12" x2="20" y2="12"></line>
+                <circle cx="16" cy="12" r="2.2" fill="currentColor"></circle>
+                <line x1="4" y1="18" x2="20" y2="18"></line>
+                <circle cx="11" cy="18" r="2.2" fill="currentColor"></circle>
+              </svg>
+              <span id="tuneBtnLabel">Tune Controls</span>
+            </button>
+          </div>
+        </div>
+      </footer>
+    </div>
+
+    <!-- LIGHTWEIGHT FLOATING PHOTO GALLERY SHEET -->
+    <aside class="floating-sheet" id="photoSheet" aria-label="Captured Photos">
+      <div class="sheet-head">
+        <div>
+          <div class="sheet-title">Captured Stills</div>
+          <div class="sheet-sub" id="photoSheetSub">Instant full-resolution frames</div>
+        </div>
+        <button class="sheet-close" id="closePhotoSheet" type="button" aria-label="Close photos">×</button>
+      </div>
+      <div class="gallery-featured">
+        <img id="galleryFeaturedImg" alt="Captured still frame" />
+      </div>
+      <div class="gallery-meta-row">
+        <span class="gallery-exif" id="galleryExif">Face Camera · 5300K · ISO 400</span>
+        <a class="gallery-action-link" id="galleryDownloadBtn" download="studio-calm-still.png" href="#">Save PNG</a>
+      </div>
+      <div class="gallery-strip" id="galleryStrip"></div>
+    </aside>
+
+    <!-- LIGHTWEIGHT FLOATING PARALLEL STEMS SHEET -->
+    <aside class="floating-sheet" id="stemsSheet" aria-label="Recorded Parallel Stems">
+      <div class="sheet-head">
+        <div>
+          <div class="sheet-title" id="stemsSheetTitle">Take 01 · Parallel Stems</div>
+          <div class="sheet-sub" id="stemsSheetSub">Sample-accurate synced files ready locally</div>
+        </div>
+        <button class="sheet-close" id="closeStemsSheet" type="button" aria-label="Close stems">×</button>
+      </div>
+      <div class="stems-list" id="stemsList"></div>
+      <div class="sheet-footer">
+        <button class="drawer-subtle-btn" id="clearStemsBtn" type="button">Dismiss</button>
+        <button class="primary-soft-btn" id="exportAllStemsBtn" type="button">Export Manifest</button>
+      </div>
+    </aside>
+
+    <!-- WHISPER TOAST -->
+    <div class="zen-toast" id="zenToast"></div>
+
+    <script>
+      (function () {
+        "use strict";
+
+        // Safe Canvas roundRect fallback for older browsers
+        if (typeof CanvasRenderingContext2D !== "undefined" && !CanvasRenderingContext2D.prototype.roundRect) {
+          CanvasRenderingContext2D.prototype.roundRect = function (x, y, w, h, radii) {
+            var r = Array.isArray(radii) ? radii[0] : radii || 0;
+            r = Math.min(r, Math.abs(w) / 2, Math.abs(h) / 2);
+            this.moveTo(x + r, y);
+            this.arcTo(x + w, y, x + w, y + h, r);
+            this.arcTo(x + w, y + h, x, y + h, r);
+            this.arcTo(x, y + h, x, y, r);
+            this.arcTo(x, y, x + w, y, r);
+            this.closePath();
+            return this;
+          };
+        }
+
+        /* =====================================================================
+     STATE & SMART-LOOK PRESETS
+     ===================================================================== */
+        var PRESETS = {
+          natural: { label: "Natural", exposure: 0.0, iso: 400, kelvin: 5300, contrast: 1.02, saturation: 1.0 },
+          crisp: { label: "Crisp Demo", exposure: 0.35, iso: 200, kelvin: 4550, contrast: 1.13, saturation: 1.08 },
+          warm: { label: "Warm Studio", exposure: 0.15, iso: 500, kelvin: 6550, contrast: 1.05, saturation: 1.11 },
+          raw: { label: "Raw Flat", exposure: -0.15, iso: 800, kelvin: 5100, contrast: 0.83, saturation: 0.74 },
+        };
+
+        var state = {
+          activePreset: "natural",
+          primaryVisual: "face",
+          selectedSource: "face",
+          drawerOpen: false,
+          recording: false,
+          recordStartMs: 0,
+          recordElapsedSec: 0,
+          takeCounter: 0,
+          photos: [],
+          activePhotoIndex: 0,
+          lastTake: null,
+          sources: {
+            face: {
+              id: "face",
+              type: "camera",
+              name: "Face Camera",
+              short: "Face",
+              fileBase: "face-camera",
+              ext: "webm",
+              visible: true,
+              armed: true,
+              focusMode: "auto",
+              focusTarget: 1.15,
+              focusCurrent: 1.15,
+              exposure: 0.0,
+              iso: 400,
+              kelvin: 5300,
+              contrast: 1.02,
+              saturation: 1.0,
+              flipH: false,
+              flipV: false,
+              rotate: 0,
+            },
+            screen: {
+              id: "screen",
+              type: "screen",
+              name: "Demo Screen",
+              short: "Screen",
+              fileBase: "demo-screen",
+              ext: "webm",
+              visible: true,
+              armed: true,
+              flipH: false,
+              flipV: false,
+              rotate: 0,
+            },
+            overhead: {
+              id: "overhead",
+              type: "camera",
+              name: "Overhead Camera",
+              short: "Overhead",
+              fileBase: "overhead-camera",
+              ext: "webm",
+              visible: true,
+              armed: true,
+              focusMode: "auto",
+              focusTarget: 0.68,
+              focusCurrent: 0.68,
+              exposure: 0.0,
+              iso: 400,
+              kelvin: 5300,
+              contrast: 1.02,
+              saturation: 1.0,
+              flipH: false,
+              flipV: false,
+              rotate: 0,
+            },
+            mic1: {
+              id: "mic1",
+              type: "mic",
+              name: "Mic 1 · Condenser",
+              short: "Mic 1",
+              fileBase: "mic-1-condenser",
+              ext: "wav",
+              armed: true,
+              muted: false,
+              gainDb: 0.0,
+              nr: true,
+              aec: true,
+              agc: false,
+              monitor: false,
+              level: 0.2,
+              peakHold: 0.2,
+            },
+            mic2: {
+              id: "mic2",
+              type: "mic",
+              name: "Mic 2 · Guest Lav",
+              short: "Mic 2",
+              fileBase: "mic-2-guest",
+              ext: "wav",
+              armed: false,
+              muted: true,
+              gainDb: -3.0,
+              nr: true,
+              aec: true,
+              agc: true,
+              monitor: false,
+              level: 0.0,
+              peakHold: 0.0,
+            },
+            system: {
+              id: "system",
+              type: "system",
+              name: "System Audio",
+              short: "System",
+              fileBase: "system-audio",
+              ext: "wav",
+              enabled: true, // System Audio capture
+              restrictOwn: true, // Restrict Own app audio
+              splitTrack: false, // False = muxed with Screen (gives 4 initial stems); True = separate .wav stem
+              muted: false,
+              gainDb: -2.0,
+              monitor: false,
+              level: 0.14,
+              peakHold: 0.14,
+            },
+          },
+        };
+
+        // Smooth Preset Interpolation State
+        var presetTween = {
+          active: false,
+          startTime: 0,
+          duration: 520,
+          cameras: {},
+        };
+
+        // Reticle fade timers
+        var reticleTimers = {};
+        var toastTimer = null;
+
+        /* =====================================================================
+     DOM REFERENCES
+     ===================================================================== */
+        var dom = {
+          statusPill: document.getElementById("statusPill"),
+          statusLabel: document.getElementById("statusLabel"),
+          previewStage: document.getElementById("previewStage"),
+          drawerContainer: document.getElementById("drawerContainer"),
+          drawerControlsBody: document.getElementById("drawerControlsBody"),
+          drawerHint: document.getElementById("drawerHint"),
+          drawerResetBtn: document.getElementById("drawerResetBtn"),
+          drawerCloseBtn: document.getElementById("drawerCloseBtn"),
+          tuneDrawerBtn: document.getElementById("tuneDrawerBtn"),
+          tuneBtnLabel: document.getElementById("tuneBtnLabel"),
+          recordBtn: document.getElementById("recordBtn"),
+          recordBtnText: document.getElementById("recordBtnText"),
+          snapBtn: document.getElementById("snapBtn"),
+          photoTrayPill: document.getElementById("photoTrayPill"),
+          photoTrayThumb: document.getElementById("photoTrayThumb"),
+          photoTrayCount: document.getElementById("photoTrayCount"),
+          stemsTrayPill: document.getElementById("stemsTrayPill"),
+          stemsTrayCount: document.getElementById("stemsTrayCount"),
+          photoSheet: document.getElementById("photoSheet"),
+          closePhotoSheet: document.getElementById("closePhotoSheet"),
+          galleryFeaturedImg: document.getElementById("galleryFeaturedImg"),
+          galleryExif: document.getElementById("galleryExif"),
+          galleryDownloadBtn: document.getElementById("galleryDownloadBtn"),
+          galleryStrip: document.getElementById("galleryStrip"),
+          photoSheetSub: document.getElementById("photoSheetSub"),
+          stemsSheet: document.getElementById("stemsSheet"),
+          closeStemsSheet: document.getElementById("closeStemsSheet"),
+          stemsSheetTitle: document.getElementById("stemsSheetTitle"),
+          stemsSheetSub: document.getElementById("stemsSheetSub"),
+          stemsList: document.getElementById("stemsList"),
+          clearStemsBtn: document.getElementById("clearStemsBtn"),
+          exportAllStemsBtn: document.getElementById("exportAllStemsBtn"),
+          zenToast: document.getElementById("zenToast"),
+          zenOrbRing1: document.getElementById("zenOrbRing1"),
+          zenOrbRing2: document.getElementById("zenOrbRing2"),
+        };
+
+        /* =====================================================================
+     HELPERS
+     ===================================================================== */
+        function clamp(v, min, max) {
+          return v < min ? min : v > max ? max : v;
+        }
+
+        function lerp(a, b, t) {
+          return a + (b - a) * t;
+        }
+
+        function easeInOutCubic(t) {
+          return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+        }
+
+        function formatEV(ev) {
+          var rounded = Math.round(ev * 100) / 100;
+          return (rounded >= 0 ? "+" : "") + rounded.toFixed(1) + " EV";
+        }
+
+        function formatDb(db) {
+          var rounded = Math.round(db * 10) / 10;
+          return (rounded > 0 ? "+" : "") + rounded.toFixed(1) + " dB";
+        }
+
+        function formatTimecode(totalSeconds) {
+          var s = Math.floor(totalSeconds);
+          var hrs = Math.floor(s / 3600);
+          var mins = Math.floor((s % 3600) / 60);
+          var secs = s % 60;
+          return String(hrs).padStart(2, "0") + ":" + String(mins).padStart(2, "0") + ":" + String(secs).padStart(2, "0");
+        }
+
+        function showToast(msg) {
+          dom.zenToast.textContent = msg;
+          dom.zenToast.classList.add("is-visible");
+          if (toastTimer) clearTimeout(toastTimer);
+          toastTimer = setTimeout(function () {
+            dom.zenToast.classList.remove("is-visible");
+          }, 2400);
+        }
+
+        function getActiveStemList() {
+          var list = [];
+          var s = state.sources;
+          if (s.face.visible && s.face.armed) {
+            list.push({ id: "face", label: s.face.name, file: s.face.fileBase, ext: "webm", kind: "video", spec: "4K · 30fps", mbPerSec: 1.65 });
+          }
+          if (s.screen.visible && s.screen.armed) {
+            var muxNote = s.system.enabled && !s.system.muted && !s.system.splitTrack ? "60fps + Sys Audio" : "60fps · Video";
+            list.push({ id: "screen", label: s.screen.name, file: s.screen.fileBase, ext: "webm", kind: "video", spec: muxNote, mbPerSec: 1.15 });
+          }
+          if (s.overhead.visible && s.overhead.armed) {
+            list.push({ id: "overhead", label: s.overhead.name, file: s.overhead.fileBase, ext: "webm", kind: "video", spec: "4K · 30fps", mbPerSec: 1.55 });
+          }
+          if (s.mic1.armed && !s.mic1.muted) {
+            list.push({ id: "mic1", label: s.mic1.name, file: s.mic1.fileBase, ext: "wav", kind: "audio", spec: "48kHz · 24-bit", mbPerSec: 0.28 });
+          }
+          if (s.mic2.armed && !s.mic2.muted) {
+            list.push({ id: "mic2", label: s.mic2.name, file: s.mic2.fileBase, ext: "wav", kind: "audio", spec: "48kHz · 24-bit", mbPerSec: 0.28 });
+          }
+          if (s.system.enabled && !s.system.muted && (s.system.splitTrack || !(s.screen.visible && s.screen.armed))) {
+            list.push({ id: "system", label: s.system.name, file: s.system.fileBase, ext: "wav", kind: "audio", spec: "48kHz · Stereo", mbPerSec: 0.28 });
+          }
+          return list;
+        }
+
+        /* =====================================================================
+     STATUS, STAGE LAYOUT & DOCK SYNCHRONIZATION
+     ===================================================================== */
+        function updateHeaderStatus() {
+          var stems = getActiveStemList();
+          if (state.recording) {
+            dom.statusPill.classList.add("is-recording");
+            dom.statusLabel.innerHTML = 'Recording · <span class="status-text-mono">' + formatTimecode(state.recordElapsedSec) + "</span>";
+            dom.recordBtn.classList.add("is-recording");
+            dom.recordBtnText.innerHTML = 'Stop · <span class="record-btn-time">' + formatTimecode(state.recordElapsedSec) + "</span>";
+          } else {
+            dom.statusPill.classList.remove("is-recording");
+            var n = stems.length;
+            dom.statusLabel.textContent = n === 0 ? "Standby · No armed stems" : "Ready · " + n + (n === 1 ? " stem" : " parallel stems");
+            dom.recordBtn.classList.remove("is-recording");
+            dom.recordBtnText.textContent = "Record";
+          }
+        }
+
+        function updateStageLayout() {
+          var visualIds = ["face", "screen", "overhead"];
+          var activeVisuals = visualIds.filter(function (id) {
+            return state.sources[id].visible;
+          });
+
+          // Ensure primaryVisual is one of the currently visible feeds
+          if (activeVisuals.indexOf(state.primaryVisual) === -1 && activeVisuals.length > 0) {
+            state.primaryVisual = activeVisuals[0];
+          }
+
+          dom.previewStage.setAttribute("data-count", String(activeVisuals.length));
+
+          visualIds.forEach(function (id) {
+            var src = state.sources[id];
+            var tile = document.getElementById("tile-" + id);
+            tile.classList.toggle("is-hidden", !src.visible);
+            tile.classList.toggle("is-primary", id === state.primaryVisual && activeVisuals.length === 3);
+            tile.classList.toggle("is-selected", state.drawerOpen && state.selectedSource === id);
+            tile.classList.toggle("is-unarmed", !src.armed);
+            tile.classList.toggle("is-recording-armed", state.recording && src.visible && src.armed);
+
+            // Update dock chip
+            var chip = document.querySelector('[data-toggle-visual="' + id + '"]');
+            if (chip) {
+              chip.classList.toggle("is-active", src.visible);
+              chip.classList.toggle("is-rec", state.recording && src.visible && src.armed);
+            }
+
+            // Update drawer tab dot
+            var tabDot = document.getElementById("tab-dot-" + id);
+            if (tabDot) {
+              tabDot.classList.toggle("is-off", !(src.visible && src.armed));
+            }
+          });
+
+          updateAudioVisualStates();
+          updateTelemetryReadouts();
+          updateHeaderStatus();
+        }
+
+        function updateAudioVisualStates() {
+          ["mic1", "mic2", "system"].forEach(function (id) {
+            var src = state.sources[id];
+            var isOff = id === "system" ? !src.enabled || src.muted : !src.armed || src.muted;
+            var wrap = document.getElementById("bubble-wrap-" + id);
+            var badge = document.getElementById("badge-" + id);
+            var tabDot = document.getElementById("tab-dot-" + id);
+
+            if (wrap) {
+              wrap.classList.toggle("is-muted", isOff);
+              wrap.classList.toggle("is-selected", state.drawerOpen && state.selectedSource === id);
+              wrap.classList.toggle("is-recording", state.recording && !isOff);
+            }
+
+            if (badge) {
+              badge.textContent = src.short + " · " + (isOff ? "Muted" : formatDb(src.gainDb));
+            }
+
+            if (tabDot) {
+              tabDot.classList.toggle("is-off", isOff);
+            }
+          });
+        }
+
+        function updateTelemetryReadouts() {
+          ["face", "overhead"].forEach(function (id) {
+            var cam = state.sources[id];
+            var el = document.getElementById("meta-" + id);
+            if (el) {
+              var evStr = Math.abs(cam.exposure) >= 0.05 ? " · " + formatEV(cam.exposure) : "";
+              el.textContent = Math.round(cam.kelvin) + "K · ISO " + Math.round(cam.iso) + evStr;
+            }
+
+            // Sync right-edge EV whisper rail & floating sun pill height
+            var evVal = document.getElementById("ev-val-" + id);
+            var evFill = document.getElementById("ev-fill-" + id);
+            var evPill = document.getElementById("ev-pill-" + id);
+            var pct = ((cam.exposure + 2) / 4) * 100;
+            if (evVal) evVal.textContent = formatEV(cam.exposure);
+            if (evFill) evFill.style.height = clamp(pct, 4, 100) + "%";
+            if (evPill) evPill.style.bottom = clamp(18 + pct * 0.64, 18, 82) + "%";
+          });
+
+          var sys = state.sources.system;
+          var screenMeta = document.getElementById("meta-screen");
+          if (screenMeta) {
+            if (!sys.enabled || sys.muted) {
+              screenMeta.textContent = "60 fps · Video only";
+            } else if (sys.splitTrack) {
+              screenMeta.textContent = "60 fps · Split Audio";
+            } else {
+              screenMeta.textContent = "60 fps · Sys Audio";
+            }
+          }
+        }
+
+        /* =====================================================================
+     PROGRESSIVE-DISCLOSURE INLINE CONTROL DRAWER
+     ===================================================================== */
+        function openDrawerFor(sourceId) {
+          state.selectedSource = sourceId;
+          state.drawerOpen = true;
+          dom.drawerContainer.classList.add("is-open");
+          dom.tuneDrawerBtn.classList.add("is-open");
+          dom.tuneBtnLabel.textContent = "Done";
+          renderDrawer();
+          updateStageLayout();
+        }
+
+        function closeDrawer() {
+          state.drawerOpen = false;
+          dom.drawerContainer.classList.remove("is-open");
+          dom.tuneDrawerBtn.classList.remove("is-open");
+          dom.tuneBtnLabel.textContent = "Tune Controls";
+          updateStageLayout();
+        }
+
+        function toggleDrawer() {
+          if (state.drawerOpen) closeDrawer();
+          else openDrawerFor(state.selectedSource);
+        }
+
+        function sliderRowHtml(opts) {
+          var pct = ((opts.value - opts.min) / (opts.max - opts.min)) * 100;
+          var trackClass = opts.kelvin ? "zen-range-track is-kelvin" : "zen-range-track";
+          var fillClass = opts.amber ? "zen-range-fill is-amber" : "zen-range-fill";
+          var extraPill = opts.modePill || "";
+          return (
+            '<div class="zen-slider-block">' +
+            '<div class="zen-slider-head">' +
+            '<span class="zen-slider-label" data-reset-key="' +
+            opts.key +
+            '" title="Double-click to reset">' +
+            opts.label +
+            "</span>" +
+            '<span class="zen-slider-right">' +
+            extraPill +
+            '<span class="zen-slider-val" id="val-' +
+            opts.key +
+            '">' +
+            opts.display +
+            "</span>" +
+            "</span>" +
+            "</div>" +
+            '<div class="zen-range-wrap">' +
+            '<div class="' +
+            trackClass +
+            '"><div class="' +
+            fillClass +
+            '" id="fill-' +
+            opts.key +
+            '" style="width:' +
+            clamp(pct, 0, 100) +
+            '%"></div></div>' +
+            '<input type="range" class="zen-range" id="input-' +
+            opts.key +
+            '" data-control="' +
+            opts.key +
+            '" min="' +
+            opts.min +
+            '" max="' +
+            opts.max +
+            '" step="' +
+            opts.step +
+            '" value="' +
+            opts.value +
+            '" />' +
+            "</div>" +
+            "</div>"
+          );
+        }
+
+        function renderDrawer() {
+          var src = state.sources[state.selectedSource];
+
+          // Highlight active tab
+          document.querySelectorAll("[data-drawer-tab]").forEach(function (btn) {
+            btn.classList.toggle("is-active", btn.getAttribute("data-drawer-tab") === state.selectedSource);
+          });
+
+          if (src.type === "camera") {
+            dom.drawerHint.textContent = "Click preview to rack focus · Drag right edge for EV";
+            var focusPill =
+              '<button type="button" class="mini-mode-pill ' +
+              (src.focusMode === "auto" ? "is-auto" : "") +
+              '" data-action="toggle-focus-mode">' +
+              (src.focusMode === "auto" ? "Auto" : "Manual") +
+              "</button>";
+
+            dom.drawerControlsBody.innerHTML =
+              sliderRowHtml({
+                key: "focusTarget",
+                label: "Focus Distance",
+                min: 0.4,
+                max: 4.0,
+                step: 0.05,
+                value: src.focusTarget,
+                display: src.focusTarget.toFixed(2) + " m",
+                modePill: focusPill,
+              }) +
+              sliderRowHtml({
+                key: "exposure",
+                label: "Exposure EV",
+                min: -2.0,
+                max: 2.0,
+                step: 0.05,
+                value: src.exposure,
+                display: formatEV(src.exposure),
+                amber: true,
+              }) +
+              sliderRowHtml({
+                key: "iso",
+                label: "ISO",
+                min: 100,
+                max: 3200,
+                step: 50,
+                value: src.iso,
+                display: "ISO " + Math.round(src.iso),
+              }) +
+              sliderRowHtml({
+                key: "kelvin",
+                label: "Color Temp",
+                min: 2800,
+                max: 7500,
+                step: 50,
+                value: src.kelvin,
+                display: Math.round(src.kelvin) + " K",
+                kelvin: true,
+              }) +
+              '<div class="zen-toggle-cluster">' +
+              '<button type="button" class="zen-pill-toggle ' +
+              (src.flipH ? "is-on" : "") +
+              '" data-action="flipH"><span class="toggle-indicator"></span>Flip H</button>' +
+              '<button type="button" class="zen-pill-toggle ' +
+              (src.flipV ? "is-on" : "") +
+              '" data-action="flipV"><span class="toggle-indicator"></span>Flip V</button>' +
+              '<button type="button" class="zen-pill-toggle ' +
+              (src.rotate !== 0 ? "is-on" : "") +
+              '" data-action="rotate"><span class="toggle-indicator"></span>Rotate ' +
+              src.rotate +
+              "°</button>" +
+              '<button type="button" class="zen-pill-toggle ' +
+              (src.armed ? "is-on" : "") +
+              '" data-action="armed"><span class="toggle-indicator"></span>' +
+              (src.armed ? "Armed" : "Standby") +
+              "</button>" +
+              "</div>";
+          } else if (src.type === "mic") {
+            dom.drawerHint.textContent = "Drag bubble ↕ in dock for Gain · Click active bubble to mute";
+            var isMuted = src.muted || !src.armed;
+            dom.drawerControlsBody.innerHTML =
+              sliderRowHtml({
+                key: "gainDb",
+                label: "Input Gain",
+                min: -24,
+                max: 18,
+                step: 0.5,
+                value: src.gainDb,
+                display: formatDb(src.gainDb),
+              }) +
+              '<div class="audio-meter-block">' +
+              '<div class="zen-slider-head">' +
+              '<span class="zen-slider-label">Live Level</span>' +
+              '<span class="zen-slider-val" id="drawerLiveDb">' +
+              (isMuted ? "Muted" : "-18 dBFS") +
+              "</span>" +
+              "</div>" +
+              '<div class="audio-meter-bar"><div class="audio-meter-fill" id="drawerMeterFill"></div></div>' +
+              "</div>" +
+              '<div class="zen-toggle-cluster">' +
+              '<button type="button" class="zen-pill-toggle ' +
+              (src.nr ? "is-on" : "") +
+              '" data-action="nr"><span class="toggle-indicator"></span>Noise Suppression</button>' +
+              '<button type="button" class="zen-pill-toggle ' +
+              (src.aec ? "is-on" : "") +
+              '" data-action="aec"><span class="toggle-indicator"></span>Echo Cancel</button>' +
+              '<button type="button" class="zen-pill-toggle ' +
+              (src.agc ? "is-on" : "") +
+              '" data-action="agc"><span class="toggle-indicator"></span>Auto Gain</button>' +
+              '<button type="button" class="zen-pill-toggle ' +
+              (src.monitor ? "is-amber-on" : "") +
+              '" data-action="monitor"><span class="toggle-indicator"></span>Monitor</button>' +
+              '<button type="button" class="zen-pill-toggle ' +
+              (isMuted ? "is-muted-on" : "is-on") +
+              '" data-action="mic-mute"><span class="toggle-indicator"></span>' +
+              (isMuted ? "Muted" : "Live") +
+              "</button>" +
+              "</div>";
+          } else if (src.type === "screen") {
+            dom.drawerHint.textContent = "Screen capture & routed program audio options";
+            var sys = state.sources.system;
+            dom.drawerControlsBody.innerHTML =
+              '<div class="zen-toggle-cluster" style="flex:1">' +
+              '<button type="button" class="zen-pill-toggle ' +
+              (sys.enabled && !sys.muted ? "is-on" : "") +
+              '" data-action="sys-enabled"><span class="toggle-indicator"></span>System Audio</button>' +
+              '<button type="button" class="zen-pill-toggle ' +
+              (sys.restrictOwn ? "is-on" : "") +
+              '" data-action="sys-restrict"><span class="toggle-indicator"></span>Restrict Own</button>' +
+              '<button type="button" class="zen-pill-toggle ' +
+              (sys.splitTrack ? "is-amber-on" : "") +
+              '" data-action="sys-split"><span class="toggle-indicator"></span>Split Track</button>' +
+              "</div>" +
+              '<div class="zen-toggle-cluster">' +
+              '<button type="button" class="zen-pill-toggle ' +
+              (src.flipH ? "is-on" : "") +
+              '" data-action="flipH"><span class="toggle-indicator"></span>Flip H</button>' +
+              '<button type="button" class="zen-pill-toggle ' +
+              (src.flipV ? "is-on" : "") +
+              '" data-action="flipV"><span class="toggle-indicator"></span>Flip V</button>' +
+              '<button type="button" class="zen-pill-toggle ' +
+              (src.rotate !== 0 ? "is-on" : "") +
+              '" data-action="rotate"><span class="toggle-indicator"></span>Rotate ' +
+              src.rotate +
+              "°</button>" +
+              '<button type="button" class="zen-pill-toggle ' +
+              (src.armed ? "is-on" : "") +
+              '" data-action="armed"><span class="toggle-indicator"></span>' +
+              (src.armed ? "Armed" : "Standby") +
+              "</button>" +
+              "</div>";
+          } else if (src.type === "system") {
+            dom.drawerHint.textContent = "Drag Sys bubble ↕ for Gain · Split Track writes a separate .wav stem";
+            var sysOff = !src.enabled || src.muted;
+            dom.drawerControlsBody.innerHTML =
+              sliderRowHtml({
+                key: "gainDb",
+                label: "Program Gain",
+                min: -24,
+                max: 12,
+                step: 0.5,
+                value: src.gainDb,
+                display: formatDb(src.gainDb),
+              }) +
+              '<div class="audio-meter-block">' +
+              '<div class="zen-slider-head">' +
+              '<span class="zen-slider-label">Output Level</span>' +
+              '<span class="zen-slider-val" id="drawerLiveDb">' +
+              (sysOff ? "Muted" : "-20 dBFS") +
+              "</span>" +
+              "</div>" +
+              '<div class="audio-meter-bar"><div class="audio-meter-fill" id="drawerMeterFill"></div></div>' +
+              "</div>" +
+              '<div class="zen-toggle-cluster">' +
+              '<button type="button" class="zen-pill-toggle ' +
+              (!sysOff ? "is-on" : "is-muted-on") +
+              '" data-action="sys-enabled"><span class="toggle-indicator"></span>System Audio</button>' +
+              '<button type="button" class="zen-pill-toggle ' +
+              (src.restrictOwn ? "is-on" : "") +
+              '" data-action="sys-restrict"><span class="toggle-indicator"></span>Restrict Own</button>' +
+              '<button type="button" class="zen-pill-toggle ' +
+              (src.splitTrack ? "is-amber-on" : "") +
+              '" data-action="sys-split"><span class="toggle-indicator"></span>Split Track</button>' +
+              '<button type="button" class="zen-pill-toggle ' +
+              (src.monitor ? "is-amber-on" : "") +
+              '" data-action="monitor"><span class="toggle-indicator"></span>Monitor</button>' +
+              "</div>";
+          }
+
+          bindDrawerEvents();
+        }
+
+        function syncDrawerSlidersLive() {
+          if (!state.drawerOpen) return;
+          var src = state.sources[state.selectedSource];
+
+          if (src.type === "camera") {
+            updateSliderUI("focusTarget", src.focusTarget, 0.4, 4.0, src.focusTarget.toFixed(2) + " m");
+            updateSliderUI("exposure", src.exposure, -2.0, 2.0, formatEV(src.exposure));
+            updateSliderUI("iso", src.iso, 100, 3200, "ISO " + Math.round(src.iso));
+            updateSliderUI("kelvin", src.kelvin, 2800, 7500, Math.round(src.kelvin) + " K");
+          } else if (src.type === "mic") {
+            updateSliderUI("gainDb", src.gainDb, -24, 18, formatDb(src.gainDb));
+          } else if (src.type === "system") {
+            updateSliderUI("gainDb", src.gainDb, -24, 12, formatDb(src.gainDb));
+          }
+        }
+
+        function updateSliderUI(key, value, min, max, displayStr) {
+          var input = document.getElementById("input-" + key);
+          var fill = document.getElementById("fill-" + key);
+          var val = document.getElementById("val-" + key);
+          if (input && document.activeElement !== input) input.value = String(value);
+          if (fill) fill.style.width = clamp(((value - min) / (max - min)) * 100, 0, 100) + "%";
+          if (val) val.textContent = displayStr;
+        }
+
+        function bindDrawerEvents() {
+          var src = state.sources[state.selectedSource];
+
+          dom.drawerControlsBody.querySelectorAll("input[data-control]").forEach(function (input) {
+            input.addEventListener("input", function () {
+              var key = input.getAttribute("data-control");
+              var v = parseFloat(input.value);
+              src[key] = v;
+
+              if (key === "focusTarget") {
+                src.focusMode = "manual";
+                var pill = dom.drawerControlsBody.querySelector('[data-action="toggle-focus-mode"]');
+                if (pill) {
+                  pill.classList.remove("is-auto");
+                  pill.textContent = "Manual";
+                }
+              }
+
+              if (key === "exposure" || key === "iso" || key === "kelvin") {
+                presetTween.active = false;
+                clearActivePresetHighlight();
+              }
+
+              if (key === "gainDb" && (src.type === "mic" || src.type === "system")) {
+                if (src.muted) {
+                  src.muted = false;
+                  if (src.type === "mic") src.armed = true;
+                  if (src.type === "system") src.enabled = true;
+                  updateStageLayout();
+                }
+              }
+
+              syncDrawerSlidersLive();
+              updateAudioVisualStates();
+              updateTelemetryReadouts();
+            });
+          });
+
+          // Double-click slider label to reset individual parameter
+          dom.drawerControlsBody.querySelectorAll("[data-reset-key]").forEach(function (label) {
+            label.addEventListener("dblclick", function () {
+              var key = label.getAttribute("data-reset-key");
+              if (key === "focusTarget") {
+                src.focusTarget = src.id === "face" ? 1.15 : 0.68;
+                src.focusMode = "auto";
+              } else if (key === "exposure") src.exposure = 0.0;
+              else if (key === "iso") src.iso = 400;
+              else if (key === "kelvin") src.kelvin = 5300;
+              else if (key === "gainDb") src.gainDb = src.id === "system" ? -2.0 : 0.0;
+              renderDrawer();
+              updateTelemetryReadouts();
+              updateAudioVisualStates();
+            });
+          });
+
+          dom.drawerControlsBody.querySelectorAll("[data-action]").forEach(function (btn) {
+            btn.addEventListener("click", function () {
+              var act = btn.getAttribute("data-action");
+              if (act === "toggle-focus-mode") {
+                src.focusMode = src.focusMode === "auto" ? "manual" : "auto";
+                if (src.focusMode === "auto") {
+                  src.focusTarget = src.id === "face" ? 1.15 : 0.68;
+                }
+              } else if (act === "flipH") {
+                src.flipH = !src.flipH;
+              } else if (act === "flipV") {
+                src.flipV = !src.flipV;
+              } else if (act === "rotate") {
+                src.rotate = (src.rotate + 90) % 360;
+              } else if (act === "armed") {
+                src.armed = !src.armed;
+              } else if (act === "nr" || act === "aec" || act === "agc" || act === "monitor") {
+                src[act] = !src[act];
+              } else if (act === "mic-mute") {
+                if (src.muted || !src.armed) {
+                  src.muted = false;
+                  src.armed = true;
+                } else {
+                  src.muted = true;
+                }
+              } else if (act === "sys-enabled") {
+                var sys = state.sources.system;
+                if (!sys.enabled || sys.muted) {
+                  sys.enabled = true;
+                  sys.muted = false;
+                } else {
+                  sys.muted = true;
+                }
+              } else if (act === "sys-restrict") {
+                state.sources.system.restrictOwn = !state.sources.system.restrictOwn;
+              } else if (act === "sys-split") {
+                state.sources.system.splitTrack = !state.sources.system.splitTrack;
+                showToast(state.sources.system.splitTrack ? "System Audio split to dedicated .wav stem" : "System Audio routed with Demo Screen");
+              }
+
+              renderDrawer();
+              updateStageLayout();
+            });
+          });
+        }
+
+        /* =====================================================================
+     SMART-LOOK PRESETS (SMOOTH INTERPOLATION)
+     ===================================================================== */
+        function clearActivePresetHighlight() {
+          state.activePreset = null;
+          document.querySelectorAll(".preset-btn").forEach(function (b) {
+            b.classList.remove("is-active");
+          });
+        }
+
+        function applySmartLookPreset(presetKey) {
+          var target = PRESETS[presetKey];
+          if (!target) return;
+
+          state.activePreset = presetKey;
+          document.querySelectorAll(".preset-btn").forEach(function (b) {
+            b.classList.toggle("is-active", b.getAttribute("data-preset") === presetKey);
+          });
+
+          presetTween.active = true;
+          presetTween.startTime = performance.now();
+          presetTween.cameras = {};
+
+          ["face", "overhead"].forEach(function (id) {
+            var cam = state.sources[id];
+            presetTween.cameras[id] = {
+              from: {
+                exposure: cam.exposure,
+                iso: cam.iso,
+                kelvin: cam.kelvin,
+                contrast: cam.contrast,
+                saturation: cam.saturation,
+              },
+              to: {
+                exposure: target.exposure,
+                iso: target.iso,
+                kelvin: target.kelvin,
+                contrast: target.contrast,
+                saturation: target.saturation,
+              },
+            };
+          });
+        }
+
+        function stepPresetTween(now) {
+          if (!presetTween.active) return;
+          var elapsed = now - presetTween.startTime;
+          var rawT = clamp(elapsed / presetTween.duration, 0, 1);
+          var t = easeInOutCubic(rawT);
+
+          ["face", "overhead"].forEach(function (id) {
+            var cam = state.sources[id];
+            var pair = presetTween.cameras[id];
+            if (!pair) return;
+            cam.exposure = lerp(pair.from.exposure, pair.to.exposure, t);
+            cam.iso = lerp(pair.from.iso, pair.to.iso, t);
+            cam.kelvin = lerp(pair.from.kelvin, pair.to.kelvin, t);
+            cam.contrast = lerp(pair.from.contrast, pair.to.contrast, t);
+            cam.saturation = lerp(pair.from.saturation, pair.to.saturation, t);
+          });
+
+          updateTelemetryReadouts();
+          syncDrawerSlidersLive();
+
+          if (rawT >= 1) {
+            presetTween.active = false;
+          }
+        }
+
+        /* =====================================================================
+     DIRECT MANIPULATION: CLICK-TO-FOCUS & RIGHT-EDGE EXPOSURE DRAG
+     ===================================================================== */
+        function mapClickToSceneCoords(cam, u, v) {
+          // Inverse of canvas transforms (rotate, flipH, flipV)
+          var x = u - 0.5;
+          var y = v - 0.5;
+          if (cam.flipH) x = -x;
+          if (cam.flipV) y = -y;
+          var rad = (-cam.rotate * Math.PI) / 180;
+          var rx = x * Math.cos(rad) - y * Math.sin(rad);
+          var ry = x * Math.sin(rad) + y * Math.cos(rad);
+          return { u: clamp(rx + 0.5, 0, 1), v: clamp(ry + 0.5, 0, 1) };
+        }
+
+        function sampleDepthAt(camId, u, v) {
+          if (camId === "face") {
+            // Foreground presenter region (center torso & head)
+            var dxHead = (u - 0.48) / 0.14;
+            var dyHead = (v - 0.42) / 0.22;
+            var dxTorso = (u - 0.48) / 0.24;
+            var dyTorso = (v - 0.8) / 0.28;
+            if (dxHead * dxHead + dyHead * dyHead <= 1.1 || dxTorso * dxTorso + dyTorso * dyTorso <= 1.0) {
+              return 1.15;
+            }
+            // Midground paper lantern / studio desk lamp on left-mid & mic boom
+            var dxLamp = (u - 0.17) / 0.13;
+            var dyLamp = (v - 0.62) / 0.22;
+            if (dxLamp * dxLamp + dyLamp * dyLamp <= 1.15 || (u < 0.3 && v > 0.72)) {
+              return 1.9;
+            }
+            // Background shelf, botanical plant, sunlit limewash wall
+            return 3.2;
+          } else {
+            // Overhead camera depth map
+            // Hovering stylus/hand tip near center-right of sketchbook
+            var dxHand = (u - 0.6) / 0.12;
+            var dyHand = (v - 0.56) / 0.14;
+            if (dxHand * dxHand + dyHand * dyHand <= 1.0) {
+              return 0.46;
+            }
+            // Stoneware mug upper-right
+            var dxMug = (u - 0.81) / 0.1;
+            var dyMug = (v - 0.27) / 0.15;
+            if (dxMug * dxMug + dyMug * dyMug <= 1.1) {
+              return 0.56;
+            }
+            // Sketchbook & eucalyptus on tabletop
+            if (u > 0.22 && u < 0.74 && v > 0.18 && v < 0.86) {
+              return 0.69;
+            }
+            // Outer tabletop corners (slightly farther from wide lens center)
+            return 0.94;
+          }
+        }
+
+        function triggerFocusAt(camId, clientX, clientY) {
+          var tile = document.getElementById("tile-" + camId);
+          var rect = tile.getBoundingClientRect();
+          var px = clamp(clientX - rect.left, 24, rect.width - 24);
+          var py = clamp(clientY - rect.top, 24, rect.height - 24);
+          var u = (clientX - rect.left) / rect.width;
+          var v = (clientY - rect.top) / rect.height;
+
+          var cam = state.sources[camId];
+          var mapped = mapClickToSceneCoords(cam, u, v);
+          var depth = sampleDepthAt(camId, mapped.u, mapped.v);
+
+          cam.focusTarget = depth;
+          cam.focusMode = "auto";
+
+          // Show calm expanding focus reticle
+          var reticle = document.getElementById("reticle-" + camId);
+          var readout = document.getElementById("reticle-readout-" + camId);
+          reticle.style.left = px + "px";
+          reticle.style.top = py + "px";
+          readout.textContent = depth.toFixed(2) + " m";
+
+          reticle.classList.remove("is-fading");
+          reticle.classList.remove("is-active");
+          void reticle.offsetWidth;
+          reticle.classList.add("is-active");
+
+          if (reticleTimers[camId]) clearTimeout(reticleTimers[camId]);
+          reticleTimers[camId] = setTimeout(function () {
+            reticle.classList.remove("is-active");
+            reticle.classList.add("is-fading");
+          }, 1500);
+
+          openDrawerFor(camId);
+          syncDrawerSlidersLive();
+        }
+
+        function setupStageDirectManipulation() {
+          // Camera click-to-focus & screen selection
+          ["face", "screen", "overhead"].forEach(function (id) {
+            var tile = document.getElementById("tile-" + id);
+
+            tile.addEventListener("click", function (e) {
+              // Ignore clicks on buttons or exposure edge drag zone
+              if (e.target.closest(".feed-actions") || e.target.closest(".exposure-edge-zone")) return;
+
+              if (id === "screen" || e.target.closest(".feed-meta-pill")) {
+                openDrawerFor(id);
+                return;
+              }
+
+              triggerFocusAt(id, e.clientX, e.clientY);
+            });
+          });
+
+          // Right-edge vertical drag for Exposure EV
+          document.querySelectorAll("[data-ev-zone]").forEach(function (zone) {
+            var camId = zone.getAttribute("data-ev-zone");
+            var dragging = false;
+            var startY = 0;
+            var startEv = 0;
+            var moved = false;
+
+            zone.addEventListener("pointerdown", function (e) {
+              e.stopPropagation();
+              dragging = true;
+              moved = false;
+              startY = e.clientY;
+              startEv = state.sources[camId].exposure;
+              zone.classList.add("is-dragging");
+              zone.setPointerCapture(e.pointerId);
+            });
+
+            zone.addEventListener("pointermove", function (e) {
+              if (!dragging) return;
+              var dy = startY - e.clientY;
+              if (Math.abs(dy) > 4) moved = true;
+              if (!moved) return;
+
+              var nextEv = clamp(startEv + dy * 0.014, -2.0, 2.0);
+              state.sources[camId].exposure = Math.round(nextEv * 20) / 20;
+              presetTween.active = false;
+              clearActivePresetHighlight();
+              updateTelemetryReadouts();
+              syncDrawerSlidersLive();
+            });
+
+            function endDrag(e) {
+              if (!dragging) return;
+              dragging = false;
+              zone.classList.remove("is-dragging");
+              try {
+                zone.releasePointerCapture(e.pointerId);
+              } catch (_) {}
+
+              if (!moved) {
+                // Single tap on right edge still focuses gracefully
+                triggerFocusAt(camId, e.clientX, e.clientY);
+              }
+            }
+
+            zone.addEventListener("pointerup", endDrag);
+            zone.addEventListener("pointercancel", endDrag);
+          });
+
+          // Promote button (Hero in golden-ratio 3-source layout) & Tune hover button
+          document.querySelectorAll("[data-promote]").forEach(function (btn) {
+            btn.addEventListener("click", function (e) {
+              e.stopPropagation();
+              state.primaryVisual = btn.getAttribute("data-promote");
+              updateStageLayout();
+            });
+          });
+
+          document.querySelectorAll("[data-tune]").forEach(function (btn) {
+            btn.addEventListener("click", function (e) {
+              e.stopPropagation();
+              openDrawerFor(btn.getAttribute("data-tune"));
+            });
+          });
+        }
+
+        /* =====================================================================
+     DIRECT MANIPULATION: ACOUSTIC BUBBLES (DRAG GAIN / CLICK DSP OR MUTE)
+     ===================================================================== */
+        function setupAcousticBubbles() {
+          ["mic1", "mic2", "system"].forEach(function (id) {
+            var wrap = document.getElementById("bubble-wrap-" + id);
+            var bubble = document.getElementById("bubble-" + id);
+            var dragging = false;
+            var moved = false;
+            var startY = 0;
+            var startGain = 0;
+
+            wrap.addEventListener("pointerdown", function (e) {
+              dragging = true;
+              moved = false;
+              startY = e.clientY;
+              startGain = state.sources[id].gainDb;
+              wrap.setPointerCapture(e.pointerId);
+            });
+
+            wrap.addEventListener("pointermove", function (e) {
+              if (!dragging) return;
+              var dy = startY - e.clientY;
+              if (Math.abs(dy) >= 5) {
+                moved = true;
+                wrap.classList.add("is-dragging");
+              }
+              if (!moved) return;
+
+              var src = state.sources[id];
+              var maxGain = id === "system" ? 12 : 18;
+              var nextGain = clamp(startGain + dy * 0.22, -24, maxGain);
+              src.gainDb = Math.round(nextGain * 2) / 2;
+
+              // Dragging up on a muted bubble gracefully wakes & unmutes it
+              if (dy > 6 && src.muted) {
+                src.muted = false;
+                if (src.type === "mic") src.armed = true;
+                if (src.type === "system") src.enabled = true;
+                updateStageLayout();
+              }
+
+              // Tactile scale response
+              var scale = 0.9 + ((src.gainDb + 24) / (maxGain + 24)) * 0.24;
+              bubble.style.transform = "scale(" + scale.toFixed(3) + ")";
+
+              updateAudioVisualStates();
+              syncDrawerSlidersLive();
+            });
+
+            function endBubblePointer(e) {
+              if (!dragging) return;
+              dragging = false;
+              wrap.classList.remove("is-dragging");
+              bubble.style.transform = "";
+              try {
+                wrap.releasePointerCapture(e.pointerId);
+              } catch (_) {}
+
+              if (!moved) {
+                var src = state.sources[id];
+                if (state.drawerOpen && state.selectedSource === id) {
+                  // Second click on already-open audio source toggles Mute!
+                  if (src.type === "mic") {
+                    if (src.muted || !src.armed) {
+                      src.muted = false;
+                      src.armed = true;
+                      showToast(src.short + " live");
+                    } else {
+                      src.muted = true;
+                      showToast(src.short + " muted");
+                    }
+                  } else {
+                    if (!src.enabled || src.muted) {
+                      src.enabled = true;
+                      src.muted = false;
+                      showToast("System Audio live");
+                    } else {
+                      src.muted = true;
+                      showToast("System Audio muted");
+                    }
+                  }
+                  renderDrawer();
+                  updateStageLayout();
+                } else {
+                  openDrawerFor(id);
+                }
+              }
+            }
+
+            wrap.addEventListener("pointerup", endBubblePointer);
+            wrap.addEventListener("pointercancel", endBubblePointer);
+          });
+        }
+
+        /* =====================================================================
+     SNAP STILL PHOTO & LIGHTWEIGHT GALLERY SHEET
+     ===================================================================== */
+        function playSoftShutterSound() {
+          try {
+            var AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (!AudioCtx) return;
+            var ctx = new AudioCtx();
+            var osc = ctx.createOscillator();
+            var gain = ctx.createGain();
+            osc.type = "sine";
+            osc.frequency.setValueAtTime(520, ctx.currentTime);
+            osc.frequency.exponentialRampToValueAtTime(140, ctx.currentTime + 0.055);
+            gain.gain.setValueAtTime(0.05, ctx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.0008, ctx.currentTime + 0.06);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start();
+            osc.stop(ctx.currentTime + 0.065);
+            setTimeout(function () {
+              ctx.close();
+            }, 180);
+          } catch (_) {}
+        }
+
+        function snapStillPhoto() {
+          var targetId = null;
+          var s = state.sources;
+
+          if ((state.selectedSource === "face" || state.selectedSource === "overhead") && s[state.selectedSource].visible) {
+            targetId = state.selectedSource;
+          } else if (s.face.visible) {
+            targetId = "face";
+          } else if (s.overhead.visible) {
+            targetId = "overhead";
+          } else if (s.screen.visible) {
+            targetId = "screen";
+          }
+
+          if (!targetId) {
+            showToast("Enable a visual feed to snap a photo");
+            return;
+          }
+
+          // Calm soft shutter blink across active visual feeds
+          ["face", "screen", "overhead"].forEach(function (id) {
+            if (state.sources[id].visible) {
+              var veil = document.getElementById("shutter-" + id);
+              if (veil) {
+                veil.classList.add("is-flashing");
+                setTimeout(function () {
+                  veil.classList.remove("is-flashing");
+                }, 95);
+              }
+            }
+          });
+
+          playSoftShutterSound();
+
+          var canvas = document.getElementById("canvas-" + targetId);
+          var dataUrl = canvas.toDataURL("image/png");
+          var src = state.sources[targetId];
+          var exif =
+            src.type === "camera"
+              ? src.name +
+                " · " +
+                Math.round(src.kelvin) +
+                "K · ISO " +
+                Math.round(src.iso) +
+                " · " +
+                formatEV(src.exposure) +
+                " · " +
+                src.focusCurrent.toFixed(2) +
+                "m"
+              : src.name + " · 60fps Crisp Capture";
+
+          var now = new Date();
+          var ts = String(now.getHours()).padStart(2, "0") + ":" + String(now.getMinutes()).padStart(2, "0") + ":" + String(now.getSeconds()).padStart(2, "0");
+
+          state.photos.unshift({
+            url: dataUrl,
+            sourceName: src.name,
+            exif: exif,
+            time: ts,
+            filename: "studio-calm-" + targetId + "-" + (state.photos.length + 1) + ".png",
+          });
+
+          state.activePhotoIndex = 0;
+          updatePhotoTray();
+          if (dom.photoSheet.classList.contains("is-open")) {
+            renderPhotoSheet();
+          }
+          showToast("Still captured · " + src.name);
+        }
+
+        function updatePhotoTray() {
+          if (state.photos.length === 0) {
+            dom.photoTrayPill.classList.add("is-hidden");
+            return;
+          }
+          dom.photoTrayPill.classList.remove("is-hidden");
+          dom.photoTrayThumb.src = state.photos[0].url;
+          dom.photoTrayCount.textContent = state.photos.length + (state.photos.length === 1 ? " Photo" : " Photos");
+        }
+
+        function renderPhotoSheet() {
+          if (state.photos.length === 0) {
+            dom.photoSheet.classList.remove("is-open");
+            return;
+          }
+          var photo = state.photos[state.activePhotoIndex] || state.photos[0];
+          dom.galleryFeaturedImg.src = photo.url;
+          dom.galleryExif.textContent = photo.exif;
+          dom.galleryDownloadBtn.href = photo.url;
+          dom.galleryDownloadBtn.download = photo.filename;
+          dom.photoSheetSub.textContent =
+            state.photos.length + (state.photos.length === 1 ? " frame saved in session" : " frames saved in session") + " · " + photo.time;
+
+          dom.galleryStrip.innerHTML = "";
+          state.photos.forEach(function (item, idx) {
+            var btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "gallery-thumb-btn" + (idx === state.activePhotoIndex ? " is-active" : "");
+            btn.innerHTML = '<img src="' + item.url + '" alt="Still ' + (idx + 1) + '" />';
+            btn.addEventListener("click", function () {
+              state.activePhotoIndex = idx;
+              renderPhotoSheet();
+            });
+            dom.galleryStrip.appendChild(btn);
+          });
+        }
+
+        /* =====================================================================
+     PARALLEL RECORDING & STEMS OUTPUT
+     ===================================================================== */
+        function toggleRecording() {
+          if (!state.recording) {
+            var stems = getActiveStemList();
+            if (stems.length === 0) {
+              showToast("Arm at least one camera, screen, or microphone");
+              return;
+            }
+            state.recording = true;
+            state.recordStartMs = performance.now();
+            state.recordElapsedSec = 0;
+            dom.stemsSheet.classList.remove("is-open");
+            updateStageLayout();
+            showToast("Recording " + stems.length + (stems.length === 1 ? " stem" : " parallel stems"));
+          } else {
+            state.recording = false;
+            var dur = Math.max(1, Math.round(state.recordElapsedSec));
+            state.takeCounter += 1;
+            var takeNum = String(state.takeCounter).padStart(2, "0");
+            var stemsList = getActiveStemList().map(function (st) {
+              var mb = (st.mbPerSec * dur).toFixed(1);
+              return {
+                filename: st.file + "-take" + takeNum + "." + st.ext,
+                label: st.label,
+                kind: st.kind,
+                spec: st.spec,
+                duration: formatTimecode(dur),
+                sizeMb: mb + " MB",
+              };
+            });
+
+            state.lastTake = {
+              takeNum: takeNum,
+              duration: formatTimecode(dur),
+              stems: stemsList,
+            };
+
+            updateStageLayout();
+            updateStemsTray();
+            openStemsSheet();
+          }
+        }
+
+        function updateStemsTray() {
+          if (!state.lastTake) {
+            dom.stemsTrayPill.classList.add("is-hidden");
+            return;
+          }
+          dom.stemsTrayPill.classList.remove("is-hidden");
+          var c = state.lastTake.stems.length;
+          dom.stemsTrayCount.textContent = "Take " + state.lastTake.takeNum + " · " + c + (c === 1 ? " Stem" : " Stems");
+        }
+
+        function openStemsSheet() {
+          if (!state.lastTake) return;
+          dom.photoSheet.classList.remove("is-open");
+          dom.stemsSheetTitle.textContent = "Take " + state.lastTake.takeNum + " · " + state.lastTake.stems.length + " Parallel Stems";
+          dom.stemsSheetSub.textContent = "Duration " + state.lastTake.duration + " · Sample-accurate independent tracks";
+
+          dom.stemsList.innerHTML = "";
+          state.lastTake.stems.forEach(function (st) {
+            var row = document.createElement("div");
+            row.className = "stem-chip";
+            var iconSvg =
+              st.kind === "video"
+                ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="14" height="12" rx="2.5"></rect><path d="m16 10 6-3v10l-6-3"></path></svg>'
+                : '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"></path><path d="M19 10v2a7 7 0 0 1-14 0v-2"></path></svg>';
+
+            row.innerHTML =
+              '<div class="stem-left">' +
+              '<span class="stem-badge ' +
+              (st.kind === "audio" ? "is-audio" : "") +
+              '">' +
+              iconSvg +
+              "</span>" +
+              '<div style="min-width:0">' +
+              '<div class="stem-name">' +
+              st.filename +
+              "</div>" +
+              '<div class="stem-info">' +
+              st.spec +
+              " · " +
+              st.sizeMb +
+              "</div>" +
+              "</div>" +
+              "</div>" +
+              '<button type="button" class="stem-save-btn">Save</button>';
+
+            row.querySelector(".stem-save-btn").addEventListener("click", function () {
+              showToast("Saved " + st.filename + " locally");
+            });
+
+            dom.stemsList.appendChild(row);
+          });
+
+          dom.stemsSheet.classList.add("is-open");
+        }
+
+        function exportTakeManifest() {
+          if (!state.lastTake) return;
+          var payload = JSON.stringify(state.lastTake, null, 2);
+          var blob = new Blob([payload], { type: "application/json" });
+          var url = URL.createObjectURL(blob);
+          var a = document.createElement("a");
+          a.href = url;
+          a.download = "studio-calm-take-" + state.lastTake.takeNum + "-manifest.json";
+          a.click();
+          setTimeout(function () {
+            URL.revokeObjectURL(url);
+          }, 1000);
+          showToast("Exported Take " + state.lastTake.takeNum + " parallel stem manifest");
+        }
+
+        /* =====================================================================
+     PROCEDURAL AUDIO ENGINE & BREATHING ACOUSTIC RINGS
+     ===================================================================== */
+        function stepAudioSimulation(tSec) {
+          var s = state.sources;
+
+          // Mic 1: natural warm speech envelope with phrases and calm pauses
+          var speechPhrase = Math.max(0, Math.sin(tSec * 0.85) + 0.35 * Math.sin(tSec * 2.1 + 0.7));
+          var syllable = 0.5 + 0.5 * Math.sin(tSec * 9.4 + Math.sin(tSec * 2.7) * 2.0);
+          var mic1Raw = speechPhrase > 0.18 ? 0.18 + 0.44 * speechPhrase * syllable : 0.03;
+          if (!s.mic1.nr) mic1Raw += 0.075 + 0.03 * Math.sin(tSec * 31.0); // higher room floor when NR off
+          updateAcousticChannel(s.mic1, mic1Raw, false);
+
+          // Mic 2: softer guest cadence
+          var guestPhrase = Math.max(0, Math.sin(tSec * 0.62 + 2.4) + 0.25 * Math.sin(tSec * 1.7));
+          var guestSyll = 0.5 + 0.5 * Math.sin(tSec * 7.8 + 1.1);
+          var mic2Raw = guestPhrase > 0.25 ? 0.14 + 0.38 * guestPhrase * guestSyll : 0.025;
+          if (!s.mic2.nr) mic2Raw += 0.065;
+          updateAcousticChannel(s.mic2, mic2Raw, false);
+
+          // System Audio: gentle melodic demo swell & UI pulse
+          var sysRaw = 0.12 + 0.18 * (0.5 + 0.5 * Math.sin(tSec * 1.35)) + 0.12 * Math.pow(0.5 + 0.5 * Math.sin(tSec * 3.1 + 0.9), 3);
+          updateAcousticChannel(s.system, sysRaw, true);
+
+          // Update audio-only stage zen orb when no visual feeds active
+          var maxLevel = Math.max(s.mic1.level, s.mic2.level, s.system.level);
+          if (dom.zenOrbRing1 && dom.zenOrbRing2) {
+            dom.zenOrbRing1.style.transform = "scale(" + (1 + maxLevel * 0.32).toFixed(3) + ")";
+            dom.zenOrbRing2.style.transform = "scale(" + (1 + maxLevel * 0.58).toFixed(3) + ")";
+          }
+
+          // Update inline drawer meter if an audio source is open
+          if (state.drawerOpen) {
+            var sel = s[state.selectedSource];
+            if (sel && (sel.type === "mic" || sel.type === "system")) {
+              var fill = document.getElementById("drawerMeterFill");
+              var dbText = document.getElementById("drawerLiveDb");
+              var off = sel.type === "system" ? !sel.enabled || sel.muted : !sel.armed || sel.muted;
+              if (fill) {
+                fill.style.width = (off ? 0 : clamp(sel.level * 100, 3, 100)).toFixed(1) + "%";
+                fill.style.backgroundColor = sel.level > 0.82 ? "var(--amber)" : "var(--sage)";
+              }
+              if (dbText) {
+                if (off) {
+                  dbText.textContent = "Muted";
+                } else {
+                  var dbfs = Math.round(20 * Math.log10(Math.max(0.004, sel.level)));
+                  dbText.textContent = dbfs + " dBFS";
+                }
+              }
+            }
+          }
+        }
+
+        function updateAcousticChannel(src, rawSignal, isSystem) {
+          var active = isSystem ? src.enabled && !src.muted : src.armed && !src.muted;
+          var targetLevel = 0;
+
+          if (active) {
+            var gainLinear = Math.pow(10, src.gainDb / 20);
+            var scaled = rawSignal * gainLinear;
+            // Auto Gain Control gently smooths towards calm nominal level
+            if (src.agc) {
+              scaled = lerp(scaled, clamp(scaled * 0.65 + 0.24, 0.08, 0.72), 0.6);
+            }
+            targetLevel = clamp(scaled, 0.02, 1.0);
+          }
+
+          src.level += (targetLevel - src.level) * 0.22;
+
+          // Drive concentric breathing rings on dock bubble
+          var r1 = document.getElementById("ring1-" + src.id);
+          var r2 = document.getElementById("ring2-" + src.id);
+          var wrap = document.getElementById("bubble-wrap-" + src.id);
+          if (!r1 || !r2 || !wrap) return;
+
+          if (!active) {
+            r1.style.opacity = "0";
+            r1.style.transform = "scale(1)";
+            r2.style.opacity = "0";
+            r2.style.transform = "scale(1)";
+            wrap.classList.remove("is-hot");
+            return;
+          }
+
+          var lvl = src.level;
+          var s1 = 1.04 + lvl * 0.36;
+          var s2 = 1.12 + lvl * 0.62;
+          r1.style.transform = "scale(" + s1.toFixed(3) + ")";
+          r1.style.opacity = clamp(0.22 + lvl * 0.68, 0, 0.9).toFixed(3);
+          r2.style.transform = "scale(" + s2.toFixed(3) + ")";
+          r2.style.opacity = clamp(0.1 + lvl * 0.52, 0, 0.68).toFixed(3);
+          wrap.classList.toggle("is-hot", lvl > 0.8 && !state.recording);
+        }
+
+        /* =====================================================================
+     PROCEDURAL CANVAS RENDERERS (OPTICAL DOF + GRADING + TRANSFORMS)
+     ===================================================================== */
+        // Pre-generated subtle organic monochrome grain tile for ISO simulation
+        var grainCanvas = document.createElement("canvas");
+        grainCanvas.width = 128;
+        grainCanvas.height = 128;
+        (function buildGrainTile() {
+          var gctx = grainCanvas.getContext("2d");
+          var img = gctx.createImageData(128, 128);
+          var d = img.data;
+          for (var i = 0; i < d.length; i += 4) {
+            var n = (Math.random() * 255) | 0;
+            d[i] = n;
+            d[i + 1] = n;
+            d[i + 2] = n;
+            d[i + 3] = 255;
+          }
+          gctx.putImageData(img, 0, 0);
+        })();
+        var grainPatternCache = null;
+
+        // Offscreen depth layer canvases for genuine optical depth-of-field rack focus
+        function makeLayer(w, h) {
+          var c = document.createElement("canvas");
+          c.width = w;
+          c.height = h;
+          return { canvas: c, ctx: c.getContext("2d") };
+        }
+
+        var faceLayers = {
+          bg: makeLayer(760, 475), // depth 3.20m
+          mid: makeLayer(760, 475), // depth 1.90m
+          fg: makeLayer(760, 475), // depth 1.15m
+          comp: makeLayer(760, 475),
+        };
+
+        var overheadLayers = {
+          table: makeLayer(720, 450), // depth 0.69m
+          mug: makeLayer(720, 450), // depth 0.56m
+          hand: makeLayer(720, 450), // depth 0.46m
+          comp: makeLayer(720, 450),
+        };
+
+        var screenBuffer = makeLayer(720, 450);
+
+        var faceCanvas = document.getElementById("canvas-face");
+        var faceCtx = faceCanvas.getContext("2d");
+        var screenCanvas = document.getElementById("canvas-screen");
+        var screenCtx = screenCanvas.getContext("2d");
+        var overheadCanvas = document.getElementById("canvas-overhead");
+        var overheadCtx = overheadCanvas.getContext("2d");
+
+        function applyCameraGradeAndTransform(destCtx, sourceCanvas, cam, tSec) {
+          var w = destCtx.canvas.width;
+          var h = destCtx.canvas.height;
+
+          destCtx.save();
+          destCtx.clearRect(0, 0, w, h);
+
+          // Build real optical filter string for Exposure EV, Contrast, Saturation, ISO lift
+          var evBrightness = Math.pow(2, cam.exposure * 0.42);
+          var isoLift = 1 + ((cam.iso - 400) / 3200) * 0.08;
+          var brightness = clamp(evBrightness * isoLift, 0.36, 1.95);
+          var contrast = clamp(cam.contrast, 0.72, 1.32);
+          var sat = clamp(cam.saturation, 0.55, 1.35);
+
+          destCtx.filter = "brightness(" + brightness.toFixed(3) + ") contrast(" + contrast.toFixed(3) + ") saturate(" + sat.toFixed(3) + ")";
+
+          // Geometry: Rotate 90° + Flip H/V centered cleanly
+          destCtx.translate(w / 2, h / 2);
+          if (cam.rotate) {
+            destCtx.rotate((cam.rotate * Math.PI) / 180);
+            if (cam.rotate === 90 || cam.rotate === 270) {
+              var coverScale = Math.max(w / h, h / w);
+              destCtx.scale(coverScale, coverScale);
+            }
+          }
+          destCtx.scale(cam.flipH ? -1 : 1, cam.flipV ? -1 : 1);
+          destCtx.drawImage(sourceCanvas, -w / 2, -h / 2, w, h);
+          destCtx.restore();
+
+          // Kelvin White Balance smooth optical tint (neutral ~5300K)
+          var kelvinNorm = (cam.kelvin - 5300) / 2200; // -1.13 (cool) to +1.0 (warm)
+          if (Math.abs(kelvinNorm) > 0.02) {
+            destCtx.save();
+            destCtx.globalCompositeOperation = "soft-light";
+            if (kelvinNorm > 0) {
+              destCtx.fillStyle = "rgba(242, 168, 86, " + clamp(kelvinNorm * 0.48, 0, 0.52).toFixed(3) + ")";
+            } else {
+              destCtx.fillStyle = "rgba(116, 168, 218, " + clamp(-kelvinNorm * 0.44, 0, 0.48).toFixed(3) + ")";
+            }
+            destCtx.fillRect(0, 0, w, h);
+            destCtx.restore();
+          }
+
+          // Raw Flat subtle shadow lift for cinema log look
+          if (cam.contrast < 0.9) {
+            destCtx.save();
+            destCtx.fillStyle = "rgba(232, 234, 228, " + ((0.9 - cam.contrast) * 0.55).toFixed(3) + ")";
+            destCtx.fillRect(0, 0, w, h);
+            destCtx.restore();
+          }
+
+          // Subtle organic ISO film grain when ISO > 400
+          var grainAmt = clamp((cam.iso - 350) / 2850, 0, 1);
+          if (grainAmt > 0.03) {
+            destCtx.save();
+            if (!grainPatternCache) grainPatternCache = destCtx.createPattern(grainCanvas, "repeat");
+            destCtx.globalCompositeOperation = "overlay";
+            destCtx.globalAlpha = grainAmt * 0.24;
+            var ox = ((tSec * 240) % 128) | 0;
+            var oy = ((tSec * 173) % 128) | 0;
+            destCtx.translate(-ox, -oy);
+            destCtx.fillStyle = grainPatternCache;
+            destCtx.fillRect(ox, oy, w + 128, h + 128);
+            destCtx.restore();
+          }
+        }
+
+        /* ----- SCENE 1: FACE CAMERA (NORDIC DAYLIGHT STUDIO PORTRAIT) ----- */
+        function renderFaceCamera(tSec) {
+          var cam = state.sources.face;
+          if (!cam.visible) return;
+
+          // Smooth optical focus rack
+          cam.focusCurrent += (cam.focusTarget - cam.focusCurrent) * 0.13;
+
+          var w = 760,
+            h = 475;
+          var bg = faceLayers.bg.ctx;
+          var mid = faceLayers.mid.ctx;
+          var fg = faceLayers.fg.ctx;
+          var comp = faceLayers.comp.ctx;
+
+          // === LAYER 1: BACKGROUND (depth 3.20m) ===
+          var wallGrad = bg.createLinearGradient(0, 0, w, h);
+          wallGrad.addColorStop(0, "#EFECE2");
+          wallGrad.addColorStop(0.52, "#E4E4DA");
+          wallGrad.addColorStop(1, "#D2D6CC");
+          bg.fillStyle = wallGrad;
+          bg.fillRect(0, 0, w, h);
+
+          // Warm morning sunlight window beam across limewash wall
+          bg.save();
+          var sunGrad = bg.createLinearGradient(80, 0, 580, 340);
+          sunGrad.addColorStop(0, "rgba(255, 250, 234, 0.52)");
+          sunGrad.addColorStop(0.65, "rgba(255, 246, 224, 0.18)");
+          sunGrad.addColorStop(1, "rgba(255, 246, 224, 0)");
+          bg.fillStyle = sunGrad;
+          bg.beginPath();
+          bg.moveTo(0, 0);
+          bg.lineTo(430, 0);
+          bg.lineTo(660, 475);
+          bg.lineTo(140, 475);
+          bg.closePath();
+          bg.fill();
+          bg.restore();
+
+          // Subtle Nordic oak acoustic wall slats on far right
+          bg.fillStyle = "rgba(180, 168, 148, 0.25)";
+          for (var sx = 590; sx < 760; sx += 18) {
+            bg.fillRect(sx, 0, 9, h);
+          }
+
+          // Sheer linen window curtain gently swaying on left
+          var sway = Math.sin(tSec * 0.65) * 6;
+          for (var fold = 0; fold < 4; fold++) {
+            var fx = fold * 30;
+            var cGrad = bg.createLinearGradient(fx, 0, fx + 34, 0);
+            cGrad.addColorStop(0, "rgba(248, 247, 241, 0.88)");
+            cGrad.addColorStop(0.55, "rgba(232, 232, 223, 0.72)");
+            cGrad.addColorStop(1, "rgba(214, 217, 208, 0.35)");
+            bg.fillStyle = cGrad;
+            bg.beginPath();
+            bg.moveTo(fx, 0);
+            bg.quadraticCurveTo(fx + 28 + sway * (fold + 1) * 0.25, h * 0.5, fx + 18 + sway * 0.5, h);
+            bg.lineTo(fx - 12, h);
+            bg.lineTo(fx - 10, 0);
+            bg.closePath();
+            bg.fill();
+          }
+
+          // Floating pale oak shelf on upper right
+          bg.fillStyle = "#C9B79C";
+          bg.beginPath();
+          bg.roundRect(495, 168, 215, 14, 5);
+          bg.fill();
+          bg.fillStyle = "rgba(90, 88, 76, 0.14)";
+          bg.fillRect(500, 182, 206, 6);
+
+          // Ceramic stoneware vase + muted books on shelf
+          bg.fillStyle = "#DDD9CE";
+          bg.beginPath();
+          bg.ellipse(542, 140, 19, 28, 0, 0, Math.PI * 2);
+          bg.fill();
+          bg.fillStyle = "#C9C4B7";
+          bg.fillRect(533, 108, 18, 12);
+
+          // Stacked design books (terracotta, sage, linen)
+          bg.fillStyle = "#C3745B";
+          bg.beginPath();
+          bg.roundRect(592, 152, 62, 16, 3);
+          bg.fill();
+          bg.fillStyle = "#6D8D77";
+          bg.beginPath();
+          bg.roundRect(598, 138, 54, 14, 3);
+          bg.fill();
+          bg.fillStyle = "#E8E5DA";
+          bg.beginPath();
+          bg.roundRect(604, 126, 44, 12, 3);
+          bg.fill();
+
+          // Potted botanical olive / ficus branches gently swaying at right
+          var leafSway = Math.sin(tSec * 0.9) * 4;
+          bg.save();
+          bg.strokeStyle = "#6B7E68";
+          bg.lineWidth = 3;
+          bg.lineCap = "round";
+          bg.beginPath();
+          bg.moveTo(695, 420);
+          bg.quadraticCurveTo(665 + leafSway * 0.5, 310, 625 + leafSway, 210);
+          bg.stroke();
+          bg.beginPath();
+          bg.moveTo(680, 350);
+          bg.quadraticCurveTo(715 + leafSway * 0.4, 280, 738 + leafSway, 225);
+          bg.stroke();
+
+          var leaves = [
+            [632, 222, -0.5, 22, 9],
+            [652, 250, 0.4, 24, 10],
+            [648, 285, -0.65, 26, 11],
+            [675, 292, 0.5, 23, 10],
+            [662, 330, -0.45, 25, 11],
+            [712, 262, -0.3, 21, 9],
+            [726, 238, 0.4, 20, 8],
+            [622, 204, -0.2, 18, 8],
+          ];
+          bg.fillStyle = "#5B7A62";
+          leaves.forEach(function (lf, idx) {
+            bg.save();
+            bg.translate(lf[0] + leafSway * (0.4 + idx * 0.05), lf[1]);
+            bg.rotate(lf[2] + leafSway * 0.012);
+            bg.beginPath();
+            bg.ellipse(0, 0, lf[3], lf[4], 0, 0, Math.PI * 2);
+            bg.fill();
+            bg.restore();
+          });
+          bg.restore();
+
+          // === LAYER 2: MIDGROUND (depth 1.90m) — Warm Nordic Paper Lantern ===
+          mid.clearRect(0, 0, w, h);
+          var lampGlow = mid.createRadialGradient(132, 292, 14, 132, 292, 128);
+          lampGlow.addColorStop(0, "rgba(255, 232, 178, 0.62)");
+          lampGlow.addColorStop(0.45, "rgba(246, 210, 142, 0.22)");
+          lampGlow.addColorStop(1, "rgba(246, 210, 142, 0)");
+          mid.fillStyle = lampGlow;
+          mid.beginPath();
+          mid.arc(132, 292, 128, 0, Math.PI * 2);
+          mid.fill();
+
+          // Matte brass lamp stem
+          mid.strokeStyle = "#9D8966";
+          mid.lineWidth = 4;
+          mid.beginPath();
+          mid.moveTo(132, 344);
+          mid.lineTo(132, 475);
+          mid.stroke();
+
+          // Warm rice-paper orb shade
+          var orbGrad = mid.createRadialGradient(120, 278, 8, 132, 292, 54);
+          orbGrad.addColorStop(0, "#FFF8E7");
+          orbGrad.addColorStop(0.65, "#F2E3C2");
+          orbGrad.addColorStop(1, "#DCC8A2");
+          mid.fillStyle = orbGrad;
+          mid.beginPath();
+          mid.arc(132, 292, 50, 0, Math.PI * 2);
+          mid.fill();
+
+          // Subtle paper lantern rib lines
+          mid.strokeStyle = "rgba(176, 152, 114, 0.22)";
+          mid.lineWidth = 1;
+          for (var r = -26; r <= 26; r += 13) {
+            mid.beginPath();
+            mid.ellipse(132, 292 + r * 0.15, 48, Math.abs(r) + 12, 0, 0, Math.PI * 2);
+            mid.stroke();
+          }
+
+          // === LAYER 3: FOREGROUND (depth 1.15m) — Calm Stylized Studio Presenter ===
+          fg.clearRect(0, 0, w, h);
+          var breath = Math.sin(tSec * 1.45) * 2.4;
+          var nodX = Math.sin(tSec * 0.72) * 3.5;
+          var nodY = Math.cos(tSec * 0.95) * 2.2 + breath * 0.5;
+          var speakLvl = state.sources.mic1.level;
+          var cx = 368 + nodX * 0.4;
+
+          // Soft oatmeal knit sweater shoulders & torso
+          var sweaterGrad = fg.createLinearGradient(cx - 170, 290, cx + 170, 475);
+          sweaterGrad.addColorStop(0, "#D9D4C7");
+          sweaterGrad.addColorStop(0.45, "#CBC5B7");
+          sweaterGrad.addColorStop(1, "#A9A495");
+          fg.fillStyle = sweaterGrad;
+          fg.beginPath();
+          fg.moveTo(cx - 178, 475);
+          fg.bezierCurveTo(cx - 168, 355 + breath, cx - 102, 308 + breath, cx - 36, 298 + breath);
+          fg.lineTo(cx + 36, 298 + breath);
+          fg.bezierCurveTo(cx + 106, 308 + breath, cx + 168, 355 + breath, cx + 182, 475);
+          fg.closePath();
+          fg.fill();
+
+          // Soft sunlit rim highlight on left shoulder
+          fg.strokeStyle = "rgba(255, 252, 240, 0.55)";
+          fg.lineWidth = 4;
+          fg.beginPath();
+          fg.moveTo(cx - 154, 425);
+          fg.quadraticCurveTo(cx - 132, 336 + breath, cx - 44, 304 + breath);
+          fg.stroke();
+
+          // Crewneck rib detail
+          fg.fillStyle = "#B8B2A3";
+          fg.beginPath();
+          fg.ellipse(cx, 304 + breath, 42, 16, 0, 0, Math.PI * 2);
+          fg.fill();
+
+          // Neck
+          fg.fillStyle = "#D7A88C";
+          fg.beginPath();
+          fg.roundRect(cx - 22, 248 + nodY * 0.6, 44, 58, 16);
+          fg.fill();
+          // Subtle chin shadow on neck
+          fg.fillStyle = "rgba(130, 86, 62, 0.16)";
+          fg.beginPath();
+          fg.ellipse(cx, 266 + nodY * 0.6, 24, 14, 0, 0, Math.PI * 2);
+          fg.fill();
+
+          // Head (with warm key light from left)
+          var headX = cx + nodX;
+          var headY = 186 + nodY;
+
+          // Back hair volume
+          fg.fillStyle = "#38332D";
+          fg.beginPath();
+          fg.ellipse(headX, headY - 8, 66, 76, 0, 0, Math.PI * 2);
+          fg.fill();
+
+          // Ears
+          fg.fillStyle = "#DFB195";
+          fg.beginPath();
+          fg.ellipse(headX - 58, headY + 10, 9, 15, -0.1, 0, Math.PI * 2);
+          fg.ellipse(headX + 58, headY + 10, 9, 15, 0.1, 0, Math.PI * 2);
+          fg.fill();
+
+          // Face oval
+          var skinGrad = fg.createRadialGradient(headX - 24, headY - 12, 10, headX + 8, headY + 6, 86);
+          skinGrad.addColorStop(0, "#F1CAB0");
+          skinGrad.addColorStop(0.58, "#E4B699");
+          skinGrad.addColorStop(1, "#CE9B7D");
+          fg.fillStyle = skinGrad;
+          fg.beginPath();
+          fg.ellipse(headX, headY + 6, 56, 70, 0, 0, Math.PI * 2);
+          fg.fill();
+
+          // Soft sculpted hair sweep on top
+          fg.fillStyle = "#38332D";
+          fg.beginPath();
+          fg.moveTo(headX - 58, headY - 8);
+          fg.bezierCurveTo(headX - 60, headY - 76, headX + 52, headY - 82, headX + 58, headY - 12);
+          fg.bezierCurveTo(headX + 32, headY - 46, headX - 16, headY - 42, headX - 58, headY - 8);
+          fg.closePath();
+          fg.fill();
+
+          // Calm eyebrows
+          fg.strokeStyle = "#4B4037";
+          fg.lineWidth = 2.6;
+          fg.lineCap = "round";
+          fg.beginPath();
+          fg.moveTo(headX - 34, headY - 8);
+          fg.quadraticCurveTo(headX - 22, headY - 13, headX - 10, headY - 9);
+          fg.moveTo(headX + 10, headY - 9);
+          fg.quadraticCurveTo(headX + 22, headY - 13, headX + 34, headY - 8);
+          fg.stroke();
+
+          // Natural gentle blink every ~4.4s
+          var blinkCycle = tSec % 4.4;
+          var isBlinking = blinkCycle > 4.22 && blinkCycle < 4.38;
+          fg.fillStyle = "#2B2825";
+          fg.strokeStyle = "#2B2825";
+          if (isBlinking) {
+            fg.lineWidth = 2.2;
+            fg.beginPath();
+            fg.moveTo(headX - 29, headY + 4);
+            fg.quadraticCurveTo(headX - 21, headY + 7, headX - 13, headY + 4);
+            fg.moveTo(headX + 13, headY + 4);
+            fg.quadraticCurveTo(headX + 21, headY + 7, headX + 29, headY + 4);
+            fg.stroke();
+          } else {
+            fg.beginPath();
+            fg.ellipse(headX - 21, headY + 4, 4.4, 4.8, 0, 0, Math.PI * 2);
+            fg.ellipse(headX + 21, headY + 4, 4.4, 4.8, 0, 0, Math.PI * 2);
+            fg.fill();
+            // Subtle catchlights from window
+            fg.fillStyle = "rgba(255, 253, 246, 0.85)";
+            fg.beginPath();
+            fg.arc(headX - 22.5, headY + 2.5, 1.5, 0, Math.PI * 2);
+            fg.arc(headX + 19.5, headY + 2.5, 1.5, 0, Math.PI * 2);
+            fg.fill();
+          }
+
+          // Minimal calm nose hint
+          fg.strokeStyle = "rgba(155, 108, 84, 0.42)";
+          fg.lineWidth = 2;
+          fg.beginPath();
+          fg.moveTo(headX, headY + 6);
+          fg.quadraticCurveTo(headX + 3, headY + 21, headX - 2, headY + 24);
+          fg.stroke();
+
+          // Warm calm smile / subtle speaking mouth movement synced to Mic 1
+          var mouthOpen = clamp(speakLvl * 5.2, 0, 4.2);
+          fg.strokeStyle = "#9D6756";
+          fg.lineWidth = 2.4;
+          fg.beginPath();
+          fg.moveTo(headX - 14, headY + 40);
+          fg.quadraticCurveTo(headX, headY + 47 + mouthOpen, headX + 14, headY + 40);
+          fg.stroke();
+          if (mouthOpen > 1.2) {
+            fg.fillStyle = "rgba(140, 82, 70, 0.35)";
+            fg.beginPath();
+            fg.ellipse(headX, headY + 42 + mouthOpen * 0.35, 9, mouthOpen * 0.65, 0, 0, Math.PI * 2);
+            fg.fill();
+          }
+
+          // Subtle studio condenser microphone entering bottom-left foreground
+          fg.save();
+          fg.strokeStyle = "#2B312C";
+          fg.lineWidth = 7;
+          fg.lineCap = "round";
+          fg.beginPath();
+          fg.moveTo(84, 475);
+          fg.lineTo(192, 396);
+          fg.stroke();
+
+          fg.translate(204, 384);
+          fg.rotate(-0.62);
+          fg.fillStyle = "#282E2A";
+          fg.beginPath();
+          fg.roundRect(-14, -26, 28, 48, 12);
+          fg.fill();
+          // Subtle sage mic status LED
+          fg.fillStyle = state.sources.mic1.muted ? "#7A837B" : state.recording ? "#CC5639" : "#4E9A70";
+          fg.beginPath();
+          fg.arc(0, 8, 2.6, 0, Math.PI * 2);
+          fg.fill();
+          fg.restore();
+
+          // === COMPOSITE DEPTH LAYERS WITH REAL OPTICAL BOKEH BLUR ===
+          comp.clearRect(0, 0, w, h);
+          var dofStrength = 4.6;
+          var layers = [
+            { c: faceLayers.bg.canvas, depth: 3.2 },
+            { c: faceLayers.mid.canvas, depth: 1.9 },
+            { c: faceLayers.fg.canvas, depth: 1.15 },
+          ];
+
+          for (var i = 0; i < layers.length; i++) {
+            var blurPx = clamp(Math.abs(layers[i].depth - cam.focusCurrent) * dofStrength, 0, 11);
+            comp.save();
+            comp.filter = blurPx > 0.25 ? "blur(" + blurPx.toFixed(2) + "px)" : "none";
+            if (i === 0 && blurPx > 0.25) {
+              // Slight overscan prevents transparent edge bleed on heavily blurred background
+              var pad = Math.ceil(blurPx * 1.8);
+              comp.drawImage(layers[i].c, -pad, -pad, w + pad * 2, h + pad * 2);
+            } else {
+              comp.drawImage(layers[i].c, 0, 0);
+            }
+            comp.restore();
+          }
+
+          applyCameraGradeAndTransform(faceCtx, faceLayers.comp.canvas, cam, tSec);
+        }
+
+        /* ----- SCENE 2: DEMO SCREEN (CRISP ANIMATED NORDIC APP WORKSPACE) ----- */
+        function renderDemoScreen(tSec) {
+          var src = state.sources.screen;
+          if (!src.visible) return;
+
+          var w = 720,
+            h = 450;
+          var ctx = screenBuffer.ctx;
+
+          // Soft Nordic desktop backdrop
+          ctx.fillStyle = "#ECEFE9";
+          ctx.fillRect(0, 0, w, h);
+
+          // Main floating app window (borderless soft tonal design)
+          ctx.fillStyle = "#FAFBF8";
+          ctx.beginPath();
+          ctx.roundRect(22, 20, w - 44, h - 40, 18);
+          ctx.fill();
+
+          // Subtle sidebar tone
+          ctx.fillStyle = "#F1F3EE";
+          ctx.beginPath();
+          ctx.roundRect(22, 20, 148, h - 40, [18, 0, 0, 18]);
+          ctx.fill();
+
+          // Window dots (soft desaturated Nordic palette)
+          var dots = ["#D68A76", "#DEC07C", "#8AB496"];
+          for (var d = 0; d < 3; d++) {
+            ctx.fillStyle = dots[d];
+            ctx.beginPath();
+            ctx.arc(46 + d * 15, 42, 4.5, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          // Sidebar nav items
+          var navItems = ["Overview", "Audio Graph", "Timeline", "Stems (4)", "Export"];
+          ctx.font = "500 12px -apple-system, BlinkMacSystemFont, sans-serif";
+          navItems.forEach(function (label, idx) {
+            var ny = 78 + idx * 32;
+            if (idx === 1) {
+              ctx.fillStyle = "#E4EAE1";
+              ctx.beginPath();
+              ctx.roundRect(34, ny - 16, 124, 26, 9);
+              ctx.fill();
+              ctx.fillStyle = "#2B5B41";
+            } else {
+              ctx.fillStyle = "#737E75";
+            }
+            ctx.fillText(label, 48, ny);
+          });
+
+          // Main Header inside Demo App
+          ctx.fillStyle = "#1D241F";
+          ctx.font = "600 17px -apple-system, BlinkMacSystemFont, sans-serif";
+          ctx.fillText("Parallel Capture Pipeline", 196, 56);
+
+          ctx.fillStyle = "#7A857C";
+          ctx.font = "400 11.5px -apple-system, BlinkMacSystemFont, sans-serif";
+          ctx.fillText("Zero-drift multitrack clock · Local WebCodecs encoder", 196, 75);
+
+          // Live Telemetry Wave Card
+          ctx.fillStyle = "#F2F4EF";
+          ctx.beginPath();
+          ctx.roundRect(196, 94, 476, 134, 14);
+          ctx.fill();
+
+          ctx.fillStyle = "#667168";
+          ctx.font = "500 11px -apple-system, BlinkMacSystemFont, sans-serif";
+          ctx.fillText("SYNCED FRAME TIMING (60.0 FPS)", 214, 118);
+
+          // Animated smooth botanical wave spline
+          ctx.save();
+          ctx.beginPath();
+          ctx.moveTo(214, 198);
+          for (var x = 0; x <= 440; x += 6) {
+            var phase = x / 52 - tSec * 2.2;
+            var y = 168 + Math.sin(phase) * 16 + Math.cos(phase * 0.55) * 9;
+            ctx.lineTo(214 + x, y);
+          }
+          ctx.lineTo(654, 212);
+          ctx.lineTo(214, 212);
+          ctx.closePath();
+          var waveFill = ctx.createLinearGradient(0, 135, 0, 215);
+          waveFill.addColorStop(0, "rgba(56, 122, 87, 0.24)");
+          waveFill.addColorStop(1, "rgba(56, 122, 87, 0.01)");
+          ctx.fillStyle = waveFill;
+          ctx.fill();
+
+          ctx.beginPath();
+          for (var x2 = 0; x2 <= 440; x2 += 6) {
+            var p2 = x2 / 52 - tSec * 2.2;
+            var y2 = 168 + Math.sin(p2) * 16 + Math.cos(p2 * 0.55) * 9;
+            if (x2 === 0) ctx.moveTo(214 + x2, y2);
+            else ctx.lineTo(214 + x2, y2);
+          }
+          ctx.strokeStyle = "#387A57";
+          ctx.lineWidth = 2.4;
+          ctx.stroke();
+          ctx.restore();
+
+          // Bottom Split: Code Editor Card + Interactive Preview Card
+          ctx.fillStyle = "#212923";
+          ctx.beginPath();
+          ctx.roundRect(196, 244, 276, 162, 14);
+          ctx.fill();
+
+          var codeLines = [
+            { c: "#8BA895", t: "// Composable stem recorder" },
+            { c: "#E6E9E2", t: "const session = studio.compose({" },
+            { c: "#DFB67A", t: '  video: ["face", "screen", "desk"],' },
+            { c: "#A3CCA8", t: '  audio: ["mic1", "system"],' },
+            { c: "#E6E9E2", t: '  clock: "sample-accurate",' },
+            { c: "#E39A84", t: '  look: "' + (state.activePreset || "custom") + '"' },
+            { c: "#E6E9E2", t: "});" },
+          ];
+
+          ctx.font = "11.5px ui-monospace, Menlo, monospace";
+          var typedProgress = (tSec * 22) % 68;
+          codeLines.forEach(function (ln, idx) {
+            var ly = 272 + idx * 19;
+            ctx.fillStyle = ln.c;
+            var text = ln.t;
+            if (idx === 5) {
+              var chars = Math.min(text.length, Math.max(8, Math.floor(typedProgress)));
+              text = text.slice(0, chars);
+            }
+            ctx.fillText(text, 214, ly);
+            if (idx === 5 && Math.floor(tSec * 2.5) % 2 === 0) {
+              var tw = ctx.measureText(text).width;
+              ctx.fillStyle = "#C4892B";
+              ctx.fillRect(216 + tw, ly - 10, 2, 12);
+            }
+          });
+
+          // Right mini metric card
+          ctx.fillStyle = "#F2F4EF";
+          ctx.beginPath();
+          ctx.roundRect(486, 244, 186, 162, 14);
+          ctx.fill();
+
+          ctx.fillStyle = "#667168";
+          ctx.font = "500 11px -apple-system, BlinkMacSystemFont, sans-serif";
+          ctx.fillText("ACTIVE TRACKS", 504, 270);
+
+          var stemCount = getActiveStemList().length;
+          ctx.fillStyle = "#1D241F";
+          ctx.font = "600 32px -apple-system, BlinkMacSystemFont, sans-serif";
+          ctx.fillText(String(stemCount), 504, 312);
+
+          ctx.fillStyle = "#387A57";
+          ctx.font = "500 11.5px -apple-system, BlinkMacSystemFont, sans-serif";
+          ctx.fillText(state.recording ? "● Writing stems" : "● Clock locked", 504, 336);
+
+          // Interactive toggle pill inside simulated demo UI
+          var demoSliderPos = 0.5 + 0.32 * Math.sin(tSec * 0.9);
+          ctx.fillStyle = "#DDE2D8";
+          ctx.beginPath();
+          ctx.roundRect(504, 362, 148, 8, 4);
+          ctx.fill();
+          ctx.fillStyle = "#387A57";
+          ctx.beginPath();
+          ctx.roundRect(504, 362, 148 * demoSliderPos, 8, 4);
+          ctx.fill();
+          ctx.fillStyle = "#FAFBF8";
+          ctx.beginPath();
+          ctx.arc(504 + 148 * demoSliderPos, 366, 7.5, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Smoothly gliding cursor in demo screen
+          var curX = 504 + 148 * demoSliderPos + Math.cos(tSec * 0.45) * 18;
+          var curY = 366 + Math.sin(tSec * 0.45) * 28 - 10;
+          ctx.save();
+          ctx.translate(curX, curY);
+          ctx.fillStyle = "#1D241F";
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(0, 15);
+          ctx.lineTo(4.2, 11.8);
+          ctx.lineTo(7.4, 17);
+          ctx.lineTo(9.8, 15.8);
+          ctx.lineTo(6.6, 10.6);
+          ctx.lineTo(11.5, 10.2);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+
+          // Blit screen with optional Flip H/V & Rotate 90°
+          screenCtx.save();
+          screenCtx.clearRect(0, 0, w, h);
+          screenCtx.translate(w / 2, h / 2);
+          if (src.rotate) {
+            screenCtx.rotate((src.rotate * Math.PI) / 180);
+            if (src.rotate === 90 || src.rotate === 270) {
+              var sc = Math.max(w / h, h / w);
+              screenCtx.scale(sc, sc);
+            }
+          }
+          screenCtx.scale(src.flipH ? -1 : 1, src.flipV ? -1 : 1);
+          screenCtx.drawImage(screenBuffer.canvas, -w / 2, -h / 2, w, h);
+          screenCtx.restore();
+        }
+
+        /* ----- SCENE 3: OVERHEAD CAMERA (NORDIC BIRCH DESK FLAT-LAY) ----- */
+        function renderOverheadCamera(tSec) {
+          var cam = state.sources.overhead;
+          if (!cam.visible) return;
+
+          cam.focusCurrent += (cam.focusTarget - cam.focusCurrent) * 0.13;
+
+          var w = 720,
+            h = 450;
+          var tbl = overheadLayers.table.ctx;
+          var mug = overheadLayers.mug.ctx;
+          var hand = overheadLayers.hand.ctx;
+          var comp = overheadLayers.comp.ctx;
+
+          // === LAYER 1: BIRCH TABLETOP & SKETCHBOOK (depth 0.69m) ===
+          var woodGrad = tbl.createLinearGradient(0, 0, w, h);
+          woodGrad.addColorStop(0, "#E9DFCC");
+          woodGrad.addColorStop(0.5, "#E2D6C0");
+          woodGrad.addColorStop(1, "#D5C6AC");
+          tbl.fillStyle = woodGrad;
+          tbl.fillRect(0, 0, w, h);
+
+          // Subtle Nordic pale wood grain curves
+          tbl.strokeStyle = "rgba(176, 152, 118, 0.16)";
+          tbl.lineWidth = 1.6;
+          for (var gy = 18; gy < h; gy += 24) {
+            tbl.beginPath();
+            tbl.moveTo(0, gy);
+            tbl.bezierCurveTo(220, gy + Math.sin(gy) * 6, 480, gy - Math.cos(gy) * 6, w, gy + 3);
+            tbl.stroke();
+          }
+
+          // Soft sunlit window diagonal band across tabletop
+          var sunShift = Math.sin(tSec * 0.25) * 10;
+          var sunBeam = tbl.createLinearGradient(80 + sunShift, 0, 520 + sunShift, 420);
+          sunBeam.addColorStop(0, "rgba(255, 250, 236, 0.34)");
+          sunBeam.addColorStop(0.55, "rgba(255, 248, 228, 0.12)");
+          sunBeam.addColorStop(1, "rgba(255, 248, 228, 0)");
+          tbl.fillStyle = sunBeam;
+          tbl.fillRect(0, 0, w, h);
+
+          // Eucalyptus sprig on left tabletop
+          tbl.save();
+          tbl.strokeStyle = "#6A816B";
+          tbl.lineWidth = 2.4;
+          tbl.beginPath();
+          tbl.moveTo(76, 388);
+          tbl.quadraticCurveTo(96, 265, 112, 118);
+          tbl.stroke();
+          tbl.fillStyle = "#738E76";
+          var euc = [
+            [88, 336, -0.6],
+            [104, 304, 0.55],
+            [90, 266, -0.5],
+            [110, 236, 0.5],
+            [96, 198, -0.45],
+            [116, 168, 0.45],
+            [106, 134, -0.25],
+          ];
+          euc.forEach(function (e) {
+            tbl.save();
+            tbl.translate(e[0], e[1]);
+            tbl.rotate(e[2]);
+            tbl.beginPath();
+            tbl.ellipse(0, 0, 15, 11, 0, 0, Math.PI * 2);
+            tbl.fill();
+            tbl.restore();
+          });
+          tbl.restore();
+
+          // Open linen sketchbook in center
+          tbl.fillStyle = "rgba(92, 78, 58, 0.13)";
+          tbl.beginPath();
+          tbl.roundRect(174, 76, 344, 314, 14);
+          tbl.fill();
+
+          // Hard linen cover edge
+          tbl.fillStyle = "#CFCBC0";
+          tbl.beginPath();
+          tbl.roundRect(168, 70, 344, 312, 12);
+          tbl.fill();
+
+          // Warm cream pages
+          tbl.fillStyle = "#F7F5EE";
+          tbl.beginPath();
+          tbl.roundRect(176, 78, 328, 296, 8);
+          tbl.fill();
+
+          // Subtle center spine crease
+          var spineGrad = tbl.createLinearGradient(328, 78, 352, 78);
+          spineGrad.addColorStop(0, "rgba(180, 174, 160, 0)");
+          spineGrad.addColorStop(0.5, "rgba(150, 144, 130, 0.22)");
+          spineGrad.addColorStop(1, "rgba(180, 174, 160, 0)");
+          tbl.fillStyle = spineGrad;
+          tbl.fillRect(328, 78, 24, 296);
+
+          // Subtle architectural dot grid
+          tbl.fillStyle = "rgba(140, 146, 134, 0.26)";
+          for (var dx = 196; dx <= 486; dx += 22) {
+            for (var dy = 100; dy <= 354; dy += 22) {
+              tbl.beginPath();
+              tbl.arc(dx, dy, 1.1, 0, Math.PI * 2);
+              tbl.fill();
+            }
+          }
+
+          // Minimalist hand-sketched UI architecture diagram on pages
+          tbl.strokeStyle = "#3C463E";
+          tbl.lineWidth = 1.8;
+          tbl.lineCap = "round";
+          tbl.lineJoin = "round";
+
+          // Left page wireframe cards
+          tbl.beginPath();
+          tbl.roundRect(198, 114, 116, 72, 10);
+          tbl.roundRect(198, 202, 52, 46, 8);
+          tbl.roundRect(262, 202, 52, 46, 8);
+          tbl.stroke();
+
+          // Gentle sage annotation circles
+          tbl.strokeStyle = "#387A57";
+          tbl.beginPath();
+          tbl.arc(224, 296, 18, 0, Math.PI * 2);
+          tbl.arc(274, 296, 14, 0, Math.PI * 2);
+          tbl.stroke();
+
+          // Right page animated flowing curve sketch
+          var drawAmt = 0.55 + 0.45 * Math.sin(tSec * 0.55);
+          tbl.strokeStyle = "#3C463E";
+          tbl.beginPath();
+          tbl.roundRect(366, 118, 118, 92, 12);
+          tbl.stroke();
+
+          tbl.strokeStyle = "#CC5639";
+          tbl.lineWidth = 2;
+          tbl.beginPath();
+          var steps = Math.floor(24 * drawAmt);
+          for (var k = 0; k <= steps; k++) {
+            var kx = 378 + k * 3.8;
+            var ky = 166 + Math.sin(k * 0.42) * 18;
+            if (k === 0) tbl.moveTo(kx, ky);
+            else tbl.lineTo(kx, ky);
+          }
+          tbl.stroke();
+
+          // Sketch notes lines
+          tbl.strokeStyle = "rgba(60, 70, 62, 0.45)";
+          tbl.lineWidth = 1.5;
+          tbl.beginPath();
+          tbl.moveTo(368, 240);
+          tbl.lineTo(466, 240);
+          tbl.moveTo(368, 260);
+          tbl.lineTo(448, 260);
+          tbl.moveTo(368, 280);
+          tbl.lineTo(458, 280);
+          tbl.stroke();
+
+          // === LAYER 2: STONEWARE MUG (depth 0.56m) ===
+          mug.clearRect(0, 0, w, h);
+          // Soft shadow beneath mug
+          mug.fillStyle = "rgba(92, 76, 56, 0.16)";
+          mug.beginPath();
+          mug.arc(592, 134, 48, 0, Math.PI * 2);
+          mug.fill();
+
+          // Handle
+          mug.strokeStyle = "#DDD7CA";
+          mug.lineWidth = 11;
+          mug.lineCap = "round";
+          mug.beginPath();
+          mug.arc(632, 122, 16, -0.9, 0.9);
+          mug.stroke();
+
+          // Ceramic rim
+          mug.fillStyle = "#EAE5DA";
+          mug.beginPath();
+          mug.arc(584, 122, 46, 0, Math.PI * 2);
+          mug.fill();
+
+          // Warm oat-latte coffee surface
+          var latGrad = mug.createRadialGradient(576, 114, 4, 584, 122, 37);
+          latGrad.addColorStop(0, "#B98E68");
+          latGrad.addColorStop(0.75, "#9A6F4B");
+          latGrad.addColorStop(1, "#845C3B");
+          mug.fillStyle = latGrad;
+          mug.beginPath();
+          mug.arc(584, 122, 36, 0, Math.PI * 2);
+          mug.fill();
+
+          // Subtle latte art heart/leaf
+          mug.fillStyle = "rgba(245, 236, 222, 0.65)";
+          mug.beginPath();
+          mug.ellipse(584, 122, 12, 7, -0.4, 0, Math.PI * 2);
+          mug.fill();
+
+          // Delicate rising steam wisps
+          mug.strokeStyle = "rgba(255, 253, 248, 0.34)";
+          mug.lineWidth = 2.5;
+          for (var st = 0; st < 2; st++) {
+            var stPhase = (tSec * 0.9 + st * 1.6) % 3.2;
+            var stAlpha = Math.sin((stPhase / 3.2) * Math.PI) * 0.36;
+            mug.strokeStyle = "rgba(255, 253, 248, " + stAlpha.toFixed(3) + ")";
+            mug.beginPath();
+            mug.moveTo(574 + st * 16, 124 - stPhase * 12);
+            mug.quadraticCurveTo(568 + st * 16 + Math.sin(tSec + st) * 8, 106 - stPhase * 14, 580 + st * 14, 88 - stPhase * 16);
+            mug.stroke();
+          }
+
+          // === LAYER 3: HOVERING STYLUS PEN (depth 0.46m) ===
+          hand.clearRect(0, 0, w, h);
+          var penX = 434 + Math.sin(tSec * 0.85) * 14;
+          var penY = 256 + Math.cos(tSec * 1.1) * 10;
+
+          // Soft cast shadow on sketchbook below stylus
+          hand.save();
+          hand.translate(penX + 18, penY + 22);
+          hand.rotate(-0.58);
+          hand.fillStyle = "rgba(60, 56, 48, 0.14)";
+          hand.beginPath();
+          hand.roundRect(-14, -7, 154, 13, 6);
+          hand.fill();
+          hand.restore();
+
+          // Matte dark forest aluminum stylus
+          hand.save();
+          hand.translate(penX, penY);
+          hand.rotate(-0.58);
+          hand.fillStyle = "#2B322D";
+          hand.beginPath();
+          hand.roundRect(0, -6, 148, 12, 6);
+          hand.fill();
+          // Brass clip accent
+          hand.fillStyle = "#C4A05C";
+          hand.beginPath();
+          hand.roundRect(96, -8, 38, 3.5, 2);
+          hand.fill();
+          // Precision nib tip
+          hand.fillStyle = "#A8AEA6";
+          hand.beginPath();
+          hand.moveTo(0, -4.5);
+          hand.lineTo(-14, 0);
+          hand.lineTo(0, 4.5);
+          hand.closePath();
+          hand.fill();
+          hand.restore();
+
+          // === COMPOSITE OVERHEAD DEPTH LAYERS ===
+          comp.clearRect(0, 0, w, h);
+          var ovDof = 16.0;
+          var ovLayers = [
+            { c: overheadLayers.table.canvas, depth: 0.69 },
+            { c: overheadLayers.mug.canvas, depth: 0.56 },
+            { c: overheadLayers.hand.canvas, depth: 0.46 },
+          ];
+          for (var j = 0; j < ovLayers.length; j++) {
+            var bpx = clamp(Math.abs(ovLayers[j].depth - cam.focusCurrent) * ovDof, 0, 10);
+            comp.save();
+            comp.filter = bpx > 0.25 ? "blur(" + bpx.toFixed(2) + "px)" : "none";
+            if (j === 0 && bpx > 0.25) {
+              var opad = Math.ceil(bpx * 1.8);
+              comp.drawImage(ovLayers[j].c, -opad, -opad, w + opad * 2, h + opad * 2);
+            } else {
+              comp.drawImage(ovLayers[j].c, 0, 0);
+            }
+            comp.restore();
+          }
+
+          applyCameraGradeAndTransform(overheadCtx, overheadLayers.comp.canvas, cam, tSec);
+        }
+
+        /* =====================================================================
+     GLOBAL EVENT LISTENERS
+     ===================================================================== */
+        function setupEvents() {
+          // Smart-Look Presets
+          document.querySelectorAll(".preset-btn").forEach(function (btn) {
+            btn.addEventListener("click", function () {
+              applySmartLookPreset(btn.getAttribute("data-preset"));
+            });
+          });
+
+          // Quick visual source toggle chips in dock
+          document.querySelectorAll("[data-toggle-visual]").forEach(function (chip) {
+            chip.addEventListener("click", function () {
+              var id = chip.getAttribute("data-toggle-visual");
+              var src = state.sources[id];
+              src.visible = !src.visible;
+              if (src.visible) src.armed = true;
+              updateStageLayout();
+              if (state.drawerOpen) renderDrawer();
+            });
+          });
+
+          // Drawer tabs
+          document.querySelectorAll("[data-drawer-tab]").forEach(function (tab) {
+            tab.addEventListener("click", function () {
+              openDrawerFor(tab.getAttribute("data-drawer-tab"));
+            });
+          });
+
+          // Drawer open/close & reset
+          dom.tuneDrawerBtn.addEventListener("click", toggleDrawer);
+          dom.drawerCloseBtn.addEventListener("click", closeDrawer);
+          dom.drawerResetBtn.addEventListener("click", function () {
+            var src = state.sources[state.selectedSource];
+            if (src.type === "camera") {
+              src.focusMode = "auto";
+              src.focusTarget = src.id === "face" ? 1.15 : 0.68;
+              src.exposure = 0.0;
+              src.iso = 400;
+              src.kelvin = 5300;
+              src.contrast = 1.02;
+              src.saturation = 1.0;
+              src.flipH = false;
+              src.flipV = false;
+              src.rotate = 0;
+              src.armed = true;
+            } else if (src.type === "mic") {
+              src.gainDb = src.id === "mic1" ? 0.0 : -3.0;
+              src.nr = true;
+              src.aec = true;
+              src.agc = src.id === "mic2";
+              src.monitor = false;
+            } else if (src.type === "screen") {
+              src.flipH = false;
+              src.flipV = false;
+              src.rotate = 0;
+              src.armed = true;
+            } else if (src.type === "system") {
+              src.gainDb = -2.0;
+              src.enabled = true;
+              src.muted = false;
+              src.restrictOwn = true;
+              src.splitTrack = false;
+              src.monitor = false;
+            }
+            renderDrawer();
+            updateStageLayout();
+            showToast("Reset " + src.name + " to studio defaults");
+          });
+
+          // Record / Stop & Snap Photo
+          dom.recordBtn.addEventListener("click", toggleRecording);
+          dom.snapBtn.addEventListener("click", snapStillPhoto);
+
+          // Photo & Stems floating sheets
+          dom.photoTrayPill.addEventListener("click", function () {
+            dom.stemsSheet.classList.remove("is-open");
+            if (dom.photoSheet.classList.contains("is-open")) {
+              dom.photoSheet.classList.remove("is-open");
+            } else {
+              renderPhotoSheet();
+              dom.photoSheet.classList.add("is-open");
+            }
+          });
+          dom.closePhotoSheet.addEventListener("click", function () {
+            dom.photoSheet.classList.remove("is-open");
+          });
+
+          dom.stemsTrayPill.addEventListener("click", function () {
+            if (dom.stemsSheet.classList.contains("is-open")) {
+              dom.stemsSheet.classList.remove("is-open");
+            } else {
+              openStemsSheet();
+            }
+          });
+          dom.closeStemsSheet.addEventListener("click", function () {
+            dom.stemsSheet.classList.remove("is-open");
+          });
+          dom.clearStemsBtn.addEventListener("click", function () {
+            dom.stemsSheet.classList.remove("is-open");
+          });
+          dom.exportAllStemsBtn.addEventListener("click", exportTakeManifest);
+
+          // Calm keyboard shortcuts
+          window.addEventListener("keydown", function (e) {
+            if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) return;
+            var k = e.key.toLowerCase();
+            if (k === "r") {
+              e.preventDefault();
+              toggleRecording();
+            } else if (k === "p") {
+              e.preventDefault();
+              snapStillPhoto();
+            } else if (k === "t") {
+              e.preventDefault();
+              toggleDrawer();
+            } else if (k === "1" || k === "2" || k === "3") {
+              var map = { 1: "face", 2: "screen", 3: "overhead" };
+              var id = map[k];
+              state.sources[id].visible = !state.sources[id].visible;
+              if (state.sources[id].visible) state.sources[id].armed = true;
+              updateStageLayout();
+            } else if (k === "escape") {
+              closeDrawer();
+              dom.photoSheet.classList.remove("is-open");
+              dom.stemsSheet.classList.remove("is-open");
+            }
+          });
+        }
+
+        /* =====================================================================
+     MAIN ANIMATION LOOP
+     ===================================================================== */
+        var lastTimecodeSec = -1;
+
+        function tick(now) {
+          var tSec = now * 0.001;
+
+          stepPresetTween(now);
+          stepAudioSimulation(tSec);
+
+          if (state.recording) {
+            state.recordElapsedSec = (now - state.recordStartMs) / 1000;
+            var wholeSec = Math.floor(state.recordElapsedSec);
+            if (wholeSec !== lastTimecodeSec) {
+              lastTimecodeSec = wholeSec;
+              updateHeaderStatus();
+            }
+          } else {
+            lastTimecodeSec = -1;
+          }
+
+          renderFaceCamera(tSec);
+          renderDemoScreen(tSec);
+          renderOverheadCamera(tSec);
+
+          requestAnimationFrame(tick);
+        }
+
+        /* =====================================================================
+     INITIALIZATION
+     ===================================================================== */
+        setupStageDirectManipulation();
+        setupAcousticBubbles();
+        setupEvents();
+        updateStageLayout();
+        requestAnimationFrame(tick);
+      })();
+    </script>
+  </body>
+</html>

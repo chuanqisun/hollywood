@@ -1,0 +1,4605 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>07 — Split Lens · Optical 18% Grey Studio</title>
+    <style>
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+
+      :root {
+        /* Color-neutral 18% middle-grey & matte calibration palette */
+        --grey-stage: #2a2a2d;
+        --grey-matte: #202023;
+        --grey-deep: #18181b;
+        --grey-well: #141417;
+        --grey-step: #323236;
+        --grey-hover: #3b3b41;
+        --grey-active: #46464d;
+
+        --ink-primary: #f2f2f4;
+        --ink-secondary: #92929a;
+        --ink-muted: #64646c;
+        --ink-hairline: rgba(242, 242, 244, 0.08);
+        --ink-tick: rgba(242, 242, 244, 0.24);
+        --ink-tick-major: rgba(242, 242, 244, 0.56);
+
+        /* Functional optical signals only */
+        --signal-rec: #e83a3a;
+        --signal-armed: #38c172;
+        --signal-warn: #e5a93b;
+        --kelvin-warm: #ff9f43;
+        --kelvin-cool: #74b9ff;
+
+        --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        --font-mono: "SF Mono", ui-monospace, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      }
+
+      html,
+      body {
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: var(--grey-stage);
+        color: var(--ink-primary);
+        font-family: var(--font-sans);
+        font-size: 12px;
+        line-height: 1.3;
+        -webkit-font-smoothing: antialiased;
+        -moz-osx-font-smoothing: grayscale;
+      }
+
+      /* ==================== APP SHELL ==================== */
+      .app {
+        display: flex;
+        flex-direction: column;
+        width: 100vw;
+        height: 100vh;
+        overflow: hidden;
+        background: var(--grey-stage);
+      }
+
+      /* ==================== SLIM TOP BAR (40px) ==================== */
+      .topbar {
+        height: 40px;
+        flex: 0 0 40px;
+        background: var(--grey-matte);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0 12px;
+        gap: 10px;
+        position: relative;
+        z-index: 30;
+      }
+
+      .topbar-group {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        min-width: 0;
+      }
+
+      .back-link {
+        color: var(--ink-secondary);
+        text-decoration: none;
+        font-size: 11px;
+        font-weight: 500;
+        letter-spacing: 0.02em;
+        padding: 4px 7px;
+        border-radius: 3px;
+        transition:
+          color 0.14s ease,
+          background 0.14s ease;
+        white-space: nowrap;
+      }
+
+      .back-link:hover {
+        color: var(--ink-primary);
+        background: rgba(255, 255, 255, 0.05);
+      }
+
+      .bar-sep {
+        width: 1px;
+        height: 14px;
+        background: var(--ink-hairline);
+        flex-shrink: 0;
+        margin: 0 2px;
+      }
+
+      /* Source Tabs */
+      .source-tabs {
+        display: flex;
+        align-items: center;
+        gap: 2px;
+      }
+
+      .source-tab {
+        appearance: none;
+        border: none;
+        background: transparent;
+        color: var(--ink-secondary);
+        font-family: var(--font-sans);
+        font-size: 10.5px;
+        font-weight: 600;
+        letter-spacing: 0.06em;
+        padding: 0 9px;
+        height: 26px;
+        border-radius: 3px;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        transition:
+          color 0.14s ease,
+          background 0.14s ease;
+        white-space: nowrap;
+        position: relative;
+      }
+
+      .source-tab:hover {
+        color: var(--ink-primary);
+        background: rgba(255, 255, 255, 0.04);
+      }
+
+      .source-tab.active {
+        color: var(--ink-primary);
+        background: var(--grey-step);
+      }
+
+      .source-tab.active::after {
+        content: "";
+        position: absolute;
+        left: 8px;
+        right: 8px;
+        bottom: -7px;
+        height: 1.5px;
+        background: var(--ink-primary);
+      }
+
+      .tally-dot {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: var(--ink-muted);
+        flex-shrink: 0;
+        transition:
+          background 0.15s ease,
+          transform 0.15s ease;
+      }
+
+      .tally-dot.armed {
+        background: var(--signal-armed);
+      }
+
+      .tally-dot.recording {
+        background: var(--signal-rec);
+        animation: tallyPulse 1.1s ease-in-out infinite;
+      }
+
+      @keyframes tallyPulse {
+        0%,
+        100% {
+          opacity: 1;
+          transform: scale(1);
+        }
+        50% {
+          opacity: 0.35;
+          transform: scale(0.85);
+        }
+      }
+
+      /* Optical View Toggles */
+      .bar-toggle {
+        appearance: none;
+        border: none;
+        background: transparent;
+        color: var(--ink-secondary);
+        font-family: var(--font-sans);
+        font-size: 10.5px;
+        font-weight: 600;
+        letter-spacing: 0.055em;
+        padding: 0 9px;
+        height: 24px;
+        border-radius: 3px;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        transition:
+          background 0.14s ease,
+          color 0.14s ease;
+        white-space: nowrap;
+      }
+
+      .bar-toggle:hover {
+        background: rgba(255, 255, 255, 0.05);
+        color: var(--ink-primary);
+      }
+
+      .bar-toggle.active {
+        background: var(--grey-step);
+        color: var(--ink-primary);
+      }
+
+      .bar-toggle .tag-dim {
+        color: var(--ink-muted);
+        font-weight: 500;
+        font-family: var(--font-mono);
+        font-size: 9.5px;
+      }
+
+      .bar-toggle.active .tag-dim {
+        color: var(--ink-secondary);
+      }
+
+      /* Timecode & Transport */
+      .timecode {
+        font-family: var(--font-mono);
+        font-variant-numeric: tabular-nums;
+        font-size: 12px;
+        font-weight: 500;
+        letter-spacing: 0.06em;
+        color: var(--ink-secondary);
+        padding: 0 6px;
+        min-width: 88px;
+        text-align: center;
+        transition: color 0.15s ease;
+      }
+
+      .timecode.recording {
+        color: var(--ink-primary);
+      }
+
+      .rec-btn {
+        appearance: none;
+        border: none;
+        background: rgba(232, 58, 58, 0.14);
+        color: #f8d6d6;
+        font-family: var(--font-sans);
+        font-size: 10.5px;
+        font-weight: 700;
+        letter-spacing: 0.07em;
+        height: 26px;
+        padding: 0 11px;
+        border-radius: 3px;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        transition:
+          background 0.14s ease,
+          color 0.14s ease;
+        white-space: nowrap;
+      }
+
+      .rec-btn:hover {
+        background: rgba(232, 58, 58, 0.24);
+        color: #ffffff;
+      }
+
+      .rec-btn.recording {
+        background: var(--signal-rec);
+        color: #ffffff;
+      }
+
+      .rec-btn .rec-glyph {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--signal-rec);
+        flex-shrink: 0;
+      }
+
+      .rec-btn.recording .rec-glyph {
+        border-radius: 1.5px;
+        background: #ffffff;
+      }
+
+      .still-btn {
+        appearance: none;
+        border: none;
+        background: var(--grey-step);
+        color: var(--ink-primary);
+        font-family: var(--font-sans);
+        font-size: 10.5px;
+        font-weight: 600;
+        letter-spacing: 0.06em;
+        height: 26px;
+        padding: 0 10px;
+        border-radius: 3px;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        transition: background 0.14s ease;
+        white-space: nowrap;
+      }
+
+      .still-btn:hover {
+        background: var(--grey-hover);
+      }
+
+      .still-btn:active {
+        background: var(--grey-active);
+      }
+
+      .tray-btn {
+        appearance: none;
+        border: none;
+        background: transparent;
+        color: var(--ink-secondary);
+        font-family: var(--font-mono);
+        font-size: 10.5px;
+        font-weight: 500;
+        height: 26px;
+        padding: 0 8px;
+        border-radius: 3px;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        transition:
+          background 0.14s ease,
+          color 0.14s ease;
+        white-space: nowrap;
+      }
+
+      .tray-btn:hover,
+      .tray-btn.active {
+        background: var(--grey-step);
+        color: var(--ink-primary);
+      }
+
+      .tray-count {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 16px;
+        height: 15px;
+        padding: 0 4px;
+        border-radius: 2px;
+        background: rgba(255, 255, 255, 0.08);
+        color: var(--ink-primary);
+        font-size: 9.5px;
+      }
+
+      .tray-btn.pulse .tray-count {
+        background: var(--signal-armed);
+        color: #111;
+      }
+
+      /* ==================== MAIN WORKSPACE ==================== */
+      .workspace {
+        flex: 1 1 auto;
+        min-height: 0;
+        display: flex;
+        width: 100%;
+        position: relative;
+        overflow: hidden;
+      }
+
+      /* ==================== OPTICAL STAGE (LEFT ~72%) ==================== */
+      .stage-wrap {
+        flex: 1 1 72%;
+        min-width: 0;
+        height: 100%;
+        background: var(--grey-stage);
+        position: relative;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        overflow: hidden;
+      }
+
+      /* Single-feed optical viewport */
+      .optical-viewport {
+        position: relative;
+        width: 100%;
+        height: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        overflow: hidden;
+      }
+
+      .stage-canvas-frame {
+        position: relative;
+        width: 100%;
+        height: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 18px 20px 44px 20px;
+      }
+
+      .canvas-box {
+        position: relative;
+        width: 100%;
+        height: 100%;
+        background: var(--grey-deep);
+        overflow: hidden;
+      }
+
+      #stageCanvas {
+        width: 100%;
+        height: 100%;
+        display: block;
+      }
+
+      /* Shutter flash veil */
+      .shutter-flash {
+        position: absolute;
+        inset: 0;
+        background: #ffffff;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 0.22s ease-out;
+        z-index: 15;
+      }
+
+      .shutter-flash.flash {
+        opacity: 0.72;
+        transition: none;
+      }
+
+      /* Rule of Thirds optical overlay */
+      .thirds-overlay {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        opacity: 0;
+        transition: opacity 0.16s ease;
+        z-index: 6;
+      }
+
+      .thirds-overlay.visible {
+        opacity: 1;
+      }
+
+      .thirds-line-v {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        width: 1px;
+        background: rgba(242, 242, 244, 0.22);
+      }
+
+      .thirds-line-h {
+        position: absolute;
+        left: 0;
+        right: 0;
+        height: 1px;
+        background: rgba(242, 242, 244, 0.22);
+      }
+
+      .center-reticle {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        width: 18px;
+        height: 18px;
+        transform: translate(-50%, -50%);
+      }
+
+      .center-reticle::before,
+      .center-reticle::after {
+        content: "";
+        position: absolute;
+        background: rgba(242, 242, 244, 0.36);
+      }
+
+      .center-reticle::before {
+        left: 50%;
+        top: 0;
+        width: 1px;
+        height: 100%;
+        transform: translateX(-50%);
+      }
+
+      .center-reticle::after {
+        top: 50%;
+        left: 0;
+        height: 1px;
+        width: 100%;
+        transform: translateY(-50%);
+      }
+
+      /* Interactive Split-Wipe Curtain */
+      .split-curtain {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        z-index: 10;
+        display: none;
+      }
+
+      .split-curtain.visible {
+        display: block;
+      }
+
+      .split-hairline {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        width: 2px;
+        background: linear-gradient(
+          90deg,
+          rgba(20, 20, 23, 0.55) 0%,
+          rgba(20, 20, 23, 0.55) 50%,
+          rgba(242, 242, 244, 0.92) 50%,
+          rgba(242, 242, 244, 0.92) 100%
+        );
+        transform: translateX(-1px);
+        pointer-events: none;
+      }
+
+      .split-hitarea {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        width: 34px;
+        transform: translateX(-50%);
+        cursor: ew-resize;
+        pointer-events: auto;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      .split-reticle {
+        width: 26px;
+        height: 26px;
+        border-radius: 50%;
+        background: rgba(24, 24, 27, 0.72);
+        backdrop-filter: blur(8px);
+        -webkit-backdrop-filter: blur(8px);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 5px;
+        color: var(--ink-primary);
+        font-size: 9px;
+        transition:
+          transform 0.12s ease,
+          background 0.12s ease;
+      }
+
+      .split-hitarea:hover .split-reticle,
+      .split-hitarea.dragging .split-reticle {
+        background: rgba(32, 32, 35, 0.92);
+        transform: scale(1.08);
+      }
+
+      .split-chevron {
+        width: 5px;
+        height: 5px;
+        border-top: 1.25px solid var(--ink-primary);
+        border-right: 1.25px solid var(--ink-primary);
+      }
+
+      .split-chevron.left {
+        transform: rotate(-135deg);
+        margin-left: 2px;
+      }
+
+      .split-chevron.right {
+        transform: rotate(45deg);
+        margin-right: 2px;
+      }
+
+      .split-badge {
+        position: absolute;
+        top: 12px;
+        padding: 4px 8px;
+        background: rgba(20, 20, 23, 0.72);
+        backdrop-filter: blur(8px);
+        -webkit-backdrop-filter: blur(8px);
+        border-radius: 2px;
+        font-family: var(--font-mono);
+        font-size: 9.5px;
+        letter-spacing: 0.08em;
+        color: var(--ink-secondary);
+        pointer-events: none;
+        white-space: nowrap;
+      }
+
+      .split-badge.raw {
+        left: 12px;
+      }
+
+      .split-badge.tuned {
+        right: 12px;
+        color: var(--ink-primary);
+      }
+
+      .split-badge .badge-sub {
+        color: var(--ink-secondary);
+        margin-left: 6px;
+      }
+
+      /* ALL FEEDS Multi-Up Optical Grid */
+      .all-feeds-grid {
+        display: none;
+        width: 100%;
+        height: 100%;
+        padding: 16px 20px 46px 20px;
+        gap: 10px;
+        grid-template-columns: 1.55fr 1fr;
+        grid-template-rows: 1fr 1fr;
+      }
+
+      .all-feeds-grid.visible {
+        display: grid;
+      }
+
+      .feed-tile {
+        position: relative;
+        background: var(--grey-deep);
+        overflow: hidden;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      .feed-tile.primary {
+        grid-row: 1 / span 2;
+      }
+
+      .feed-tile canvas {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+      }
+
+      .feed-tile::before {
+        content: "";
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 2px;
+        background: transparent;
+        z-index: 5;
+        transition: background 0.14s ease;
+      }
+
+      .feed-tile.selected::before {
+        background: var(--ink-primary);
+      }
+
+      .feed-tile-hud {
+        position: absolute;
+        top: 10px;
+        left: 10px;
+        right: 10px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        pointer-events: none;
+        z-index: 4;
+      }
+
+      .tile-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 3px 8px;
+        border-radius: 2px;
+        background: rgba(20, 20, 23, 0.72);
+        backdrop-filter: blur(8px);
+        font-family: var(--font-mono);
+        font-size: 9.5px;
+        letter-spacing: 0.06em;
+        color: var(--ink-primary);
+      }
+
+      .tile-pill.muted {
+        color: var(--ink-secondary);
+      }
+
+      .tile-bottom-hud {
+        position: absolute;
+        bottom: 10px;
+        left: 10px;
+        right: 10px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        z-index: 4;
+      }
+
+      .tile-action {
+        appearance: none;
+        border: none;
+        background: rgba(20, 20, 23, 0.74);
+        backdrop-filter: blur(8px);
+        color: var(--ink-secondary);
+        font-family: var(--font-mono);
+        font-size: 9.5px;
+        letter-spacing: 0.05em;
+        padding: 3px 7px;
+        border-radius: 2px;
+        cursor: pointer;
+        transition:
+          color 0.12s ease,
+          background 0.12s ease;
+      }
+
+      .tile-action:hover {
+        color: var(--ink-primary);
+        background: rgba(42, 42, 45, 0.92);
+      }
+
+      .tile-action.armed {
+        color: var(--signal-armed);
+      }
+
+      .tile-action.recording {
+        color: var(--signal-rec);
+      }
+
+      /* Bottom Floating Stage Bar (Readout left + Geometry pills right) */
+      .stage-footer {
+        position: absolute;
+        left: 20px;
+        right: 20px;
+        bottom: 10px;
+        height: 26px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        z-index: 12;
+        pointer-events: none;
+      }
+
+      .stage-readout,
+      .geometry-pills {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        pointer-events: auto;
+      }
+
+      .sensor-spec {
+        font-family: var(--font-mono);
+        font-size: 10px;
+        letter-spacing: 0.05em;
+        color: var(--ink-secondary);
+        white-space: nowrap;
+      }
+
+      .ffmpeg-tag {
+        font-family: var(--font-mono);
+        font-size: 10px;
+        color: var(--ink-muted);
+        background: rgba(20, 20, 23, 0.52);
+        padding: 3px 7px;
+        border-radius: 2px;
+        white-space: nowrap;
+        transition: color 0.15s ease;
+      }
+
+      .ffmpeg-tag.active {
+        color: var(--ink-primary);
+        background: rgba(20, 20, 23, 0.78);
+      }
+
+      .arm-stage-btn {
+        appearance: none;
+        border: none;
+        background: rgba(20, 20, 23, 0.56);
+        color: var(--ink-secondary);
+        font-family: var(--font-mono);
+        font-size: 9.5px;
+        letter-spacing: 0.06em;
+        height: 22px;
+        padding: 0 8px;
+        border-radius: 2px;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        transition:
+          background 0.12s ease,
+          color 0.12s ease;
+      }
+
+      .arm-stage-btn:hover {
+        background: rgba(20, 20, 23, 0.85);
+        color: var(--ink-primary);
+      }
+
+      .arm-stage-btn.armed {
+        color: var(--signal-armed);
+      }
+
+      .arm-stage-btn.recording {
+        color: var(--signal-rec);
+      }
+
+      .geo-pill {
+        appearance: none;
+        border: none;
+        background: rgba(20, 20, 23, 0.56);
+        color: var(--ink-secondary);
+        font-family: var(--font-sans);
+        font-size: 10.5px;
+        font-weight: 500;
+        height: 22px;
+        padding: 0 8px;
+        border-radius: 2px;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        transition:
+          background 0.12s ease,
+          color 0.12s ease;
+        white-space: nowrap;
+      }
+
+      .geo-pill:hover {
+        background: rgba(20, 20, 23, 0.86);
+        color: var(--ink-primary);
+      }
+
+      .geo-pill.active {
+        background: var(--grey-active);
+        color: var(--ink-primary);
+      }
+
+      .geo-pill.reset {
+        color: var(--ink-muted);
+      }
+
+      .geo-pill.reset:hover {
+        color: var(--ink-primary);
+      }
+
+      /* Live Parallel Stems Recording HUD */
+      .live-stems-hud {
+        position: absolute;
+        top: 12px;
+        left: 50%;
+        transform: translateX(-50%);
+        display: none;
+        align-items: center;
+        gap: 10px;
+        padding: 4px 12px;
+        border-radius: 2px;
+        background: rgba(20, 20, 23, 0.82);
+        backdrop-filter: blur(8px);
+        -webkit-backdrop-filter: blur(8px);
+        font-family: var(--font-mono);
+        font-size: 9.5px;
+        letter-spacing: 0.04em;
+        color: var(--ink-secondary);
+        z-index: 14;
+        pointer-events: none;
+        white-space: nowrap;
+      }
+
+      .live-stems-hud.visible {
+        display: inline-flex;
+      }
+
+      .stem-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+      }
+
+      .stem-chip strong {
+        color: var(--ink-primary);
+        font-weight: 500;
+      }
+
+      /* ==================== RIGHT OPTICAL RAIL (~28%) ==================== */
+      .optical-rail {
+        width: clamp(324px, 28%, 404px);
+        flex: 0 0 auto;
+        height: 100%;
+        background: var(--grey-matte);
+        display: flex;
+        flex-direction: column;
+        overflow-y: auto;
+        overflow-x: hidden;
+        scrollbar-width: thin;
+        scrollbar-color: var(--grey-step) transparent;
+      }
+
+      .optical-rail::-webkit-scrollbar {
+        width: 4px;
+      }
+
+      .optical-rail::-webkit-scrollbar-thumb {
+        background: var(--grey-step);
+        border-radius: 2px;
+      }
+
+      /* Rail Sections — ZERO boxes, ZERO borders, pure tonal & typographic hierarchy */
+      .rail-section {
+        padding: 12px 16px;
+        position: relative;
+      }
+
+      .rail-section + .rail-section::before {
+        content: "";
+        position: absolute;
+        top: 0;
+        left: 16px;
+        right: 16px;
+        height: 1px;
+        background: rgba(242, 242, 244, 0.05);
+      }
+
+      .rail-section.scope-section {
+        padding: 10px 16px 12px 16px;
+      }
+
+      .rail-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 8px;
+        gap: 8px;
+      }
+
+      .rail-label-group {
+        display: flex;
+        align-items: baseline;
+        gap: 8px;
+      }
+
+      .rail-title {
+        font-size: 9.5px;
+        font-weight: 700;
+        letter-spacing: 0.11em;
+        color: var(--ink-secondary);
+        text-transform: uppercase;
+      }
+
+      .rail-value {
+        font-family: var(--font-mono);
+        font-variant-numeric: tabular-nums;
+        font-size: 11.5px;
+        font-weight: 500;
+        color: var(--ink-primary);
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+      }
+
+      .kelvin-swatch {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        display: inline-block;
+        background: #ffffff;
+      }
+
+      .focus-lock-badge {
+        font-family: var(--font-mono);
+        font-size: 9px;
+        letter-spacing: 0.06em;
+        color: var(--ink-muted);
+        transition: color 0.14s ease;
+      }
+
+      .focus-lock-badge.locked {
+        color: var(--signal-armed);
+      }
+
+      .rail-controls-inline {
+        display: flex;
+        align-items: center;
+        gap: 3px;
+      }
+
+      .micro-btn {
+        appearance: none;
+        border: none;
+        background: transparent;
+        color: var(--ink-muted);
+        font-family: var(--font-mono);
+        font-size: 9.5px;
+        font-weight: 600;
+        letter-spacing: 0.06em;
+        padding: 2px 6px;
+        border-radius: 2px;
+        cursor: pointer;
+        transition:
+          color 0.12s ease,
+          background 0.12s ease;
+      }
+
+      .micro-btn:hover {
+        color: var(--ink-primary);
+        background: rgba(255, 255, 255, 0.05);
+      }
+
+      .micro-btn.active {
+        color: var(--ink-primary);
+        background: var(--grey-step);
+      }
+
+      .micro-btn.armed {
+        color: var(--signal-armed);
+        background: rgba(56, 193, 114, 0.12);
+      }
+
+      .micro-btn.recording {
+        color: var(--signal-rec);
+        background: rgba(232, 58, 58, 0.16);
+      }
+
+      /* ==================== LIVE WAVEFORM SCOPE ==================== */
+      .scope-well {
+        position: relative;
+        width: 100%;
+        height: 68px;
+        background: var(--grey-well);
+        border-radius: 2px;
+        overflow: hidden;
+      }
+
+      #scopeCanvas {
+        width: 100%;
+        height: 100%;
+        display: block;
+      }
+
+      .scope-ire-labels {
+        position: absolute;
+        top: 3px;
+        bottom: 3px;
+        left: 5px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        pointer-events: none;
+        font-family: var(--font-mono);
+        font-size: 8px;
+        color: rgba(146, 146, 154, 0.55);
+      }
+
+      .scope-stats {
+        position: absolute;
+        top: 4px;
+        right: 6px;
+        font-family: var(--font-mono);
+        font-size: 8.5px;
+        color: rgba(242, 242, 244, 0.58);
+        pointer-events: none;
+      }
+
+      /* ==================== KELVIN SPECTRUM STRIP ==================== */
+      .kelvin-strip-wrap {
+        position: relative;
+        padding-top: 3px;
+        cursor: ew-resize;
+        touch-action: none;
+      }
+
+      .kelvin-bar {
+        position: relative;
+        height: 24px;
+        width: 100%;
+        border-radius: 2px;
+        background: linear-gradient(90deg, #ff9f43 0%, #ffc478 18%, #ffe6c2 36%, #ffffff 49.1%, #d9ecff 68%, #9fd0ff 84%, #74b9ff 100%);
+        overflow: visible;
+      }
+
+      /* Subtle neutral center tick at 5600K */
+      .kelvin-neutral-mark {
+        position: absolute;
+        left: 49.12%;
+        top: -3px;
+        bottom: -3px;
+        width: 1px;
+        background: rgba(24, 24, 27, 0.45);
+        pointer-events: none;
+      }
+
+      .optical-needle {
+        position: absolute;
+        top: -4px;
+        bottom: -4px;
+        width: 2px;
+        background: #ffffff;
+        transform: translateX(-50%);
+        pointer-events: none;
+      }
+
+      .optical-needle.dark-framed {
+        width: 4px;
+        background: #141417;
+      }
+
+      .optical-needle.dark-framed::after {
+        content: "";
+        position: absolute;
+        top: 1px;
+        bottom: 1px;
+        left: 1px;
+        right: 1px;
+        background: #ffffff;
+      }
+
+      .optical-needle::before {
+        content: "";
+        position: absolute;
+        top: -4px;
+        left: 50%;
+        transform: translateX(-50%);
+        border-left: 3.5px solid transparent;
+        border-right: 3.5px solid transparent;
+        border-top: 4px solid var(--ink-primary);
+      }
+
+      .scale-legend {
+        display: flex;
+        justify-content: space-between;
+        margin-top: 6px;
+        font-family: var(--font-mono);
+        font-size: 9px;
+        color: var(--ink-muted);
+        letter-spacing: 0.02em;
+      }
+
+      .scale-legend .mid-mark {
+        color: var(--ink-secondary);
+      }
+
+      /* ==================== EXPOSURE EV RULER ==================== */
+      .ev-ruler-wrap {
+        position: relative;
+        height: 36px;
+        background: var(--grey-well);
+        border-radius: 2px;
+        cursor: ew-resize;
+        touch-action: none;
+        overflow: hidden;
+      }
+
+      .ev-fill {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        background: rgba(242, 242, 244, 0.11);
+        pointer-events: none;
+      }
+
+      .ev-ticks {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+      }
+
+      .ev-tick {
+        position: absolute;
+        top: 0;
+        width: 1px;
+        transform: translateX(-0.5px);
+        background: var(--ink-tick);
+      }
+
+      .ev-tick.major {
+        height: 15px;
+        background: var(--ink-tick-major);
+      }
+
+      .ev-tick.zero {
+        height: 18px;
+        background: var(--ink-primary);
+      }
+
+      .ev-tick.half {
+        height: 10px;
+      }
+
+      .ev-tick.third {
+        height: 6px;
+        background: rgba(242, 242, 244, 0.15);
+      }
+
+      .ev-num {
+        position: absolute;
+        bottom: 4px;
+        transform: translateX(-50%);
+        font-family: var(--font-mono);
+        font-size: 9px;
+        color: var(--ink-muted);
+        pointer-events: none;
+      }
+
+      .ev-num.zero {
+        color: var(--ink-secondary);
+        font-weight: 600;
+      }
+
+      .ev-zero-detent {
+        position: absolute;
+        left: 50%;
+        top: 2px;
+        width: 5px;
+        height: 5px;
+        transform: translateX(-50%) rotate(45deg);
+        background: rgba(242, 242, 244, 0.25);
+        pointer-events: none;
+        transition:
+          background 0.12s ease,
+          transform 0.12s ease;
+      }
+
+      .ev-zero-detent.snapped {
+        background: var(--ink-primary);
+        transform: translateX(-50%) rotate(45deg) scale(1.25);
+      }
+
+      .ruler-needle {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        width: 1.5px;
+        background: var(--ink-primary);
+        transform: translateX(-50%);
+        pointer-events: none;
+      }
+
+      .ruler-needle::before {
+        content: "";
+        position: absolute;
+        top: 0;
+        left: 50%;
+        transform: translateX(-50%);
+        border-left: 4px solid transparent;
+        border-right: 4px solid transparent;
+        border-top: 5px solid var(--ink-primary);
+      }
+
+      /* ==================== FOCUS DISTANCE SCALE ==================== */
+      .focus-scale-wrap {
+        position: relative;
+        height: 36px;
+        background: var(--grey-well);
+        border-radius: 2px;
+        cursor: ew-resize;
+        touch-action: none;
+        overflow: hidden;
+      }
+
+      .focus-dof-band {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        background: rgba(242, 242, 244, 0.08);
+        pointer-events: none;
+      }
+
+      .focus-target-pip {
+        position: absolute;
+        bottom: 18px;
+        width: 4px;
+        height: 4px;
+        border-radius: 50%;
+        background: rgba(56, 193, 114, 0.72);
+        transform: translateX(-50%);
+        pointer-events: none;
+      }
+
+      .focus-mark-line {
+        position: absolute;
+        top: 0;
+        width: 1px;
+        height: 12px;
+        background: var(--ink-tick-major);
+        transform: translateX(-0.5px);
+        pointer-events: none;
+      }
+
+      .focus-mark-sub {
+        position: absolute;
+        top: 0;
+        width: 1px;
+        height: 6px;
+        background: rgba(242, 242, 244, 0.16);
+        transform: translateX(-0.5px);
+        pointer-events: none;
+      }
+
+      .focus-mark-label {
+        position: absolute;
+        bottom: 4px;
+        transform: translateX(-50%);
+        font-family: var(--font-mono);
+        font-size: 9px;
+        color: var(--ink-muted);
+        pointer-events: none;
+      }
+
+      /* ==================== ISO & SHUTTER PHOTOGRAPHIC STOPS ==================== */
+      .stops-group {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      .stop-row {
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+      }
+
+      .stop-row-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+
+      .stop-sub-note {
+        font-family: var(--font-mono);
+        font-size: 9.5px;
+        color: var(--ink-muted);
+      }
+
+      .stop-strip {
+        display: grid;
+        background: var(--grey-well);
+        border-radius: 2px;
+        padding: 2px;
+        gap: 2px;
+        cursor: ew-resize;
+        touch-action: none;
+      }
+
+      .stop-strip.iso-strip {
+        grid-template-columns: repeat(6, 1fr);
+      }
+
+      .stop-strip.shutter-strip {
+        grid-template-columns: repeat(4, 1fr);
+      }
+
+      .stop-cell {
+        appearance: none;
+        border: none;
+        background: transparent;
+        color: var(--ink-muted);
+        font-family: var(--font-mono);
+        font-variant-numeric: tabular-nums;
+        font-size: 10px;
+        font-weight: 500;
+        height: 22px;
+        border-radius: 1.5px;
+        cursor: pointer;
+        position: relative;
+        transition:
+          color 0.1s ease,
+          background 0.1s ease;
+      }
+
+      .stop-cell:hover {
+        color: var(--ink-primary);
+        background: rgba(255, 255, 255, 0.04);
+      }
+
+      .stop-cell.active {
+        background: var(--grey-step);
+        color: var(--ink-primary);
+        font-weight: 600;
+      }
+
+      .stop-cell.active::after {
+        content: "";
+        position: absolute;
+        left: 25%;
+        right: 25%;
+        bottom: 2px;
+        height: 1.5px;
+        background: var(--ink-primary);
+      }
+
+      /* ==================== PARALLEL AUDIO METER-FADERS ==================== */
+      .audio-section {
+        margin-top: auto;
+        padding-bottom: 14px;
+      }
+
+      .audio-channels {
+        display: flex;
+        flex-direction: column;
+        gap: 11px;
+      }
+
+      .audio-strip {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+
+      .audio-strip-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+      }
+
+      .audio-id {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        min-width: 0;
+      }
+
+      .audio-name {
+        font-family: var(--font-mono);
+        font-size: 10px;
+        font-weight: 600;
+        letter-spacing: 0.05em;
+        color: var(--ink-primary);
+      }
+
+      .audio-gain-readout {
+        font-family: var(--font-mono);
+        font-variant-numeric: tabular-nums;
+        font-size: 9.5px;
+        color: var(--ink-secondary);
+        min-width: 44px;
+      }
+
+      .audio-dsp-row {
+        display: flex;
+        align-items: center;
+        gap: 2px;
+      }
+
+      .dsp-btn {
+        appearance: none;
+        border: none;
+        background: transparent;
+        color: var(--ink-muted);
+        font-family: var(--font-mono);
+        font-size: 8.5px;
+        font-weight: 600;
+        letter-spacing: 0.04em;
+        padding: 2px 4.5px;
+        border-radius: 2px;
+        cursor: pointer;
+        transition:
+          color 0.1s ease,
+          background 0.1s ease;
+      }
+
+      .dsp-btn:hover {
+        color: var(--ink-primary);
+        background: rgba(255, 255, 255, 0.05);
+      }
+
+      .dsp-btn.active {
+        color: var(--ink-primary);
+        background: var(--grey-step);
+      }
+
+      .dsp-btn.arm-btn.active {
+        color: var(--signal-armed);
+        background: rgba(56, 193, 114, 0.12);
+      }
+
+      .dsp-btn.arm-btn.recording {
+        color: var(--signal-rec);
+        background: rgba(232, 58, 58, 0.16);
+      }
+
+      .meter-fader {
+        position: relative;
+        height: 18px;
+        width: 100%;
+        background: var(--grey-well);
+        border-radius: 2px;
+        cursor: ew-resize;
+        touch-action: none;
+        overflow: hidden;
+      }
+
+      .meter-canvas {
+        width: 100%;
+        height: 100%;
+        display: block;
+        pointer-events: none;
+      }
+
+      .fader-handle {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        width: 2px;
+        background: var(--ink-primary);
+        transform: translateX(-50%);
+        pointer-events: none;
+      }
+
+      .fader-handle::before {
+        content: "";
+        position: absolute;
+        top: 0;
+        left: 50%;
+        transform: translateX(-50%);
+        width: 6px;
+        height: 3px;
+        background: var(--ink-primary);
+      }
+
+      .fader-handle::after {
+        content: "";
+        position: absolute;
+        bottom: 0;
+        left: 50%;
+        transform: translateX(-50%);
+        width: 6px;
+        height: 3px;
+        background: var(--ink-primary);
+      }
+
+      .meter-scale-row {
+        display: flex;
+        justify-content: space-between;
+        font-family: var(--font-mono);
+        font-size: 8px;
+        color: rgba(146, 146, 154, 0.48);
+        margin-top: 2px;
+        padding: 0 1px;
+      }
+
+      /* ==================== SLIDE-OVER CAPTURES TRAY ==================== */
+      .captures-tray {
+        position: absolute;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        width: clamp(324px, 28%, 404px);
+        background: #1c1c1f;
+        transform: translateX(100%);
+        transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+        z-index: 25;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+      }
+
+      .captures-tray.open {
+        transform: translateX(0);
+      }
+
+      .tray-header {
+        padding: 12px 16px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        background: var(--grey-matte);
+        flex-shrink: 0;
+      }
+
+      .tray-title {
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.11em;
+        color: var(--ink-primary);
+        text-transform: uppercase;
+      }
+
+      .tray-body {
+        flex: 1 1 auto;
+        overflow-y: auto;
+        padding: 12px 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        scrollbar-width: thin;
+        scrollbar-color: var(--grey-step) transparent;
+      }
+
+      .tray-empty {
+        margin: auto 0;
+        text-align: center;
+        color: var(--ink-muted);
+        font-size: 11px;
+        line-height: 1.6;
+        padding: 24px 12px;
+      }
+
+      .tray-empty code {
+        font-family: var(--font-mono);
+        color: var(--ink-secondary);
+      }
+
+      .capture-item {
+        display: flex;
+        flex-direction: column;
+        gap: 7px;
+        padding-bottom: 14px;
+        position: relative;
+      }
+
+      .capture-item + .capture-item::before {
+        content: "";
+        position: absolute;
+        top: -7px;
+        left: 0;
+        right: 0;
+        height: 1px;
+        background: rgba(242, 242, 244, 0.06);
+      }
+
+      .capture-thumb-row {
+        display: flex;
+        gap: 10px;
+        align-items: flex-start;
+      }
+
+      .capture-thumb {
+        width: 96px;
+        aspect-ratio: 16 / 9;
+        background: var(--grey-well);
+        border-radius: 2px;
+        object-fit: cover;
+        flex-shrink: 0;
+        display: block;
+      }
+
+      .capture-meta {
+        flex: 1 1 auto;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+      }
+
+      .capture-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+      }
+
+      .capture-kind {
+        font-family: var(--font-mono);
+        font-size: 9.5px;
+        font-weight: 600;
+        letter-spacing: 0.06em;
+        color: var(--ink-primary);
+      }
+
+      .capture-kind.take {
+        color: var(--signal-rec);
+      }
+
+      .capture-time {
+        font-family: var(--font-mono);
+        font-size: 9px;
+        color: var(--ink-muted);
+      }
+
+      .capture-exif {
+        font-family: var(--font-mono);
+        font-size: 9.5px;
+        color: var(--ink-secondary);
+        line-height: 1.45;
+      }
+
+      .stem-file-list {
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+        padding: 6px 8px;
+        background: var(--grey-well);
+        border-radius: 2px;
+      }
+
+      .stem-file-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-family: var(--font-mono);
+        font-size: 9.5px;
+        color: var(--ink-secondary);
+      }
+
+      .stem-file-row span:last-child {
+        color: var(--ink-muted);
+      }
+
+      .capture-actions {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .capture-link {
+        text-decoration: none;
+        background: var(--grey-step);
+        color: var(--ink-primary);
+        font-family: var(--font-mono);
+        font-size: 9.5px;
+        padding: 3px 8px;
+        border-radius: 2px;
+        cursor: pointer;
+        border: none;
+        transition: background 0.12s ease;
+      }
+
+      .capture-link:hover {
+        background: var(--grey-hover);
+      }
+
+      /* Subtle notification toast */
+      .stage-toast {
+        position: absolute;
+        bottom: 44px;
+        left: 50%;
+        transform: translateX(-50%) translateY(6px);
+        background: rgba(20, 20, 23, 0.86);
+        backdrop-filter: blur(8px);
+        color: var(--ink-primary);
+        font-family: var(--font-mono);
+        font-size: 10px;
+        letter-spacing: 0.05em;
+        padding: 5px 12px;
+        border-radius: 2px;
+        opacity: 0;
+        pointer-events: none;
+        transition:
+          opacity 0.18s ease,
+          transform 0.18s ease;
+        z-index: 20;
+      }
+
+      .stage-toast.show {
+        opacity: 1;
+        transform: translateX(-50%) translateY(0);
+      }
+
+      @media (max-width: 1080px) {
+        .bar-toggle .tag-dim {
+          display: none;
+        }
+        .optical-rail,
+        .captures-tray {
+          width: 310px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="app">
+      <!-- ==================== SLIM TOP BAR (40px) ==================== -->
+      <header class="topbar">
+        <div class="topbar-group">
+          <a href="../../../" class="back-link">← Index</a>
+          <span class="bar-sep"></span>
+          <nav class="source-tabs" aria-label="Visual Sources">
+            <button class="source-tab active" data-tab="camA"><span class="tally-dot armed" id="dot-camA"></span>CAM A · FACE</button>
+            <button class="source-tab" data-tab="camB"><span class="tally-dot armed" id="dot-camB"></span>CAM B · OVERHEAD</button>
+            <button class="source-tab" data-tab="screen"><span class="tally-dot" id="dot-screen"></span>SCREEN · DEMO</button>
+            <button class="source-tab" data-tab="all">ALL FEEDS</button>
+          </nav>
+        </div>
+
+        <div class="topbar-group">
+          <button class="bar-toggle active" id="btnSplitCompare" title="Toggle Raw vs Tuned Split Wipe (S)">
+            SPLIT COMPARE <span class="tag-dim">RAW | TUNED</span>
+          </button>
+          <button class="bar-toggle" id="btnThirds" title="Toggle Rule of Thirds Grid (G)">THIRDS</button>
+          <span class="bar-sep"></span>
+          <div class="timecode" id="timecodeDisplay">00:00:00.0</div>
+          <button class="rec-btn" id="btnRecord" title="Record Armed Parallel Stems (R)">
+            <span class="rec-glyph"></span>
+            <span id="recBtnLabel">REC 4 STEMS</span>
+          </button>
+          <button class="still-btn" id="btnSnapStill" title="Capture Tuned Still Photo (P)">◎ SNAP STILL</button>
+          <button class="tray-btn" id="btnTray" title="Open Captured Takes & Stills">TAKES <span class="tray-count" id="trayCount">0</span></button>
+        </div>
+      </header>
+
+      <!-- ==================== MAIN WORKSPACE ==================== -->
+      <main class="workspace">
+        <!-- LEFT / CENTER (~72%): COLOR-NEUTRAL 18% GREY OPTICAL STAGE -->
+        <section class="stage-wrap" id="stageWrap">
+          <!-- Live Recording Parallel Stems HUD -->
+          <div class="live-stems-hud" id="liveStemsHud"></div>
+
+          <!-- Single-Feed Optical Stage -->
+          <div class="optical-viewport" id="singleViewport">
+            <div class="stage-canvas-frame">
+              <div class="canvas-box" id="canvasBox">
+                <canvas id="stageCanvas" width="960" height="540"></canvas>
+
+                <!-- Rule of Thirds Grid -->
+                <div class="thirds-overlay" id="thirdsOverlay">
+                  <div class="thirds-line-v" style="left: 33.333%"></div>
+                  <div class="thirds-line-v" style="left: 66.666%"></div>
+                  <div class="thirds-line-h" style="top: 33.333%"></div>
+                  <div class="thirds-line-h" style="top: 66.666%"></div>
+                  <div class="center-reticle"></div>
+                </div>
+
+                <!-- Interactive Before/After Split-Wipe Curtain -->
+                <div class="split-curtain visible" id="splitCurtain">
+                  <div class="split-badge raw" id="splitRawBadge">RAW SENSOR</div>
+                  <div class="split-badge tuned" id="splitTunedBadge">TUNED · PREVIEW <span class="badge-sub" id="splitTunedDelta">5600K · +0.3 EV</span></div>
+                  <div class="split-hairline" id="splitHairline" style="left: 50%"></div>
+                  <div class="split-hitarea" id="splitHitarea" style="left: 50%" title="Drag to compare Raw Sensor vs Tuned Preview (Double-click to center)">
+                    <div class="split-reticle">
+                      <span class="split-chevron left"></span>
+                      <span class="split-chevron right"></span>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Optical Shutter Flash -->
+                <div class="shutter-flash" id="shutterFlash"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- ALL FEEDS Multi-Up Stage -->
+          <div class="all-feeds-grid" id="allFeedsGrid">
+            <div class="feed-tile primary selected" data-feed="camA">
+              <canvas id="multiCanvas-camA" width="640" height="360"></canvas>
+              <div class="feed-tile-hud">
+                <span class="tile-pill"><span class="tally-dot armed" id="multidot-camA"></span>CAM A · FACE</span>
+                <span class="tile-pill muted" id="multimeta-camA">5600K · +0.3 EV</span>
+              </div>
+              <div class="tile-bottom-hud">
+                <button class="tile-action armed" data-arm-feed="camA" id="multiarm-camA">● ARMED</button>
+                <button class="tile-action" data-inspect-feed="camA">SPLIT VIEW ↗</button>
+              </div>
+            </div>
+
+            <div class="feed-tile" data-feed="camB">
+              <canvas id="multiCanvas-camB" width="640" height="360"></canvas>
+              <div class="feed-tile-hud">
+                <span class="tile-pill"><span class="tally-dot armed" id="multidot-camB"></span>CAM B · OVERHEAD</span>
+                <span class="tile-pill muted" id="multimeta-camB">5200K · +0.2 EV</span>
+              </div>
+              <div class="tile-bottom-hud">
+                <button class="tile-action armed" data-arm-feed="camB" id="multiarm-camB">● ARMED</button>
+                <button class="tile-action" data-inspect-feed="camB">SPLIT VIEW ↗</button>
+              </div>
+            </div>
+
+            <div class="feed-tile" data-feed="screen">
+              <canvas id="multiCanvas-screen" width="640" height="360"></canvas>
+              <div class="feed-tile-hud">
+                <span class="tile-pill"><span class="tally-dot" id="multidot-screen"></span>SCREEN · DEMO</span>
+                <span class="tile-pill muted" id="multimeta-screen">5600K · 0.0 EV</span>
+              </div>
+              <div class="tile-bottom-hud">
+                <button class="tile-action" data-arm-feed="screen" id="multiarm-screen">○ STANDBY</button>
+                <button class="tile-action" data-inspect-feed="screen">SPLIT VIEW ↗</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Subtle Toast Feedback -->
+          <div class="stage-toast" id="stageToast"></div>
+
+          <!-- Floating Bottom Stage Telemetry & Edge Geometry Pills -->
+          <div class="stage-footer">
+            <div class="stage-readout">
+              <button class="arm-stage-btn armed" id="btnStageArm" title="Arm or disarm current visual source for parallel recording">
+                <span class="tally-dot armed" id="stageArmDot"></span>
+                <span id="stageArmLabel">ARMED</span>
+              </button>
+              <span class="sensor-spec" id="sensorReadout">3840×2160 · 60fps · RAW STREAM</span>
+              <span class="ffmpeg-tag" id="ffmpegReadout">ffmpeg: passthrough</span>
+            </div>
+
+            <div class="geometry-pills">
+              <button class="geo-pill" id="btnFlipH" title="Flip Horizontal">◧ Flip H</button>
+              <button class="geo-pill" id="btnFlipV" title="Flip Vertical">⬓ Flip V</button>
+              <button class="geo-pill" id="btnRotCCW" title="Rotate -90°">↺ -90°</button>
+              <button class="geo-pill" id="btnRotCW" title="Rotate +90°">↻ +90°</button>
+              <button class="geo-pill reset" id="btnGeoReset" title="Reset orientation & grading for active source">Reset</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- RIGHT (~28%): BORDERLESS TONAL MATTE OPTICAL SCALES RAIL -->
+        <aside class="optical-rail" id="opticalRail">
+          <!-- 1. LIVE LUMA / RGB WAVEFORM MONITOR -->
+          <section class="rail-section scope-section">
+            <div class="rail-header">
+              <div class="rail-label-group">
+                <span class="rail-title">WAVEFORM</span>
+                <span class="stop-sub-note" id="scopeSourceTag">CAM A</span>
+              </div>
+              <div class="rail-controls-inline">
+                <button class="micro-btn active" data-scope-mode="rgb">RGB</button>
+                <button class="micro-btn" data-scope-mode="parade">PARADE</button>
+                <button class="micro-btn" data-scope-mode="luma">LUMA</button>
+              </div>
+            </div>
+            <div class="scope-well">
+              <canvas id="scopeCanvas" width="320" height="68"></canvas>
+              <div class="scope-ire-labels">
+                <span>100</span>
+                <span>50</span>
+                <span>0</span>
+              </div>
+              <div class="scope-stats" id="scopeStats">AVG 46 IRE</div>
+            </div>
+          </section>
+
+          <!-- 2. KELVIN COLOR TEMPERATURE SPECTRUM STRIP -->
+          <section class="rail-section">
+            <div class="rail-header">
+              <div class="rail-label-group">
+                <span class="rail-title">KELVIN</span>
+                <span class="rail-value">
+                  <span class="kelvin-swatch" id="kelvinSwatch"></span>
+                  <span id="kelvinReadout">5600 K</span>
+                </span>
+              </div>
+              <div class="rail-controls-inline">
+                <button class="micro-btn active" id="btnAutoWB">AUTO WB</button>
+              </div>
+            </div>
+
+            <div class="kelvin-strip-wrap" id="kelvinStrip" title="Drag across spectrum (2800K–8500K). Double-click for 5600K.">
+              <div class="kelvin-bar">
+                <div class="kelvin-neutral-mark"></div>
+                <div class="optical-needle dark-framed" id="kelvinNeedle" style="left: 49.12%"></div>
+              </div>
+              <div class="scale-legend">
+                <span>2800K</span>
+                <span>4200K</span>
+                <span class="mid-mark">5600K</span>
+                <span>7000K</span>
+                <span>8500K</span>
+              </div>
+            </div>
+          </section>
+
+          <!-- 3. EXPOSURE EV PHOTOGRAPHIC RULER -->
+          <section class="rail-section">
+            <div class="rail-header">
+              <div class="rail-label-group">
+                <span class="rail-title">EXPOSURE</span>
+                <span class="rail-value" id="evReadout">+0.3 EV</span>
+              </div>
+              <div class="rail-controls-inline">
+                <button class="micro-btn" id="btnEvZero">0.0 EV</button>
+              </div>
+            </div>
+
+            <div class="ev-ruler-wrap" id="evRuler" title="Drag across photographic EV scale (-3 to +3 EV). Snaps magnetically at 0.">
+              <div class="ev-fill" id="evFill"></div>
+              <div class="ev-ticks" id="evTicks"></div>
+              <div class="ev-zero-detent" id="evZeroDetent"></div>
+              <div class="ruler-needle" id="evNeedle" style="left: 55%"></div>
+            </div>
+          </section>
+
+          <!-- 4. FOCUS DISTANCE OPTICAL LENS SCALE -->
+          <section class="rail-section">
+            <div class="rail-header">
+              <div class="rail-label-group">
+                <span class="rail-title">FOCUS</span>
+                <span class="rail-value" id="focusReadout">1.20 m</span>
+                <span class="focus-lock-badge locked" id="focusLockBadge">SHARP</span>
+              </div>
+              <div class="rail-controls-inline">
+                <button class="micro-btn active" id="btnFocusAF">AF</button>
+                <button class="micro-btn" id="btnFocusMF">MF</button>
+              </div>
+            </div>
+
+            <div class="focus-scale-wrap" id="focusScale" title="Drag focal distance (0.15m macro to ∞ infinity)">
+              <div class="focus-dof-band" id="focusDofBand"></div>
+              <div id="focusTicks"></div>
+              <div class="focus-target-pip" id="focusTargetPip" title="Optimal subject focal plane"></div>
+              <div class="ruler-needle" id="focusNeedle" style="left: 44%"></div>
+            </div>
+          </section>
+
+          <!-- 5. ISO & SHUTTER PHOTOGRAPHIC STOPS -->
+          <section class="rail-section">
+            <div class="stops-group">
+              <div class="stop-row">
+                <div class="stop-row-head">
+                  <span class="rail-title">ISO SENSITIVITY</span>
+                  <span class="stop-sub-note" id="isoNote">ISO 400 · BASE CLEAN</span>
+                </div>
+                <div class="stop-strip iso-strip" id="isoStrip">
+                  <button class="stop-cell" data-iso="100">100</button>
+                  <button class="stop-cell" data-iso="200">200</button>
+                  <button class="stop-cell active" data-iso="400">400</button>
+                  <button class="stop-cell" data-iso="800">800</button>
+                  <button class="stop-cell" data-iso="1600">1600</button>
+                  <button class="stop-cell" data-iso="3200">3200</button>
+                </div>
+              </div>
+
+              <div class="stop-row">
+                <div class="stop-row-head">
+                  <span class="rail-title">SHUTTER SPEED</span>
+                  <span class="stop-sub-note" id="shutterNote">1/60s · 180°</span>
+                </div>
+                <div class="stop-strip shutter-strip" id="shutterStrip">
+                  <button class="stop-cell" data-shutter="30">1/30</button>
+                  <button class="stop-cell active" data-shutter="60">1/60</button>
+                  <button class="stop-cell" data-shutter="120">1/120</button>
+                  <button class="stop-cell" data-shutter="250">1/250</button>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- 6. COMPACT PARALLEL AUDIO METER-FADER RAIL -->
+          <section class="rail-section audio-section">
+            <div class="rail-header">
+              <div class="rail-label-group">
+                <span class="rail-title">AUDIO STEMS</span>
+                <span class="stop-sub-note" id="audioArmedNote">2/3 ARMED</span>
+              </div>
+              <span class="stop-sub-note">dBFS · DRAG METER</span>
+            </div>
+
+            <div class="audio-channels" id="audioChannels"></div>
+            <div class="meter-scale-row">
+              <span>-60</span>
+              <span>-36</span>
+              <span>-18</span>
+              <span>-12</span>
+              <span>-6</span>
+              <span>0 dB</span>
+            </div>
+          </section>
+        </aside>
+
+        <!-- SLIDE-OVER CAPTURES & STILLS TRAY -->
+        <aside class="captures-tray" id="capturesTray" aria-label="Captured Takes and Stills">
+          <div class="tray-header">
+            <span class="tray-title">CAPTURED TAKES &amp; STILLS</span>
+            <div class="rail-controls-inline">
+              <button class="micro-btn" id="btnClearTray">CLEAR</button>
+              <button class="micro-btn active" id="btnCloseTray">DONE</button>
+            </div>
+          </div>
+          <div class="tray-body" id="trayBody">
+            <div class="tray-empty">
+              No parallel stems or stills captured yet.<br />
+              Press <code>● REC</code> to record armed sources into separate stem files, or <code>◎ SNAP STILL</code> for an optical frame capture.
+            </div>
+          </div>
+        </aside>
+      </main>
+    </div>
+
+    <script>
+      (function () {
+        "use strict";
+
+        /* =========================================================================
+     STATE & OPTICAL CALIBRATION MODEL
+     ========================================================================= */
+        const FOCUS_STOPS = [
+          { pos: 0.0, label: "0.15m", meters: 0.15 },
+          { pos: 0.2, label: "0.5m", meters: 0.5 },
+          { pos: 0.4, label: "1m", meters: 1.0 },
+          { pos: 0.6, label: "2m", meters: 2.0 },
+          { pos: 0.8, label: "5m", meters: 5.0 },
+          { pos: 1.0, label: "∞", meters: Infinity },
+        ];
+
+        const ISO_STOPS = [100, 200, 400, 800, 1600, 3200];
+        const SHUTTER_STOPS = [30, 60, 120, 250];
+
+        const visualSources = {
+          camA: {
+            id: "camA",
+            name: "CAM A · FACE",
+            short: "CAM A",
+            fileStem: "cam-a-face.webm",
+            resolution: "3840×2160",
+            fps: 60,
+            streamTag: "RAW STREAM",
+            bitrateMBps: 3.15,
+            armed: true,
+            kelvin: 5600,
+            autoWB: true,
+            neutralKelvin: 5600,
+            ev: 0.3,
+            focusPos: 0.452, // ~1.20m optimal portrait distance
+            subjectFocusPos: 0.452,
+            af: true,
+            iso: 400,
+            shutter: 60,
+            flipH: false,
+            flipV: false,
+            rotate: 0,
+            // Defaults for Reset
+            defaults: { kelvin: 5600, autoWB: true, ev: 0.0, focusPos: 0.452, af: true, iso: 400, shutter: 60, flipH: false, flipV: false, rotate: 0 },
+          },
+          camB: {
+            id: "camB",
+            name: "CAM B · OVERHEAD",
+            short: "CAM B",
+            fileStem: "cam-b-overhead.webm",
+            resolution: "3840×2160",
+            fps: 30,
+            streamTag: "OVERHEAD RAW",
+            bitrateMBps: 2.35,
+            armed: true,
+            kelvin: 5200,
+            autoWB: true,
+            neutralKelvin: 5200,
+            ev: 0.2,
+            focusPos: 0.275, // ~0.65m tabletop overhead
+            subjectFocusPos: 0.275,
+            af: true,
+            iso: 200,
+            shutter: 60,
+            flipH: false,
+            flipV: false,
+            rotate: 0,
+            defaults: { kelvin: 5200, autoWB: true, ev: 0.0, focusPos: 0.275, af: true, iso: 200, shutter: 60, flipH: false, flipV: false, rotate: 0 },
+          },
+          screen: {
+            id: "screen",
+            name: "SCREEN · DEMO",
+            short: "SCREEN",
+            fileStem: "screen-demo.webm",
+            resolution: "2560×1440",
+            fps: 60,
+            streamTag: "RGBA DISPLAY",
+            bitrateMBps: 1.75,
+            armed: false,
+            kelvin: 5600,
+            autoWB: true,
+            neutralKelvin: 5600,
+            ev: 0.0,
+            focusPos: 1.0,
+            subjectFocusPos: 1.0,
+            af: true,
+            iso: 100,
+            shutter: 60,
+            flipH: false,
+            flipV: false,
+            rotate: 0,
+            defaults: { kelvin: 5600, autoWB: true, ev: 0.0, focusPos: 1.0, af: true, iso: 100, shutter: 60, flipH: false, flipV: false, rotate: 0 },
+          },
+        };
+
+        const audioChannels = [
+          {
+            id: "mic1",
+            name: "MIC 1",
+            role: "VOICE",
+            fileStem: "mic-1-voice.wav",
+            bitrateMBps: 0.192,
+            gainDb: 0.0, // -24 to +12 dB (<= -23.5 = mute)
+            nr: true,
+            aec: true,
+            agc: false,
+            armed: true,
+            levelDb: -48,
+            peakDb: -48,
+            peakHoldTime: 0,
+          },
+          {
+            id: "mic2",
+            name: "MIC 2",
+            role: "DESK",
+            fileStem: "mic-2-desk.wav",
+            bitrateMBps: 0.192,
+            gainDb: -3.5,
+            nr: true,
+            aec: false,
+            agc: false,
+            armed: false,
+            levelDb: -54,
+            peakDb: -54,
+            peakHoldTime: 0,
+          },
+          {
+            id: "sysOut",
+            name: "SYS OUT",
+            role: "PROGRAM",
+            fileStem: "sys-out-program.wav",
+            bitrateMBps: 0.192,
+            gainDb: -1.5,
+            nr: false,
+            aec: false,
+            agc: true,
+            armed: true,
+            levelDb: -42,
+            peakDb: -42,
+            peakHoldTime: 0,
+          },
+        ];
+
+        const appState = {
+          viewTab: "camA", // 'camA' | 'camB' | 'screen' | 'all'
+          activeSourceId: "camA", // which source the right optical rail grades
+          splitCompare: true,
+          splitPos: 0.5, // 0.04 .. 0.96
+          showThirds: false,
+          scopeMode: "rgb", // 'rgb' | 'parade' | 'luma'
+          recording: false,
+          recStartMs: 0,
+          recElapsedSec: 0,
+          trayOpen: false,
+          captures: [], // { type: 'take'|'still', ... }
+          afAnim: null, // { sourceId, from, to, start, duration }
+        };
+
+        /* =========================================================================
+     DOM REFERENCES
+     ========================================================================= */
+        const el = {
+          stageCanvas: document.getElementById("stageCanvas"),
+          canvasBox: document.getElementById("canvasBox"),
+          singleViewport: document.getElementById("singleViewport"),
+          allFeedsGrid: document.getElementById("allFeedsGrid"),
+          thirdsOverlay: document.getElementById("thirdsOverlay"),
+          splitCurtain: document.getElementById("splitCurtain"),
+          splitHairline: document.getElementById("splitHairline"),
+          splitHitarea: document.getElementById("splitHitarea"),
+          splitTunedDelta: document.getElementById("splitTunedDelta"),
+          shutterFlash: document.getElementById("shutterFlash"),
+          liveStemsHud: document.getElementById("liveStemsHud"),
+          stageToast: document.getElementById("stageToast"),
+
+          btnSplitCompare: document.getElementById("btnSplitCompare"),
+          btnThirds: document.getElementById("btnThirds"),
+          timecodeDisplay: document.getElementById("timecodeDisplay"),
+          btnRecord: document.getElementById("btnRecord"),
+          recBtnLabel: document.getElementById("recBtnLabel"),
+          btnSnapStill: document.getElementById("btnSnapStill"),
+          btnTray: document.getElementById("btnTray"),
+          trayCount: document.getElementById("trayCount"),
+
+          btnStageArm: document.getElementById("btnStageArm"),
+          stageArmDot: document.getElementById("stageArmDot"),
+          stageArmLabel: document.getElementById("stageArmLabel"),
+          sensorReadout: document.getElementById("sensorReadout"),
+          ffmpegReadout: document.getElementById("ffmpegReadout"),
+          btnFlipH: document.getElementById("btnFlipH"),
+          btnFlipV: document.getElementById("btnFlipV"),
+          btnRotCCW: document.getElementById("btnRotCCW"),
+          btnRotCW: document.getElementById("btnRotCW"),
+          btnGeoReset: document.getElementById("btnGeoReset"),
+
+          scopeCanvas: document.getElementById("scopeCanvas"),
+          scopeSourceTag: document.getElementById("scopeSourceTag"),
+          scopeStats: document.getElementById("scopeStats"),
+
+          kelvinStrip: document.getElementById("kelvinStrip"),
+          kelvinNeedle: document.getElementById("kelvinNeedle"),
+          kelvinSwatch: document.getElementById("kelvinSwatch"),
+          kelvinReadout: document.getElementById("kelvinReadout"),
+          btnAutoWB: document.getElementById("btnAutoWB"),
+
+          evRuler: document.getElementById("evRuler"),
+          evTicks: document.getElementById("evTicks"),
+          evFill: document.getElementById("evFill"),
+          evZeroDetent: document.getElementById("evZeroDetent"),
+          evNeedle: document.getElementById("evNeedle"),
+          evReadout: document.getElementById("evReadout"),
+          btnEvZero: document.getElementById("btnEvZero"),
+
+          focusScale: document.getElementById("focusScale"),
+          focusTicks: document.getElementById("focusTicks"),
+          focusDofBand: document.getElementById("focusDofBand"),
+          focusTargetPip: document.getElementById("focusTargetPip"),
+          focusNeedle: document.getElementById("focusNeedle"),
+          focusReadout: document.getElementById("focusReadout"),
+          focusLockBadge: document.getElementById("focusLockBadge"),
+          btnFocusAF: document.getElementById("btnFocusAF"),
+          btnFocusMF: document.getElementById("btnFocusMF"),
+
+          isoStrip: document.getElementById("isoStrip"),
+          isoNote: document.getElementById("isoNote"),
+          shutterStrip: document.getElementById("shutterStrip"),
+          shutterNote: document.getElementById("shutterNote"),
+
+          audioChannels: document.getElementById("audioChannels"),
+          audioArmedNote: document.getElementById("audioArmedNote"),
+
+          capturesTray: document.getElementById("capturesTray"),
+          trayBody: document.getElementById("trayBody"),
+          btnCloseTray: document.getElementById("btnCloseTray"),
+          btnClearTray: document.getElementById("btnClearTray"),
+        };
+
+        /* =========================================================================
+     OFFSCREEN OPTICAL PIPELINE BUFFERS
+     ========================================================================= */
+        const W = 768;
+        const H = 432;
+
+        function makeCanvas(w, h) {
+          const c = document.createElement("canvas");
+          c.width = w;
+          c.height = h;
+          return c;
+        }
+
+        const buffers = {
+          camA: { raw: makeCanvas(W, H), tuned: makeCanvas(W, H), trail: makeCanvas(W, H), trailReady: false },
+          camB: { raw: makeCanvas(W, H), tuned: makeCanvas(W, H), trail: makeCanvas(W, H), trailReady: false },
+          screen: { raw: makeCanvas(W, H), tuned: makeCanvas(W, H), trail: makeCanvas(W, H), trailReady: false },
+        };
+
+        // Downsampled scope readback canvas (120x68 => ultra-fast <0.3ms readback)
+        const SCOPE_SAMPLE_W = 120;
+        const SCOPE_SAMPLE_H = 68;
+        const scopeReadCanvas = makeCanvas(SCOPE_SAMPLE_W, SCOPE_SAMPLE_H);
+        const scopeReadCtx = scopeReadCanvas.getContext("2d", { willReadFrequently: true });
+
+        // Pre-generated photographic ISO sensor noise tiles (4 frames cycling)
+        const noiseTiles = [];
+        for (let n = 0; n < 4; n++) {
+          const tc = makeCanvas(160, 160);
+          const tctx = tc.getContext("2d");
+          const img = tctx.createImageData(160, 160);
+          const d = img.data;
+          for (let i = 0; i < d.length; i += 4) {
+            const luma = 128 + (Math.random() - 0.5) * 190;
+            // Subtle realistic chroma speckle mixed with luminance grain
+            d[i] = Math.max(0, Math.min(255, luma + (Math.random() - 0.5) * 34));
+            d[i + 1] = Math.max(0, Math.min(255, luma + (Math.random() - 0.5) * 18));
+            d[i + 2] = Math.max(0, Math.min(255, luma + (Math.random() - 0.5) * 40));
+            d[i + 3] = 255;
+          }
+          tctx.putImageData(img, 0, 0);
+          noiseTiles.push(tc);
+        }
+
+        /* =========================================================================
+     OPTICAL MATH HELPERS
+     ========================================================================= */
+        function clamp(v, min, max) {
+          return Math.max(min, Math.min(max, v));
+        }
+
+        function kelvinToPercent(k) {
+          return clamp((k - 2800) / (8500 - 2800), 0, 1);
+        }
+
+        function percentToKelvin(p) {
+          return Math.round((2800 + clamp(p, 0, 1) * (8500 - 2800)) / 25) * 25;
+        }
+
+        // Exact perceptual RGB tint for Kelvin swatch & optical color balance
+        // Left (2800K) = tungsten warm amber, Center (5600K) = neutral white, Right (8500K) = cool daylight blue
+        function kelvinToRGB(k) {
+          const t = clamp((k - 5600) / 2900, -1, 1); // -1 at 2700K, 0 at 5600K, +1 at 8500K
+          let r = 1,
+            g = 1,
+            b = 1;
+          if (t < 0) {
+            const a = -t; // warm tungsten shift
+            r = 1.0 + a * 0.28;
+            g = 1.0 - a * 0.08;
+            b = 1.0 - a * 0.44;
+          } else {
+            const a = t; // cool daylight/shade shift
+            r = 1.0 - a * 0.34;
+            g = 1.0 - a * 0.07;
+            b = 1.0 + a * 0.3;
+          }
+          return { r, g, b };
+        }
+
+        function kelvinToSwatchCSS(k) {
+          const c = kelvinToRGB(k);
+          const m = Math.max(c.r, c.g, c.b);
+          const rr = Math.round((c.r / m) * 255);
+          const gg = Math.round((c.g / m) * 255);
+          const bb = Math.round((c.b / m) * 255);
+          return "rgb(" + rr + "," + gg + "," + bb + ")";
+        }
+
+        function focusPosToMeters(pos) {
+          const p = clamp(pos, 0, 1);
+          if (p >= 0.985) return Infinity;
+          for (let i = 0; i < FOCUS_STOPS.length - 1; i++) {
+            const a = FOCUS_STOPS[i];
+            const b = FOCUS_STOPS[i + 1];
+            if (p >= a.pos && p <= b.pos) {
+              const u = (p - a.pos) / (b.pos - a.pos);
+              if (!isFinite(b.meters)) {
+                // 5m to infinity asymptotic curve
+                return 5.0 / Math.max(0.02, 1 - u * 0.94);
+              }
+              return a.meters * Math.pow(b.meters / a.meters, u);
+            }
+          }
+          return Infinity;
+        }
+
+        function formatFocusMeters(pos) {
+          const m = focusPosToMeters(pos);
+          if (!isFinite(m) || m > 35) return "∞";
+          if (m < 1) return m.toFixed(2) + " m";
+          if (m < 10) return m.toFixed(2) + " m";
+          return m.toFixed(1) + " m";
+        }
+
+        function computeFfmpegFilter(src) {
+          const chain = [];
+          if (src.flipH) chain.push("hflip");
+          if (src.flipV) chain.push("vflip");
+          const rot = ((src.rotate % 360) + 360) % 360;
+          if (rot === 90) chain.push("transpose=1");
+          else if (rot === 180) chain.push("transpose=1,transpose=1");
+          else if (rot === 270) chain.push("transpose=2");
+          return chain.length ? chain.join(",") : "";
+        }
+
+        function formatTimecode(sec) {
+          const totalTenths = Math.floor(sec * 10);
+          const tenths = totalTenths % 10;
+          const totalSec = Math.floor(sec);
+          const s = totalSec % 60;
+          const m = Math.floor(totalSec / 60) % 60;
+          const h = Math.floor(totalSec / 3600);
+          return String(h).padStart(2, "0") + ":" + String(m).padStart(2, "0") + ":" + String(s).padStart(2, "0") + "." + String(tenths);
+        }
+
+        function formatBytesMB(mb) {
+          if (mb < 1) return (mb * 1024).toFixed(0) + " KB";
+          if (mb < 100) return mb.toFixed(1) + " MB";
+          return mb.toFixed(0) + " MB";
+        }
+
+        let toastTimer = null;
+        function showToast(msg) {
+          el.stageToast.textContent = msg;
+          el.stageToast.classList.add("show");
+          clearTimeout(toastTimer);
+          toastTimer = setTimeout(() => el.stageToast.classList.remove("show"), 1800);
+        }
+
+        /* =========================================================================
+     BUILD ENGRAVED OPTICAL RULERS & AUDIO CHANNELS
+     ========================================================================= */
+        function buildEvRuler() {
+          el.evTicks.innerHTML = "";
+          // -3 to +3 EV in 1/3 stop increments (19 ticks total, step = 1/3)
+          const totalSteps = 18; // -9..+9 thirds
+          for (let i = -9; i <= 9; i++) {
+            const pct = ((i + 9) / totalSteps) * 92 + 4; // 4% to 96% inset for clean edge labels
+            const tick = document.createElement("div");
+            const isWhole = i % 3 === 0;
+            tick.className = "ev-tick " + (i === 0 ? "zero" : isWhole ? "major" : "third");
+            tick.style.left = pct + "%";
+            el.evTicks.appendChild(tick);
+
+            if (isWhole) {
+              const stopVal = i / 3;
+              const num = document.createElement("div");
+              num.className = "ev-num" + (stopVal === 0 ? " zero" : "");
+              num.style.left = pct + "%";
+              num.textContent = stopVal > 0 ? "+" + stopVal : String(stopVal);
+              el.evTicks.appendChild(num);
+            }
+          }
+        }
+
+        function buildFocusScale() {
+          el.focusTicks.innerHTML = "";
+          // Minor ticks between stops
+          for (let i = 0; i <= 25; i++) {
+            const pct = (i / 25) * 90 + 5;
+            if (i % 5 !== 0) {
+              const sub = document.createElement("div");
+              sub.className = "focus-mark-sub";
+              sub.style.left = pct + "%";
+              el.focusTicks.appendChild(sub);
+            }
+          }
+          FOCUS_STOPS.forEach((stop) => {
+            const pct = stop.pos * 90 + 5;
+            const line = document.createElement("div");
+            line.className = "focus-mark-line";
+            line.style.left = pct + "%";
+            el.focusTicks.appendChild(line);
+
+            const lbl = document.createElement("div");
+            lbl.className = "focus-mark-label";
+            lbl.style.left = pct + "%";
+            lbl.textContent = stop.label;
+            el.focusTicks.appendChild(lbl);
+          });
+        }
+
+        const audioDom = {};
+        function buildAudioChannels() {
+          el.audioChannels.innerHTML = "";
+          audioChannels.forEach((ch) => {
+            const wrap = document.createElement("div");
+            wrap.className = "audio-strip";
+
+            const head = document.createElement("div");
+            head.className = "audio-strip-head";
+
+            const idGroup = document.createElement("div");
+            idGroup.className = "audio-id";
+
+            const dot = document.createElement("span");
+            dot.className = "tally-dot" + (ch.armed ? " armed" : "");
+
+            const name = document.createElement("span");
+            name.className = "audio-name";
+            name.textContent = ch.name;
+
+            const gainOut = document.createElement("span");
+            gainOut.className = "audio-gain-readout";
+            gainOut.textContent = formatGain(ch.gainDb);
+
+            idGroup.append(dot, name, gainOut);
+
+            const dspRow = document.createElement("div");
+            dspRow.className = "audio-dsp-row";
+
+            const mkDsp = (label, key, isArm) => {
+              const b = document.createElement("button");
+              b.className = "dsp-btn" + (isArm ? " arm-btn" : "") + (ch[key] ? " active" : "");
+              b.textContent = label;
+              b.title = isArm ? "Arm audio stem for parallel recording" : "Toggle " + label + " DSP processing";
+              b.addEventListener("click", () => {
+                ch[key] = !ch[key];
+                syncAudioUI();
+                syncTransportUI();
+              });
+              return b;
+            };
+
+            const btnNR = mkDsp("NR", "nr", false);
+            const btnAEC = mkDsp("AEC", "aec", false);
+            const btnAGC = mkDsp("AGC", "agc", false);
+            const btnARM = mkDsp("ARM", "armed", true);
+
+            dspRow.append(btnNR, btnAEC, btnAGC, btnARM);
+            head.append(idGroup, dspRow);
+
+            const meterWrap = document.createElement("div");
+            meterWrap.className = "meter-fader";
+            meterWrap.title = "Drag across live dBFS meter to set gain (-24 to +12 dB). Double-click for 0.0 dB.";
+
+            const mCanvas = document.createElement("canvas");
+            mCanvas.className = "meter-canvas";
+            mCanvas.width = 280;
+            mCanvas.height = 18;
+
+            const handle = document.createElement("div");
+            handle.className = "fader-handle";
+
+            meterWrap.append(mCanvas, handle);
+            wrap.append(head, meterWrap);
+            el.audioChannels.appendChild(wrap);
+
+            // Direct-manipulation meter fader drag
+            bindHorizontalScrub(
+              meterWrap,
+              (norm) => {
+                let db = -24 + norm * 36; // -24 to +12 dB
+                if (Math.abs(db) < 0.45) db = 0; // gentle magnetic 0.0 dB detent
+                ch.gainDb = Math.round(db * 2) / 2;
+                syncAudioUI();
+              },
+              () => {
+                ch.gainDb = 0.0;
+                syncAudioUI();
+              },
+              (deltaY) => {
+                ch.gainDb = clamp(Math.round((ch.gainDb + (deltaY < 0 ? 0.5 : -0.5)) * 2) / 2, -24, 12);
+                syncAudioUI();
+              },
+            );
+
+            audioDom[ch.id] = { dot, gainOut, btnNR, btnAEC, btnAGC, btnARM, mCanvas, ctx: mCanvas.getContext("2d"), handle };
+          });
+        }
+
+        function formatGain(db) {
+          if (db <= -23.5) return "-∞ dB";
+          return (db > 0 ? "+" : "") + db.toFixed(1) + " dB";
+        }
+
+        /* =========================================================================
+     DIRECT MANIPULATION SCRUB HELPER (POINTER CAPTURE + DBLCLICK + WHEEL)
+     ========================================================================= */
+        function bindHorizontalScrub(targetEl, onNorm, onDoubleClick, onWheel, padRatio) {
+          const pad = padRatio || 0;
+          const calcNorm = (clientX) => {
+            const rect = targetEl.getBoundingClientRect();
+            const raw = (clientX - rect.left) / rect.width;
+            if (pad > 0) return clamp((raw - pad) / (1 - pad * 2), 0, 1);
+            return clamp(raw, 0, 1);
+          };
+
+          let dragging = false;
+          targetEl.addEventListener("pointerdown", (e) => {
+            if (e.button !== 0) return;
+            dragging = true;
+            targetEl.setPointerCapture(e.pointerId);
+            onNorm(calcNorm(e.clientX), e);
+          });
+
+          targetEl.addEventListener("pointermove", (e) => {
+            if (!dragging) return;
+            onNorm(calcNorm(e.clientX), e);
+          });
+
+          const endDrag = (e) => {
+            if (!dragging) return;
+            dragging = false;
+            try {
+              targetEl.releasePointerCapture(e.pointerId);
+            } catch (_) {}
+          };
+          targetEl.addEventListener("pointerup", endDrag);
+          targetEl.addEventListener("pointercancel", endDrag);
+
+          if (onDoubleClick) {
+            targetEl.addEventListener("dblclick", (e) => {
+              e.preventDefault();
+              onDoubleClick();
+            });
+          }
+
+          if (onWheel) {
+            targetEl.addEventListener(
+              "wheel",
+              (e) => {
+                e.preventDefault();
+                onWheel(e.deltaY);
+              },
+              { passive: false },
+            );
+          }
+        }
+
+        /* =========================================================================
+     PROCEDURAL PHOTOGRAPHIC SCENE RENDERERS (3 LIVE FEEDS)
+     ========================================================================= */
+
+        // Helper: rounded rect path
+        function rrect(ctx, x, y, w, h, r) {
+          ctx.beginPath();
+          ctx.moveTo(x + r, y);
+          ctx.arcTo(x + w, y, x + w, y + h, r);
+          ctx.arcTo(x + w, y + h, x, y + h, r);
+          ctx.arcTo(x, y + h, x, y, r);
+          ctx.arcTo(x, y, x + w, y, r);
+          ctx.closePath();
+        }
+
+        // 1) CAM A · FACE — Studio Presenter Portrait + Lighting + ColorChecker Reference
+        function renderSceneCamA(ctx, t) {
+          // Rich photographic dark studio background with natural tungsten left / cool right ambient falloff
+          const bg = ctx.createLinearGradient(0, 0, W, H);
+          bg.addColorStop(0, "#2A231E");
+          bg.addColorStop(0.45, "#1D1D22");
+          bg.addColorStop(1, "#1A2029");
+          ctx.fillStyle = bg;
+          ctx.fillRect(0, 0, W, H);
+
+          // Subtle out-of-focus studio architectural acoustic wall slats
+          ctx.save();
+          for (let x = 24; x < W; x += 36) {
+            ctx.fillStyle = x < W * 0.45 ? "rgba(54, 42, 33, 0.28)" : "rgba(30, 38, 52, 0.25)";
+            ctx.fillRect(x, 0, 14, H * 0.84);
+          }
+          ctx.restore();
+
+          // Soft studio key radial glow behind presenter
+          const keyGlow = ctx.createRadialGradient(W * 0.36, H * 0.35, 20, W * 0.42, H * 0.44, 340);
+          keyGlow.addColorStop(0, "rgba(255, 212, 168, 0.24)");
+          keyGlow.addColorStop(0.48, "rgba(180, 152, 130, 0.08)");
+          keyGlow.addColorStop(1, "rgba(0, 0, 0, 0)");
+          ctx.fillStyle = keyGlow;
+          ctx.fillRect(0, 0, W, H);
+
+          // Practical studio tungsten lamp bokeh on far left
+          const bokehPulse = 1 + Math.sin(t * 1.4) * 0.03;
+          const lampGlow = ctx.createRadialGradient(118, 178, 8, 118, 178, 92 * bokehPulse);
+          lampGlow.addColorStop(0, "rgba(255, 215, 148, 0.86)");
+          lampGlow.addColorStop(0.24, "rgba(255, 170, 88, 0.42)");
+          lampGlow.addColorStop(0.55, "rgba(255, 140, 62, 0.12)");
+          lampGlow.addColorStop(1, "rgba(255, 130, 50, 0)");
+          ctx.fillStyle = lampGlow;
+          ctx.beginPath();
+          ctx.arc(118, 178, 92 * bokehPulse, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Soft cool window rim bokeh on far right
+          const winGrad = ctx.createLinearGradient(W - 140, 40, W, 290);
+          winGrad.addColorStop(0, "rgba(140, 190, 245, 0.0)");
+          winGrad.addColorStop(0.5, "rgba(155, 205, 255, 0.14)");
+          winGrad.addColorStop(1, "rgba(140, 190, 245, 0.04)");
+          ctx.fillStyle = winGrad;
+          ctx.fillRect(W - 130, 28, 110, 260);
+
+          // Studio background shelf edge + out-of-focus lens barrel prop
+          ctx.fillStyle = "#252429";
+          ctx.fillRect(540, 252, 228, 8);
+          ctx.fillStyle = "rgba(255,255,255,0.06)";
+          ctx.fillRect(540, 252, 228, 1.5);
+          // Soft bokeh orb accents
+          const orbs = [
+            { x: 625, y: 120, r: 26, c: "rgba(155, 200, 255, 0.16)" },
+            { x: 678, y: 152, r: 17, c: "rgba(255, 205, 145, 0.14)" },
+            { x: 162, y: 108, r: 20, c: "rgba(255, 195, 125, 0.18)" },
+          ];
+          orbs.forEach((o) => {
+            const og = ctx.createRadialGradient(o.x, o.y, 1, o.x, o.y, o.r);
+            og.addColorStop(0, o.c);
+            og.addColorStop(0.85, o.c);
+            og.addColorStop(1, "rgba(0,0,0,0)");
+            ctx.fillStyle = og;
+            ctx.beginPath();
+            ctx.arc(o.x, o.y, o.r, 0, Math.PI * 2);
+            ctx.fill();
+          });
+
+          // Subtle organic motion for presenter
+          const breath = Math.sin(t * 1.45) * 2.2;
+          const swayX = Math.sin(t * 0.62) * 3.8;
+          const nodY = Math.cos(t * 0.85) * 1.6;
+          const blinkCycle = (t * 0.27) % 1;
+          const blink = blinkCycle > 0.94 && blinkCycle < 0.985 ? Math.sin(((blinkCycle - 0.94) / 0.045) * Math.PI) : 0;
+          const speakAmp = Math.max(0, Math.sin(t * 6.2) * 0.5 + Math.sin(t * 9.7) * 0.35 + 0.15) * (Math.sin(t * 0.9) > -0.25 ? 1 : 0.1);
+
+          const cx = W * 0.49 + swayX;
+          const cy = H * 0.42 + nodY;
+
+          // Presenter shoulders & charcoal knit sweater
+          ctx.save();
+          const torsoGrad = ctx.createLinearGradient(cx - 170, cy + 95, cx + 175, cy + 250);
+          torsoGrad.addColorStop(0, "#49474E");
+          torsoGrad.addColorStop(0.45, "#313137");
+          torsoGrad.addColorStop(0.88, "#26272E");
+          torsoGrad.addColorStop(1, "#3B485A"); // cool rim edge on right shoulder
+          ctx.fillStyle = torsoGrad;
+          ctx.beginPath();
+          ctx.moveTo(cx - 178, H + 12);
+          ctx.quadraticCurveTo(cx - 160, cy + 126 + breath, cx - 64, cy + 98 + breath);
+          ctx.lineTo(cx + 64, cy + 98 + breath);
+          ctx.quadraticCurveTo(cx + 162, cy + 126 + breath, cx + 182, H + 12);
+          ctx.closePath();
+          ctx.fill();
+
+          // Subtle fabric fold shading
+          const foldGrad = ctx.createLinearGradient(cx - 50, cy + 120, cx + 40, H);
+          foldGrad.addColorStop(0, "rgba(255,255,255,0.06)");
+          foldGrad.addColorStop(0.5, "rgba(0,0,0,0.14)");
+          foldGrad.addColorStop(1, "rgba(0,0,0,0)");
+          ctx.fillStyle = foldGrad;
+          ctx.beginPath();
+          ctx.ellipse(cx - 24, cy + 186 + breath, 72, 92, 0.2, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Crew-neck collar highlight
+          ctx.strokeStyle = "rgba(240, 232, 224, 0.14)";
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.arc(cx, cy + 98 + breath, 42, 0.18, Math.PI - 0.18);
+          ctx.stroke();
+
+          // Neck with realistic skin-tone key/shadow gradient
+          const neckGrad = ctx.createLinearGradient(cx - 32, cy + 54, cx + 32, cy + 106);
+          neckGrad.addColorStop(0, "#D9A785");
+          neckGrad.addColorStop(0.55, "#B98465");
+          neckGrad.addColorStop(1, "#7D5847");
+          ctx.fillStyle = neckGrad;
+          rrect(ctx, cx - 26, cy + 54 + breath * 0.5, 52, 58, 18);
+          ctx.fill();
+
+          // Cast jaw shadow on neck
+          ctx.fillStyle = "rgba(42, 24, 18, 0.34)";
+          ctx.beginPath();
+          ctx.ellipse(cx + 2, cy + 72 + breath * 0.3, 27, 15, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Ears
+          ctx.fillStyle = "#D4A17E";
+          ctx.beginPath();
+          ctx.ellipse(cx - 60, cy + 6, 11, 18, -0.1, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = "#9D6E55";
+          ctx.beginPath();
+          ctx.ellipse(cx + 60, cy + 6, 11, 18, 0.1, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Head sculpt — natural studio skin-tone gradient (warm key left, cool subtle bounce right)
+          const faceGrad = ctx.createRadialGradient(cx - 24, cy - 18, 10, cx + 4, cy + 2, 88);
+          faceGrad.addColorStop(0, "#F0C7A8");
+          faceGrad.addColorStop(0.42, "#DDA886");
+          faceGrad.addColorStop(0.78, "#B67F61");
+          faceGrad.addColorStop(1, "#845D4D");
+          ctx.fillStyle = faceGrad;
+          ctx.beginPath();
+          ctx.ellipse(cx, cy, 58, 72, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Cool subtle rim light on right temple/cheek
+          const rimGrad = ctx.createRadialGradient(cx + 52, cy - 6, 2, cx + 44, cy, 34);
+          rimGrad.addColorStop(0, "rgba(182, 218, 255, 0.35)");
+          rimGrad.addColorStop(1, "rgba(182, 218, 255, 0)");
+          ctx.fillStyle = rimGrad;
+          ctx.beginPath();
+          ctx.ellipse(cx, cy, 58, 72, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Subtle cheek blush & nose bridge specular for skin-tone grading judgment
+          const noseSpec = ctx.createLinearGradient(cx - 4, cy - 14, cx + 4, cy + 16);
+          noseSpec.addColorStop(0, "rgba(255, 240, 224, 0.38)");
+          noseSpec.addColorStop(1, "rgba(255, 232, 210, 0.05)");
+          ctx.fillStyle = noseSpec;
+          ctx.beginPath();
+          ctx.ellipse(cx - 1, cy + 3, 5, 16, 0.04, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Nose shadow
+          ctx.fillStyle = "rgba(104, 62, 44, 0.28)";
+          ctx.beginPath();
+          ctx.ellipse(cx + 5, cy + 16, 8, 4.5, 0.1, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Hair silhouette with soft specular sheen
+          const hairGrad = ctx.createLinearGradient(cx - 64, cy - 82, cx + 64, cy - 16);
+          hairGrad.addColorStop(0, "#3C322D");
+          hairGrad.addColorStop(0.45, "#262120");
+          hairGrad.addColorStop(1, "#2D3440");
+          ctx.fillStyle = hairGrad;
+          ctx.beginPath();
+          ctx.moveTo(cx - 60, cy - 6);
+          ctx.bezierCurveTo(cx - 68, cy - 64, cx - 28, cy - 88, cx + 8, cy - 82);
+          ctx.bezierCurveTo(cx + 56, cy - 76, cx + 66, cy - 42, cx + 59, cy - 6);
+          ctx.bezierCurveTo(cx + 50, cy - 40, cx + 28, cy - 52, cx - 12, cy - 48);
+          ctx.bezierCurveTo(cx - 38, cy - 46, cx - 50, cy - 28, cx - 60, cy - 6);
+          ctx.closePath();
+          ctx.fill();
+
+          // Eyebrows
+          ctx.strokeStyle = "rgba(56, 40, 34, 0.72)";
+          ctx.lineWidth = 3.2;
+          ctx.lineCap = "round";
+          ctx.beginPath();
+          ctx.moveTo(cx - 34, cy - 18);
+          ctx.quadraticCurveTo(cx - 21, cy - 23, cx - 9, cy - 18);
+          ctx.moveTo(cx + 9, cy - 18);
+          ctx.quadraticCurveTo(cx + 21, cy - 23, cx + 34, cy - 18);
+          ctx.stroke();
+
+          // Eyes with natural blink & crisp catchlight
+          const eyeOpenH = Math.max(0.8, (1 - blink) * 5.2);
+          [-21, 21].forEach((ox) => {
+            const ex = cx + ox;
+            const ey = cy - 6;
+            if (eyeOpenH > 1.2) {
+              ctx.fillStyle = "#EFEBE6";
+              ctx.beginPath();
+              ctx.ellipse(ex, ey, 9.5, eyeOpenH, 0, 0, Math.PI * 2);
+              ctx.fill();
+
+              ctx.fillStyle = "#4B3A32";
+              ctx.beginPath();
+              ctx.arc(ex - 0.5, ey, Math.min(4.6, eyeOpenH * 0.92), 0, Math.PI * 2);
+              ctx.fill();
+
+              ctx.fillStyle = "#181617";
+              ctx.beginPath();
+              ctx.arc(ex - 0.5, ey, Math.min(2.3, eyeOpenH * 0.5), 0, Math.PI * 2);
+              ctx.fill();
+
+              // Studio softbox catchlight
+              ctx.fillStyle = "rgba(255, 250, 242, 0.92)";
+              ctx.beginPath();
+              ctx.arc(ex - 2.3, ey - 1.4, 1.3, 0, Math.PI * 2);
+              ctx.fill();
+            } else {
+              ctx.strokeStyle = "rgba(72, 46, 38, 0.78)";
+              ctx.lineWidth = 1.8;
+              ctx.beginPath();
+              ctx.moveTo(ex - 9, ey);
+              ctx.quadraticCurveTo(ex, ey + 2.5, ex + 9, ey);
+              ctx.stroke();
+            }
+          });
+
+          // Subtle speaking mouth
+          const mouthOpen = 1.5 + speakAmp * 5.2;
+          ctx.fillStyle = "#8C5047";
+          ctx.beginPath();
+          ctx.ellipse(cx, cy + 34, 14, mouthOpen, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = "rgba(176, 108, 92, 0.65)";
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(cx - 15, cy + 34);
+          ctx.quadraticCurveTo(cx, cy + 31 - mouthOpen * 0.3, cx + 15, cy + 34);
+          ctx.stroke();
+          ctx.restore();
+
+          // Foreground desk plane
+          const deskGrad = ctx.createLinearGradient(0, H - 72, 0, H);
+          deskGrad.addColorStop(0, "#2B292B");
+          deskGrad.addColorStop(1, "#1E1D20");
+          ctx.fillStyle = deskGrad;
+          ctx.fillRect(0, H - 64, W, 64);
+          ctx.fillStyle = "rgba(255, 242, 228, 0.08)";
+          ctx.fillRect(0, H - 64, W, 1.5);
+
+          // Broadcast Condenser Microphone & Boom Arm (Lower-left foreground)
+          ctx.save();
+          ctx.strokeStyle = "#1B1B1E";
+          ctx.lineWidth = 12;
+          ctx.lineCap = "round";
+          ctx.beginPath();
+          ctx.moveTo(-10, H + 10);
+          ctx.lineTo(138, H - 102);
+          ctx.lineTo(222, H - 118);
+          ctx.stroke();
+          ctx.strokeStyle = "rgba(255,255,255,0.08)";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(8, H - 6);
+          ctx.lineTo(138, H - 106);
+          ctx.stroke();
+
+          // Mic body & capsule
+          ctx.translate(238, H - 124);
+          ctx.rotate(-0.24);
+          const micBody = ctx.createLinearGradient(0, -18, 0, 18);
+          micBody.addColorStop(0, "#44444C");
+          micBody.addColorStop(0.5, "#242429");
+          micBody.addColorStop(1, "#151518");
+          ctx.fillStyle = micBody;
+          rrect(ctx, -38, -16, 74, 32, 14);
+          ctx.fill();
+          // Mic grille highlight
+          ctx.fillStyle = "#33333A";
+          rrect(ctx, 12, -14, 24, 28, 12);
+          ctx.fill();
+          ctx.strokeStyle = "rgba(255, 240, 224, 0.22)";
+          ctx.lineWidth = 1;
+          for (let gx = 16; gx <= 32; gx += 4) {
+            ctx.beginPath();
+            ctx.moveTo(gx, -11);
+            ctx.lineTo(gx, 11);
+            ctx.stroke();
+          }
+          ctx.restore();
+
+          // ColorChecker / 18% Neutral Grey Reference Card on Desk (Lower-right)
+          // Allows scientific visual verification of Kelvin WB & EV Exposure!
+          ctx.save();
+          ctx.translate(W - 182, H - 52);
+          ctx.fillStyle = "#141416";
+          rrect(ctx, 0, 0, 152, 34, 3);
+          ctx.fill();
+          const patches = [
+            "#242426", // black ref
+            "#77777B", // 18% middle grey ref
+            "#ECECEE", // white ref
+            "#C89476", // skin ref
+            "#5A8A62", // foliage ref
+            "#4F7CAC", // sky ref
+          ];
+          patches.forEach((col, idx) => {
+            ctx.fillStyle = col;
+            ctx.fillRect(6 + idx * 24, 6, 20, 22);
+          });
+          ctx.restore();
+
+          // Raw sensor natural ungraded studio tungsten warmth & slightly dim flat log profile
+          // (So RAW SENSOR on left looks authentically ungraded while TUNED on right is calibrated!)
+          ctx.save();
+          ctx.globalCompositeOperation = "multiply";
+          ctx.fillStyle = "rgb(246, 234, 212)"; // slight tungsten raw cast
+          ctx.fillRect(0, 0, W, H);
+          ctx.restore();
+        }
+
+        // 2) CAM B · OVERHEAD — Top-Down Hardware Prototype, Drafting Mat & Technical Sketch
+        function renderSceneCamB(ctx, t) {
+          // Neutral cutting mat base with overhead softbox illumination gradient
+          const mat = ctx.createRadialGradient(W * 0.48, H * 0.46, 40, W * 0.5, H * 0.5, 480);
+          mat.addColorStop(0, "#36393F");
+          mat.addColorStop(0.6, "#2A2C31");
+          mat.addColorStop(1, "#1E2025");
+          ctx.fillStyle = mat;
+          ctx.fillRect(0, 0, W, H);
+
+          // Fine metric cutting-mat grid
+          ctx.strokeStyle = "rgba(226, 232, 240, 0.08)";
+          ctx.lineWidth = 1;
+          for (let x = 24; x < W; x += 28) {
+            ctx.beginPath();
+            ctx.moveTo(x, 16);
+            ctx.lineTo(x, H - 16);
+            ctx.stroke();
+          }
+          for (let y = 16; y < H; y += 28) {
+            ctx.beginPath();
+            ctx.moveTo(24, y);
+            ctx.lineTo(W - 24, y);
+            ctx.stroke();
+          }
+          // Major 5cm grid emphasis + ruler ticks
+          ctx.strokeStyle = "rgba(226, 232, 240, 0.17)";
+          for (let x = 24; x < W; x += 140) {
+            ctx.beginPath();
+            ctx.moveTo(x, 16);
+            ctx.lineTo(x, H - 16);
+            ctx.stroke();
+          }
+          ctx.fillStyle = "rgba(226, 232, 240, 0.32)";
+          ctx.font = "10px ui-monospace, Menlo, monospace";
+          for (let i = 0; i <= 5; i++) {
+            ctx.fillText(i * 5 + "cm", 28 + i * 140, 30);
+          }
+
+          // Left: Crisp technical notebook with animated optical diagram
+          ctx.save();
+          ctx.translate(64, 62);
+          ctx.rotate(-0.04);
+          ctx.fillStyle = "rgba(0,0,0,0.28)";
+          rrect(ctx, 6, 8, 230, 294, 4);
+          ctx.fill();
+          const paper = ctx.createLinearGradient(0, 0, 230, 294);
+          paper.addColorStop(0, "#F0EFEA");
+          paper.addColorStop(1, "#DEDCD4");
+          ctx.fillStyle = paper;
+          rrect(ctx, 0, 0, 230, 294, 3);
+          ctx.fill();
+
+          // Dotted grid on notebook
+          ctx.fillStyle = "rgba(60, 62, 68, 0.18)";
+          for (let px = 20; px < 216; px += 18) {
+            for (let py = 24; py < 276; py += 18) {
+              ctx.fillRect(px, py, 1.5, 1.5);
+            }
+          }
+
+          // Optical lens ray-tracing schematic drawing
+          ctx.strokeStyle = "#2C2F36";
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(22, 126);
+          ctx.lineTo(208, 126);
+          ctx.stroke();
+
+          // Double-convex lens element
+          ctx.strokeStyle = "#38465C";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(116, 68);
+          ctx.quadraticCurveTo(136, 126, 116, 184);
+          ctx.quadraticCurveTo(96, 126, 116, 68);
+          ctx.stroke();
+
+          // Animated focal rays shifting gently
+          const rayShift = Math.sin(t * 1.1) * 14;
+          ctx.strokeStyle = "#D96B27";
+          ctx.lineWidth = 1.3;
+          ctx.beginPath();
+          ctx.moveTo(26, 88);
+          ctx.lineTo(116, 88);
+          ctx.lineTo(186 + rayShift, 126);
+          ctx.moveTo(26, 164);
+          ctx.lineTo(116, 164);
+          ctx.lineTo(186 + rayShift, 126);
+          ctx.stroke();
+
+          // Handwritten-style technical spec block
+          ctx.fillStyle = "#3A3D45";
+          ctx.font = "bold 11px ui-monospace, Menlo, monospace";
+          ctx.fillText("OPTICAL BENCH · 50mm f/1.4", 22, 42);
+          ctx.font = "9.5px ui-monospace, Menlo, monospace";
+          ctx.fillStyle = "#626670";
+          ctx.fillText("MTF50: 0.78 cy/px  D65 REF", 22, 224);
+          ctx.fillText("SENSOR: 3840x2160 12-BIT", 22, 240);
+          ctx.fillText("MOUNT:  RIG-B INVERT 180°", 22, 256);
+          ctx.restore();
+
+          // Braided USB-C cable curving out of hardware deck
+          ctx.strokeStyle = "#1B1C20";
+          ctx.lineWidth = 7;
+          ctx.lineCap = "round";
+          ctx.beginPath();
+          ctx.moveTo(516, 98);
+          ctx.bezierCurveTo(516, 36, 620, 42, 650, -10);
+          ctx.stroke();
+
+          // Center-right: Anodized Aluminum Control Surface Prototype
+          ctx.save();
+          ctx.translate(352, 92);
+          ctx.fillStyle = "rgba(0,0,0,0.34)";
+          rrect(ctx, 8, 10, 336, 218, 12);
+          ctx.fill();
+
+          const chassis = ctx.createLinearGradient(0, 0, 336, 218);
+          chassis.addColorStop(0, "#5A5D66");
+          chassis.addColorStop(0.5, "#43464E");
+          chassis.addColorStop(1, "#32353C");
+          ctx.fillStyle = chassis;
+          rrect(ctx, 0, 0, 336, 218, 10);
+          ctx.fill();
+
+          // Machined top chamfer highlight
+          ctx.strokeStyle = "rgba(255,255,255,0.22)";
+          ctx.lineWidth = 1.2;
+          rrect(ctx, 1, 1, 334, 216, 9.5);
+          ctx.stroke();
+
+          // Miniature OLED screen on controller with live animated audio/optical curve
+          ctx.fillStyle = "#111215";
+          rrect(ctx, 22, 20, 178, 66, 4);
+          ctx.fill();
+
+          ctx.strokeStyle = "#5FD4A0";
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          for (let x = 0; x <= 162; x += 3) {
+            const y = 53 + Math.sin(x * 0.09 + t * 5.2) * 14 * Math.sin((x / 162) * Math.PI) + Math.cos(x * 0.17 - t * 3.1) * 5;
+            if (x === 0) ctx.moveTo(30 + x, y);
+            else ctx.lineTo(30 + x, y);
+          }
+          ctx.stroke();
+          ctx.fillStyle = "rgba(242,242,244,0.72)";
+          ctx.font = "8.5px ui-monospace, Menlo, monospace";
+          ctx.fillText("SYNC LOCK · 48kHz / 60fps", 30, 34);
+
+          // 4 Illuminated tactile transport pads on right of OLED
+          const padColors = ["#38C172", "#E83A3A", "#74B9FF", "#FF9F43"];
+          padColors.forEach((col, i) => {
+            const px = 216 + (i % 2) * 52;
+            const py = 20 + Math.floor(i / 2) * 36;
+            ctx.fillStyle = "#24262B";
+            rrect(ctx, px, py, 44, 28, 3);
+            ctx.fill();
+            const pulse = i === 1 ? 0.45 + 0.55 * Math.abs(Math.sin(t * 2.5)) : 0.85;
+            ctx.fillStyle = col;
+            ctx.globalAlpha = pulse;
+            ctx.fillRect(px + 6, py + 22, 32, 2.5);
+            ctx.globalAlpha = 1;
+          });
+
+          // 4 Machined Aluminum Rotary Encoders (slowly rotating ticks)
+          for (let k = 0; k < 4; k++) {
+            const kx = 48 + k * 80;
+            const ky = 152;
+            // Outer graduated ring
+            ctx.strokeStyle = "rgba(242,242,244,0.22)";
+            ctx.lineWidth = 1.2;
+            ctx.beginPath();
+            ctx.arc(kx, ky, 31, Math.PI * 0.75, Math.PI * 2.25);
+            ctx.stroke();
+
+            // Knob shadow & milled body
+            ctx.fillStyle = "rgba(0,0,0,0.38)";
+            ctx.beginPath();
+            ctx.arc(kx + 2, ky + 3, 24, 0, Math.PI * 2);
+            ctx.fill();
+
+            const kg = ctx.createLinearGradient(kx - 22, ky - 22, kx + 22, ky + 22);
+            kg.addColorStop(0, "#72757F");
+            kg.addColorStop(0.5, "#3A3C43");
+            kg.addColorStop(1, "#26282E");
+            ctx.fillStyle = kg;
+            ctx.beginPath();
+            ctx.arc(kx, ky, 24, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Rotating indicator notch
+            const ang = -2.0 + k * 0.7 + (k === 1 ? Math.sin(t * 0.85) * 1.15 : Math.sin(t * 0.35 + k) * 0.25);
+            ctx.strokeStyle = "#F2F2F4";
+            ctx.lineWidth = 2.2;
+            ctx.beginPath();
+            ctx.moveTo(kx + Math.cos(ang) * 8, ky + Math.sin(ang) * 8);
+            ctx.lineTo(kx + Math.cos(ang) * 20, ky + Math.sin(ang) * 20);
+            ctx.stroke();
+          }
+          ctx.restore();
+
+          // Knurled metal drafting pen resting near bottom
+          ctx.save();
+          ctx.translate(450, 358);
+          ctx.rotate(-0.08);
+          ctx.fillStyle = "rgba(0,0,0,0.3)";
+          rrect(ctx, 2, 4, 214, 11, 5);
+          ctx.fill();
+          const penG = ctx.createLinearGradient(0, 0, 0, 11);
+          penG.addColorStop(0, "#8A8D96");
+          penG.addColorStop(0.45, "#3C3E45");
+          penG.addColorStop(1, "#1E2024");
+          ctx.fillStyle = penG;
+          rrect(ctx, 0, 0, 200, 10, 4);
+          ctx.fill();
+          ctx.fillStyle = "#C8CCD4";
+          ctx.beginPath();
+          ctx.moveTo(200, 1);
+          ctx.lineTo(222, 5);
+          ctx.lineTo(200, 9);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+
+          // Tabletop calibration grey & color strip at bottom-left
+          ctx.save();
+          ctx.translate(64, 378);
+          const cal = ["#1B1B1D", "#525256", "#848489", "#BEBEC4", "#F0F0F2", "#D48A5C", "#5698C8"];
+          cal.forEach((c, idx) => {
+            ctx.fillStyle = c;
+            ctx.fillRect(idx * 28, 0, 26, 20);
+          });
+          ctx.restore();
+
+          // Slight cool overhead LED raw sensor cast
+          ctx.save();
+          ctx.globalCompositeOperation = "multiply";
+          ctx.fillStyle = "rgb(228, 236, 248)";
+          ctx.fillRect(0, 0, W, H);
+          ctx.restore();
+        }
+
+        // 3) SCREEN · DEMO — Crisp Developer Pipeline & Multi-Track Recorder UI Capture
+        function renderSceneScreen(ctx, t) {
+          // Crisp dark studio app window
+          ctx.fillStyle = "#18191D";
+          ctx.fillRect(0, 0, W, H);
+
+          // Window title bar
+          ctx.fillStyle = "#212228";
+          ctx.fillRect(0, 0, W, 28);
+          ["#E05A5A", "#DFAD48", "#4AC174"].forEach((c, i) => {
+            ctx.fillStyle = c;
+            ctx.beginPath();
+            ctx.arc(16 + i * 16, 14, 4.5, 0, Math.PI * 2);
+            ctx.fill();
+          });
+          ctx.fillStyle = "#8F919B";
+          ctx.font = "10.5px ui-monospace, Menlo, monospace";
+          ctx.fillText("multistem-pipeline.ts — demo-recorder", 78, 17);
+
+          // Left file sidebar
+          ctx.fillStyle = "#1C1D22";
+          ctx.fillRect(0, 28, 152, H - 28);
+          const files = [
+            "src/capture/",
+            "  multistem-pipeline.ts",
+            "  video-encoder.ts",
+            "  optical-lut.glsl",
+            "  audio-bus.worklet.ts",
+            "  ffmpeg-manifest.ts",
+            "  still-shutter.ts",
+          ];
+          files.forEach((f, idx) => {
+            const y = 52 + idx * 22;
+            if (idx === 1) {
+              ctx.fillStyle = "#2B2D35";
+              ctx.fillRect(6, y - 13, 140, 19);
+              ctx.fillStyle = "#F2F2F4";
+            } else {
+              ctx.fillStyle = idx === 0 ? "#6E707A" : "#9698A2";
+            }
+            ctx.font = "10px ui-monospace, Menlo, monospace";
+            ctx.fillText(f, 14, y);
+          });
+
+          // Main Code Editor Pane
+          const codeLines = [
+            ["export async function ", "#C586C0", "startParallelCapture", "#DCDCAF", "(stems: StemConfig[]) {", "#D4D4D8"],
+            ["  const ", "#C586C0", "clock ", "#9CDCFE", "= performance.now();", "#D4D4D8"],
+            ["  return ", "#C586C0", "Promise.all", "#4EC9B0", "(stems.filter(s => s.armed).map(async stem => {", "#D4D4D8"],
+            ["    const ", "#C586C0", "writer ", "#9CDCFE", "= await openStemFile(stem.filename);", "#D4D4D8"],
+            ["    const ", "#C586C0", "vf ", "#9CDCFE", "= buildFfmpegTransform(stem.geometry);", "#D4D4D8"],
+            ["    return ", "#C586C0", "pipeEncodedChunks", "#DCDCAF", "(stem.stream, writer, { clock, vf });", "#D4D4D8"],
+            ["  }));", "#D4D4D8"],
+            ["}", "#D4D4D8"],
+            ["", "#888"],
+            ["// Real-time optical calibration: WB Kelvin + EV + Focus DOF", "#6A9955"],
+            ["const ", "#C586C0", "gradeFrame ", "#9CDCFE", "= (kelvin: number, ev: number) => ({", "#D4D4D8"],
+            ["  whiteBalanceK: ", "#9CDCFE", "clamp(kelvin, 2800, 8500)", "#CE9178", ",", "#D4D4D8"],
+            ["  exposureGain:  ", "#9CDCFE", "Math.pow(2, ev / 2.2)", "#B5CEA8", " // sRGB linear stops", "#6A9955"],
+            ["});", "#D4D4D8"],
+          ];
+
+          const activeLine = Math.floor(t * 0.9) % codeLines.length;
+          ctx.font = "11px ui-monospace, Menlo, monospace";
+          codeLines.forEach((parts, idx) => {
+            const y = 54 + idx * 18;
+            if (idx === activeLine) {
+              ctx.fillStyle = "rgba(255, 255, 255, 0.045)";
+              ctx.fillRect(156, y - 12, W - 166, 17);
+            }
+            ctx.fillStyle = "#52545E";
+            ctx.fillText(String(idx + 1).padStart(2, " "), 166, y);
+            let x = 194;
+            for (let p = 0; p < parts.length; p += 2) {
+              ctx.fillStyle = parts[p + 1];
+              ctx.fillText(parts[p], x, y);
+              x += ctx.measureText(parts[p]).width;
+            }
+          });
+
+          // Bottom Dock: Live Multi-Stem Timeline & Bitrate Telemetry
+          ctx.fillStyle = "#141518";
+          ctx.fillRect(152, 306, W - 152, H - 306);
+          ctx.fillStyle = "#262830";
+          ctx.fillRect(152, 306, W - 152, 1);
+
+          ctx.fillStyle = "#92929A";
+          ctx.font = "9.5px ui-monospace, Menlo, monospace";
+          ctx.fillText("PARALLEL STEM TIMELINE · 0 DROPPED FRAMES · SYNC DRIFT < 0.2ms", 168, 324);
+
+          const tracks = [
+            { label: "CAM_A_4K", col: "#74B9FF", y: 336 },
+            { label: "CAM_B_4K", col: "#38C172", y: 358 },
+            { label: "MIC_1_PCM", col: "#FF9F43", y: 380 },
+            { label: "SYS_OUT", col: "#C586C0", y: 402 },
+          ];
+
+          const playheadX = 248 + ((t * 48) % (W - 270));
+          tracks.forEach((tr, ti) => {
+            ctx.fillStyle = "#7E808B";
+            ctx.fillText(tr.label, 168, tr.y + 11);
+            ctx.fillStyle = "#1E2026";
+            ctx.fillRect(246, tr.y, W - 264, 15);
+            // Waveform / GOP blocks
+            ctx.fillStyle = tr.col;
+            ctx.globalAlpha = 0.72;
+            for (let bx = 250; bx < W - 24; bx += 7) {
+              const amp = 2 + Math.abs(Math.sin(bx * 0.06 + t * 2.2 + ti * 1.7)) * 9;
+              ctx.fillRect(bx, tr.y + (15 - amp) / 2, 4, amp);
+            }
+            ctx.globalAlpha = 1;
+          });
+
+          // Moving playhead line
+          ctx.fillStyle = "#F2F2F4";
+          ctx.fillRect(playheadX, 332, 1.5, 88);
+
+          // Subtle animated demo cursor gliding across code/timeline
+          const curX = 360 + Math.sin(t * 0.7) * 140 + Math.cos(t * 1.3) * 40;
+          const curY = 170 + Math.cos(t * 0.55) * 85;
+          ctx.save();
+          ctx.translate(curX, curY);
+          ctx.fillStyle = "#F2F2F4";
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(0, 14);
+          ctx.lineTo(4, 11);
+          ctx.lineTo(9, 11);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        }
+
+        /* =========================================================================
+     OPTICAL GRADING & TRANSFORM PIPELINE (RAW -> TUNED)
+     ========================================================================= */
+        function renderSourcePair(sourceId, t, frameIndex) {
+          const src = visualSources[sourceId];
+          const buf = buffers[sourceId];
+          const rawCtx = buf.raw.getContext("2d");
+          const tunedCtx = buf.tuned.getContext("2d");
+
+          // 1. Render procedural RAW SENSOR frame
+          if (sourceId === "camA") renderSceneCamA(rawCtx, t);
+          else if (sourceId === "camB") renderSceneCamB(rawCtx, t);
+          else renderSceneScreen(rawCtx, t);
+
+          // 2. Render TUNED / PREVIEW frame applying Geometry, Focus Blur, EV, Kelvin, ISO, Shutter
+          tunedCtx.save();
+          tunedCtx.fillStyle = "#1C1C1F"; // neutral matte backdrop for 90° rotated pillar area
+          tunedCtx.fillRect(0, 0, W, H);
+
+          // Optical defocus blur from focus distance vs subject distance
+          const focusDelta = Math.abs(src.focusPos - src.subjectFocusPos);
+          const blurPx = focusDelta < 0.025 ? 0 : Math.pow(focusDelta - 0.025, 1.32) * 19;
+
+          // Photographic sRGB exposure gain: +1 EV = 2^(1/2.2) linear doubling
+          // Fold gentle perceptual luma compensation for Kelvin multiply so midtones hold steady without harsh clipping
+          const kRGB = kelvinToRGB(src.kelvin);
+          const kMax = Math.max(kRGB.r, kRGB.g, kRGB.b);
+          const lumaComp = Math.min(1.18, Math.sqrt(kMax));
+          const evFactor = Math.pow(2, src.ev / 2.2);
+          // Calibrated grade slightly lifts raw contrast & neutrality on Cam A/B
+          const rawCalibBoost = sourceId === "camA" ? 1.1 : sourceId === "camB" ? 1.07 : 1.0;
+          const rawCalibContrast = sourceId === "screen" ? 1.0 : 1.08;
+          const isoBright = 1 + Math.log2(src.iso / 400) * 0.03;
+          const totalBrightness = clamp(evFactor * lumaComp * rawCalibBoost * isoBright, 0.18, 3.2);
+
+          tunedCtx.filter =
+            (blurPx > 0.1 ? "blur(" + blurPx.toFixed(2) + "px) " : "") +
+            "brightness(" +
+            totalBrightness.toFixed(3) +
+            ") " +
+            "contrast(" +
+            rawCalibContrast.toFixed(2) +
+            ")";
+
+          // Geometry transforms (Flip H, Flip V, Rotate ±90°)
+          tunedCtx.translate(W / 2, H / 2);
+          const rotRad = (src.rotate * Math.PI) / 180;
+          if (src.flipH || src.flipV) {
+            tunedCtx.scale(src.flipH ? -1 : 1, src.flipV ? -1 : 1);
+          }
+          if (src.rotate !== 0) {
+            tunedCtx.rotate(rotRad);
+          }
+
+          // If rotated 90° or 270°, fit height cleanly into 16:9 viewport so full portrait image is visible
+          const isQuarterTurn = ((src.rotate % 180) + 180) % 180 === 90;
+          if (isQuarterTurn) {
+            const scale = H / W;
+            tunedCtx.scale(scale, scale);
+          }
+
+          // Draw raw source through optics
+          tunedCtx.drawImage(buf.raw, -W / 2, -H / 2, W, H);
+          tunedCtx.restore();
+
+          // Shutter speed motion persistence (1/30s cinematic 360° trail vs 1/120+ crisp freeze)
+          const trailCtx = buf.trail.getContext("2d");
+          if (src.shutter === 30 && buf.trailReady) {
+            tunedCtx.save();
+            tunedCtx.globalAlpha = 0.32;
+            tunedCtx.drawImage(buf.trail, 0, 0);
+            tunedCtx.restore();
+          }
+          trailCtx.drawImage(buf.tuned, 0, 0);
+          buf.trailReady = true;
+
+          // 3. Apply precise GPU-accelerated per-channel RGB Kelvin White Balance multiply
+          // Compensate raw cast on Cam A/B when calibrated, then apply user Kelvin shift
+          let cr = kRGB.r / kMax;
+          let cg = kRGB.g / kMax;
+          let cb = kRGB.b / kMax;
+
+          // Neutralize inherent raw ambient cast on Cam A (warm raw) / Cam B (cool raw)
+          if (sourceId === "camA") {
+            cr *= 0.94;
+            cg *= 0.98;
+            cb *= 1.0;
+            const nm = Math.max(cr, cg, cb);
+            cr /= nm;
+            cg /= nm;
+            cb /= nm;
+          } else if (sourceId === "camB") {
+            cr *= 1.0;
+            cg *= 0.98;
+            cb *= 0.93;
+            const nm = Math.max(cr, cg, cb);
+            cr /= nm;
+            cg /= nm;
+            cb /= nm;
+          }
+
+          if (Math.abs(cr - 1) > 0.004 || Math.abs(cg - 1) > 0.004 || Math.abs(cb - 1) > 0.004) {
+            tunedCtx.save();
+            tunedCtx.globalCompositeOperation = "multiply";
+            tunedCtx.fillStyle =
+              "rgb(" + Math.round(clamp(cr, 0.35, 1) * 255) + "," + Math.round(clamp(cg, 0.35, 1) * 255) + "," + Math.round(clamp(cb, 0.35, 1) * 255) + ")";
+            tunedCtx.fillRect(0, 0, W, H);
+            tunedCtx.restore();
+          }
+
+          // 4. Photographic ISO sensor grain overlay
+          const grainMap = { 100: 0, 200: 0.025, 400: 0.055, 800: 0.11, 1600: 0.2, 3200: 0.32 };
+          const grainAlpha = grainMap[src.iso] || 0;
+          if (grainAlpha > 0) {
+            const tile = noiseTiles[frameIndex % noiseTiles.length];
+            tunedCtx.save();
+            tunedCtx.globalCompositeOperation = "overlay";
+            tunedCtx.globalAlpha = grainAlpha;
+            const ox = -((frameIndex * 37) % 160);
+            const oy = -((frameIndex * 53) % 160);
+            for (let gx = ox; gx < W; gx += 160) {
+              for (let gy = oy; gy < H; gy += 160) {
+                tunedCtx.drawImage(tile, gx, gy);
+              }
+            }
+            tunedCtx.restore();
+          }
+        }
+
+        /* =========================================================================
+     COMPOSITE STAGE CANVAS (SINGLE SPLIT-WIPE OR MULTI-FEED)
+     ========================================================================= */
+        const stageCtx = el.stageCanvas.getContext("2d");
+        const multiCanvases = {
+          camA: document.getElementById("multiCanvas-camA").getContext("2d"),
+          camB: document.getElementById("multiCanvas-camB").getContext("2d"),
+          screen: document.getElementById("multiCanvas-screen").getContext("2d"),
+        };
+
+        function compositeToCanvas(targetCtx, sourceId, useSplit) {
+          const cw = targetCtx.canvas.width;
+          const ch = targetCtx.canvas.height;
+          const buf = buffers[sourceId];
+
+          if (useSplit) {
+            const sx = Math.round(cw * appState.splitPos);
+            // Left: RAW SENSOR
+            targetCtx.save();
+            targetCtx.beginPath();
+            targetCtx.rect(0, 0, sx, ch);
+            targetCtx.clip();
+            targetCtx.drawImage(buf.raw, 0, 0, cw, ch);
+            targetCtx.restore();
+
+            // Right: TUNED / PREVIEW
+            targetCtx.save();
+            targetCtx.beginPath();
+            targetCtx.rect(sx, 0, cw - sx, ch);
+            targetCtx.clip();
+            targetCtx.drawImage(buf.tuned, 0, 0, cw, ch);
+            targetCtx.restore();
+          } else {
+            targetCtx.drawImage(buf.tuned, 0, 0, cw, ch);
+          }
+        }
+
+        /* =========================================================================
+     LIVE LUMA / RGB / PARADE WAVEFORM SCOPE
+     ========================================================================= */
+        const scopeCtx = el.scopeCanvas.getContext("2d");
+        let scopeAvgIre = 46;
+
+        function renderWaveformScope() {
+          const sw = el.scopeCanvas.width;
+          const sh = el.scopeCanvas.height;
+
+          // Sample active composited stage (or active source in ALL FEEDS)
+          if (appState.viewTab === "all") {
+            const buf = buffers[appState.activeSourceId];
+            if (appState.splitCompare) {
+              const sx = Math.round(SCOPE_SAMPLE_W * appState.splitPos);
+              scopeReadCtx.drawImage(buf.raw, 0, 0, W * appState.splitPos, H, 0, 0, sx, SCOPE_SAMPLE_H);
+              scopeReadCtx.drawImage(buf.tuned, W * appState.splitPos, 0, W * (1 - appState.splitPos), H, sx, 0, SCOPE_SAMPLE_W - sx, SCOPE_SAMPLE_H);
+            } else {
+              scopeReadCtx.drawImage(buf.tuned, 0, 0, SCOPE_SAMPLE_W, SCOPE_SAMPLE_H);
+            }
+          } else {
+            scopeReadCtx.drawImage(el.stageCanvas, 0, 0, SCOPE_SAMPLE_W, SCOPE_SAMPLE_H);
+          }
+
+          const img = scopeReadCtx.getImageData(0, 0, SCOPE_SAMPLE_W, SCOPE_SAMPLE_H).data;
+
+          // Clear scope well & draw subtle IRE graticule lines
+          scopeCtx.fillStyle = "#141417";
+          scopeCtx.fillRect(0, 0, sw, sh);
+
+          scopeCtx.fillStyle = "rgba(242, 242, 244, 0.06)";
+          [0.25, 0.5, 0.75].forEach((frac) => {
+            scopeCtx.fillRect(0, Math.round(sh * frac), sw, 1);
+          });
+
+          const mode = appState.scopeMode;
+          let lumaSum = 0;
+          let count = 0;
+
+          scopeCtx.save();
+          scopeCtx.globalCompositeOperation = "lighter";
+
+          if (mode === "luma") {
+            scopeCtx.fillStyle = "rgba(225, 228, 235, 0.16)";
+            const colScale = sw / SCOPE_SAMPLE_W;
+            for (let x = 0; x < SCOPE_SAMPLE_W; x++) {
+              const dx = Math.floor(x * colScale);
+              const bw = Math.max(1.5, colScale);
+              for (let y = 0; y < SCOPE_SAMPLE_H; y += 2) {
+                const idx = (y * SCOPE_SAMPLE_W + x) * 4;
+                const luma = 0.2126 * img[idx] + 0.7152 * img[idx + 1] + 0.0722 * img[idx + 2];
+                lumaSum += luma;
+                count++;
+                const py = sh - 2 - (luma / 255) * (sh - 4);
+                scopeCtx.fillRect(dx, py, bw, 1.5);
+              }
+            }
+          } else if (mode === "rgb") {
+            const colScale = sw / SCOPE_SAMPLE_W;
+            for (let x = 0; x < SCOPE_SAMPLE_W; x++) {
+              const dx = Math.floor(x * colScale);
+              const bw = Math.max(1.5, colScale);
+              for (let y = 0; y < SCOPE_SAMPLE_H; y += 2) {
+                const idx = (y * SCOPE_SAMPLE_W + x) * 4;
+                const r = img[idx],
+                  g = img[idx + 1],
+                  b = img[idx + 2];
+                lumaSum += 0.2126 * r + 0.7152 * g + 0.0722 * b;
+                count++;
+
+                scopeCtx.fillStyle = "rgba(232, 82, 74, 0.14)";
+                scopeCtx.fillRect(dx, sh - 2 - (r / 255) * (sh - 4), bw, 1.4);
+
+                scopeCtx.fillStyle = "rgba(72, 206, 128, 0.14)";
+                scopeCtx.fillRect(dx, sh - 2 - (g / 255) * (sh - 4), bw, 1.4);
+
+                scopeCtx.fillStyle = "rgba(92, 168, 250, 0.16)";
+                scopeCtx.fillRect(dx, sh - 2 - (b / 255) * (sh - 4), bw, 1.4);
+              }
+            }
+          } else {
+            // RGB PARADE (3 side-by-side colorist columns)
+            const segW = sw / 3;
+            const colScale = segW / SCOPE_SAMPLE_W;
+            for (let x = 0; x < SCOPE_SAMPLE_W; x += 2) {
+              const ox = x * colScale;
+              const bw = Math.max(1.4, colScale * 2);
+              for (let y = 0; y < SCOPE_SAMPLE_H; y += 2) {
+                const idx = (y * SCOPE_SAMPLE_W + x) * 4;
+                const r = img[idx],
+                  g = img[idx + 1],
+                  b = img[idx + 2];
+                lumaSum += 0.2126 * r + 0.7152 * g + 0.0722 * b;
+                count++;
+
+                scopeCtx.fillStyle = "rgba(240, 88, 78, 0.20)";
+                scopeCtx.fillRect(ox, sh - 2 - (r / 255) * (sh - 4), bw, 1.4);
+
+                scopeCtx.fillStyle = "rgba(78, 212, 132, 0.20)";
+                scopeCtx.fillRect(segW + ox, sh - 2 - (g / 255) * (sh - 4), bw, 1.4);
+
+                scopeCtx.fillStyle = "rgba(96, 174, 252, 0.22)";
+                scopeCtx.fillRect(segW * 2 + ox, sh - 2 - (b / 255) * (sh - 4), bw, 1.4);
+              }
+            }
+          }
+          scopeCtx.restore();
+
+          // Subtle Parade dividers or Split-Wipe hairline inside scope
+          if (mode === "parade") {
+            scopeCtx.fillStyle = "rgba(242, 242, 244, 0.09)";
+            scopeCtx.fillRect(Math.round(sw / 3), 0, 1, sh);
+            scopeCtx.fillRect(Math.round((sw * 2) / 3), 0, 1, sh);
+          } else if (appState.splitCompare) {
+            scopeCtx.fillStyle = "rgba(242, 242, 244, 0.42)";
+            scopeCtx.fillRect(Math.round(sw * appState.splitPos), 0, 1, sh);
+          }
+
+          if (count > 0) {
+            scopeAvgIre = Math.round((lumaSum / count / 255) * 100);
+            el.scopeStats.textContent = "AVG " + scopeAvgIre + " IRE";
+          }
+        }
+
+        /* =========================================================================
+     PROCEDURAL PARALLEL AUDIO METER SIMULATION (WITH REAL DSP EFFECTS)
+     ========================================================================= */
+        function updateAndDrawAudioMeters(t, dt) {
+          // Base procedural signals in dBFS (-60 to 0)
+          // System program audio bed
+          const sysEnv = 0.55 + 0.35 * Math.sin(t * 2.1) + 0.1 * Math.sin(t * 7.8);
+          const sysPing = Math.pow(Math.max(0, Math.sin(t * 0.95)), 16) * 0.35;
+          const sysRawDb = -24 + (sysEnv + sysPing) * 14;
+
+          // Presenter speech bursts on MIC 1
+          const phraseGate = Math.sin(t * 0.9) > -0.25 ? 1 : 0;
+          const syllable = Math.max(0, Math.sin(t * 6.2) * 0.55 + Math.sin(t * 10.3) * 0.35 + Math.sin(t * 17.1) * 0.15);
+          const mic1SpeechDb = phraseGate ? -26 + syllable * 18 : -56;
+
+          // Desk ambience / subtle encoder clicks on MIC 2
+          const click = Math.pow(Math.max(0, Math.sin(t * 1.7 + 1.2)), 24) * 18;
+          const mic2RoomDb = -46 + Math.sin(t * 3.1) * 3 + click + (phraseGate ? syllable * 5 : 0);
+
+          const rawSignals = { mic1: mic1SpeechDb, mic2: mic2RoomDb, sysOut: sysRawDb };
+
+          audioChannels.forEach((ch) => {
+            let sigDb = rawSignals[ch.id];
+
+            // DSP: Noise Reduction (NR OFF raises visible acoustic floor on mics)
+            if (ch.id !== "sysOut") {
+              const floor = ch.nr ? -57 : -35 + Math.sin(t * 23 + (ch.id === "mic2" ? 2 : 0)) * 1.8;
+              sigDb = Math.max(sigDb, floor);
+            }
+
+            // DSP: Acoustic Echo Cancellation (AEC OFF leaks SYS OUT energy into mics)
+            if (ch.id !== "sysOut" && !ch.aec) {
+              const bleedDb = sysRawDb - (ch.id === "mic1" ? 11 : 14);
+              sigDb = Math.max(sigDb, bleedDb);
+            }
+
+            // DSP: Auto Gain Control (AGC compresses swings smoothly toward -12 dBFS)
+            if (ch.agc && sigDb > -48) {
+              sigDb = -12 + (sigDb + 12) * 0.34;
+            }
+
+            // Apply user fader gain (<= -23.5 dB = muted)
+            const outDb = ch.gainDb <= -23.5 ? -60 : clamp(sigDb + ch.gainDb, -60, 0);
+
+            // Fast attack, smooth ballistics release
+            const alpha = outDb > ch.levelDb ? Math.min(1, dt * 26) : Math.min(1, dt * 7.5);
+            ch.levelDb += (outDb - ch.levelDb) * alpha;
+
+            // Peak hold with 700ms hold & decay
+            if (ch.levelDb >= ch.peakDb) {
+              ch.peakDb = ch.levelDb;
+              ch.peakHoldTime = t;
+            } else if (t - ch.peakHoldTime > 0.7) {
+              ch.peakDb = Math.max(ch.levelDb, ch.peakDb - dt * 18);
+            }
+
+            // Render crisp horizontal meter canvas
+            const dom = audioDom[ch.id];
+            const ctx = dom.ctx;
+            const mw = dom.mCanvas.width;
+            const mh = dom.mCanvas.height;
+
+            ctx.fillStyle = "#141417";
+            ctx.fillRect(0, 0, mw, mh);
+
+            // Subtle dBFS calibration ticks (-36, -18, -12, -6)
+            ctx.fillStyle = "rgba(242, 242, 244, 0.08)";
+            [-36, -18, -12, -6].forEach((mark) => {
+              const mx = Math.round(((mark + 60) / 60) * mw);
+              ctx.fillRect(mx, 0, 1, mh);
+            });
+
+            // Live level bar with clean green -> amber -> crimson headroom coloring
+            const levelNorm = clamp((ch.levelDb + 60) / 60, 0, 1);
+            const fillW = Math.round(levelNorm * mw);
+            if (fillW > 0) {
+              const grad = ctx.createLinearGradient(0, 0, mw, 0);
+              grad.addColorStop(0.0, "#2C8F57");
+              grad.addColorStop(0.76, "#38C172"); // up to -14 dB
+              grad.addColorStop(0.88, "#E5A93B"); // -7 dB amber
+              grad.addColorStop(0.96, "#E83A3A"); // -2 dB peak crimson
+              ctx.fillStyle = grad;
+              ctx.globalAlpha = ch.armed ? 0.92 : 0.42;
+              ctx.fillRect(0, 3, fillW, mh - 6);
+              ctx.globalAlpha = 1;
+            }
+
+            // Crisp peak-hold tick
+            const peakNorm = clamp((ch.peakDb + 60) / 60, 0, 1);
+            if (peakNorm > 0.03) {
+              const px = Math.min(mw - 2, Math.round(peakNorm * mw));
+              ctx.fillStyle = ch.peakDb > -3 ? "#E83A3A" : ch.peakDb > -9 ? "#E5A93B" : "rgba(242,242,244,0.85)";
+              ctx.fillRect(px, 2, 1.5, mh - 4);
+            }
+          });
+        }
+
+        /* =========================================================================
+     UI SYNCHRONIZATION FUNCTIONS
+     ========================================================================= */
+        function getActiveSource() {
+          return visualSources[appState.activeSourceId];
+        }
+
+        function countArmedStems() {
+          let n = 0;
+          Object.values(visualSources).forEach((s) => {
+            if (s.armed) n++;
+          });
+          audioChannels.forEach((c) => {
+            if (c.armed) n++;
+          });
+          return n;
+        }
+
+        function syncTransportUI() {
+          const armedCount = countArmedStems();
+          el.btnRecord.classList.toggle("recording", appState.recording);
+          el.timecodeDisplay.classList.toggle("recording", appState.recording);
+          el.recBtnLabel.textContent = appState.recording ? "STOP · " + armedCount + " STEMS" : "REC " + armedCount + " STEMS";
+
+          // Sync top bar source tally dots & multi-view dots
+          Object.values(visualSources).forEach((src) => {
+            const dot = document.getElementById("dot-" + src.id);
+            const mdot = document.getElementById("multidot-" + src.id);
+            const marm = document.getElementById("multiarm-" + src.id);
+
+            [dot, mdot].forEach((d) => {
+              if (!d) return;
+              d.className = "tally-dot" + (src.armed ? (appState.recording ? " recording" : " armed") : "");
+            });
+            if (marm) {
+              marm.className = "tile-action" + (src.armed ? (appState.recording ? " recording" : " armed") : "");
+              marm.textContent = src.armed ? (appState.recording ? "● REC" : "● ARMED") : "○ STANDBY";
+            }
+          });
+
+          el.liveStemsHud.classList.toggle("visible", appState.recording);
+          syncStageMetaUI();
+          syncAudioUI();
+        }
+
+        function syncStageMetaUI() {
+          const src = getActiveSource();
+          el.sensorReadout.textContent = src.resolution + " · " + src.fps + "fps · " + src.streamTag;
+
+          const vf = computeFfmpegFilter(src);
+          el.ffmpegReadout.textContent = vf ? 'ffmpeg -vf "' + vf + '"' : "ffmpeg: passthrough";
+          el.ffmpegReadout.classList.toggle("active", Boolean(vf));
+
+          el.btnFlipH.classList.toggle("active", src.flipH);
+          el.btnFlipV.classList.toggle("active", src.flipV);
+          const rot = ((src.rotate % 360) + 360) % 360;
+          el.btnRotCW.classList.toggle("active", rot === 90 || rot === 180);
+          el.btnRotCCW.classList.toggle("active", rot === 270);
+
+          // Stage armed button
+          el.btnStageArm.className = "arm-stage-btn" + (src.armed ? (appState.recording ? " recording" : " armed") : "");
+          el.stageArmDot.className = "tally-dot" + (src.armed ? (appState.recording ? " recording" : " armed") : "");
+          el.stageArmLabel.textContent = src.armed ? (appState.recording ? "REC STEM" : "ARMED") : "STANDBY";
+
+          // Split preview delta badge
+          const evStr = (src.ev > 0 ? "+" : "") + src.ev.toFixed(1) + " EV";
+          el.splitTunedDelta.textContent = src.kelvin + "K · " + evStr + (vf ? " · " + vf : "");
+
+          // Multi-tile metadata pills
+          Object.values(visualSources).forEach((s) => {
+            const m = document.getElementById("multimeta-" + s.id);
+            if (m) {
+              const es = (s.ev > 0 ? "+" : "") + s.ev.toFixed(1) + " EV";
+              m.textContent = s.kelvin + "K · " + es;
+            }
+          });
+        }
+
+        function syncOpticsRailUI() {
+          const src = getActiveSource();
+          el.scopeSourceTag.textContent = src.short;
+
+          // 1. Kelvin Spectrum
+          const kPct = kelvinToPercent(src.kelvin) * 100;
+          el.kelvinNeedle.style.left = kPct.toFixed(2) + "%";
+          el.kelvinReadout.textContent = src.kelvin + " K";
+          el.kelvinSwatch.style.background = kelvinToSwatchCSS(src.kelvin);
+          el.btnAutoWB.classList.toggle("active", src.autoWB);
+
+          // 2. Exposure EV Ruler (4%..96% span for -3..+3)
+          const evNorm = (src.ev + 3) / 6;
+          const evPct = 4 + evNorm * 92;
+          el.evNeedle.style.left = evPct.toFixed(2) + "%";
+          el.evReadout.textContent = (src.ev > 0 ? "+" : "") + src.ev.toFixed(1) + " EV";
+          const isZero = Math.abs(src.ev) < 0.05;
+          el.evZeroDetent.classList.toggle("snapped", isZero);
+          el.btnEvZero.classList.toggle("active", isZero);
+
+          if (src.ev >= 0) {
+            el.evFill.style.left = "50%";
+            el.evFill.style.width = (evPct - 50).toFixed(2) + "%";
+          } else {
+            el.evFill.style.left = evPct.toFixed(2) + "%";
+            el.evFill.style.width = (50 - evPct).toFixed(2) + "%";
+          }
+
+          // 3. Focus Distance Scale (5%..95% span)
+          const fPct = 5 + src.focusPos * 90;
+          const targetPct = 5 + src.subjectFocusPos * 90;
+          el.focusNeedle.style.left = fPct.toFixed(2) + "%";
+          el.focusTargetPip.style.left = targetPct.toFixed(2) + "%";
+          el.focusDofBand.style.left = Math.max(0, fPct - 4) + "%";
+          el.focusDofBand.style.width = "8%";
+          el.focusReadout.textContent = formatFocusMeters(src.focusPos);
+
+          const inFocus = Math.abs(src.focusPos - src.subjectFocusPos) < 0.032;
+          el.focusLockBadge.textContent = inFocus ? "SHARP" : "SOFT";
+          el.focusLockBadge.classList.toggle("locked", inFocus);
+          el.btnFocusAF.classList.toggle("active", src.af);
+          el.btnFocusMF.classList.toggle("active", !src.af);
+
+          // 4. ISO Stops
+          el.isoStrip.querySelectorAll(".stop-cell").forEach((btn) => {
+            btn.classList.toggle("active", Number(btn.dataset.iso) === src.iso);
+          });
+          const isoDesc = src.iso <= 200 ? "NATIVE BASE" : src.iso === 400 ? "BASE CLEAN" : src.iso === 800 ? "FINE GRAIN" : "HIGH GAIN";
+          el.isoNote.textContent = "ISO " + src.iso + " · " + isoDesc;
+
+          // 5. Shutter Stops
+          el.shutterStrip.querySelectorAll(".stop-cell").forEach((btn) => {
+            btn.classList.toggle("active", Number(btn.dataset.shutter) === src.shutter);
+          });
+          const angleMap = { 30: "360°", 60: "180°", 120: "90°", 250: "45°" };
+          el.shutterNote.textContent = "1/" + src.shutter + "s · " + (angleMap[src.shutter] || "180°");
+
+          syncStageMetaUI();
+        }
+
+        function syncAudioUI() {
+          let armedAudio = 0;
+          audioChannels.forEach((ch) => {
+            if (ch.armed) armedAudio++;
+            const dom = audioDom[ch.id];
+            if (!dom) return;
+            dom.gainOut.textContent = formatGain(ch.gainDb);
+            dom.dot.className = "tally-dot" + (ch.armed ? (appState.recording ? " recording" : " armed") : "");
+            dom.btnNR.classList.toggle("active", ch.nr);
+            dom.btnAEC.classList.toggle("active", ch.aec);
+            dom.btnAGC.classList.toggle("active", ch.agc);
+            dom.btnARM.className = "dsp-btn arm-btn" + (ch.armed ? (appState.recording ? " recording" : " active") : "");
+
+            const faderPct = clamp((ch.gainDb + 24) / 36, 0, 1) * 100;
+            dom.handle.style.left = faderPct.toFixed(1) + "%";
+          });
+          el.audioArmedNote.textContent = armedAudio + "/3 ARMED";
+        }
+
+        function syncSplitCurtainUI() {
+          const showSingle = appState.viewTab !== "all";
+          el.btnSplitCompare.classList.toggle("active", appState.splitCompare);
+          el.splitCurtain.classList.toggle("visible", appState.splitCompare && showSingle);
+          const pct = (appState.splitPos * 100).toFixed(2) + "%";
+          el.splitHairline.style.left = pct;
+          el.splitHitarea.style.left = pct;
+        }
+
+        function syncViewTabUI() {
+          const isAll = appState.viewTab === "all";
+          document.querySelectorAll(".source-tab").forEach((btn) => {
+            btn.classList.toggle("active", btn.dataset.tab === appState.viewTab);
+          });
+          el.singleViewport.style.display = isAll ? "none" : "flex";
+          el.allFeedsGrid.classList.toggle("visible", isAll);
+
+          if (isAll) {
+            document.querySelectorAll(".feed-tile").forEach((tile) => {
+              tile.classList.toggle("selected", tile.dataset.feed === appState.activeSourceId);
+            });
+          }
+          syncSplitCurtainUI();
+          syncOpticsRailUI();
+        }
+
+        /* =========================================================================
+     RECORDING & STILL CAPTURE ENGINE + SLIDE-OVER TRAY
+     ========================================================================= */
+        function getArmedStemSummary(elapsedSec) {
+          const list = [];
+          Object.values(visualSources).forEach((s) => {
+            if (s.armed) {
+              list.push({
+                label: s.short,
+                filename: s.fileStem,
+                sizeMB: Math.max(0.05, elapsedSec * s.bitrateMBps),
+                meta: s.resolution + " " + s.fps + "p" + (computeFfmpegFilter(s) ? " [" + computeFfmpegFilter(s) + "]" : ""),
+              });
+            }
+          });
+          audioChannels.forEach((c) => {
+            if (c.armed) {
+              const dsp = [c.nr && "NR", c.aec && "AEC", c.agc && "AGC"].filter(Boolean).join("+");
+              list.push({
+                label: c.name,
+                filename: c.fileStem,
+                sizeMB: Math.max(0.01, elapsedSec * c.bitrateMBps),
+                meta: "48kHz PCM" + (dsp ? " · " + dsp : ""),
+              });
+            }
+          });
+          return list;
+        }
+
+        function updateLiveStemsHud() {
+          if (!appState.recording) return;
+          const stems = getArmedStemSummary(appState.recElapsedSec);
+          el.liveStemsHud.innerHTML = stems
+            .map(
+              (s) =>
+                '<span class="stem-chip"><span class="tally-dot recording"></span><strong>' + s.filename + "</strong> " + formatBytesMB(s.sizeMB) + "</span>",
+            )
+            .join("");
+        }
+
+        function toggleRecording() {
+          if (!appState.recording) {
+            if (countArmedStems() === 0) {
+              showToast("Arm at least one visual or audio source to record");
+              return;
+            }
+            appState.recording = true;
+            appState.recStartMs = performance.now();
+            appState.recElapsedSec = 0;
+            syncTransportUI();
+            updateLiveStemsHud();
+            showToast("Recording " + countArmedStems() + " parallel stems");
+          } else {
+            appState.recording = false;
+            const duration = Math.max(0.1, appState.recElapsedSec);
+            const stems = getArmedStemSummary(duration);
+            const src = getActiveSource();
+            const thumb = buffers[src.id].tuned.toDataURL("image/jpeg", 0.78);
+            const takeIndex = appState.captures.filter((c) => c.type === "take").length + 1;
+
+            appState.captures.unshift({
+              type: "take",
+              id: "take-" + Date.now(),
+              title: "TAKE " + String(takeIndex).padStart(2, "0") + " · " + stems.length + " PARALLEL STEMS",
+              duration: formatTimecode(duration),
+              timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }),
+              thumb,
+              stems,
+            });
+
+            appState.recElapsedSec = 0;
+            el.timecodeDisplay.textContent = "00:00:00.0";
+            syncTransportUI();
+            renderCapturesTray(true);
+            showToast("Saved " + stems.length + " stem files (" + formatTimecode(duration) + ")");
+          }
+        }
+
+        function snapStillPhoto() {
+          // Crisp optical shutter flash
+          el.shutterFlash.classList.add("flash");
+          requestAnimationFrame(() => {
+            requestAnimationFrame(() => {
+              el.shutterFlash.classList.remove("flash");
+            });
+          });
+
+          const src = getActiveSource();
+          const dataUrl = buffers[src.id].tuned.toDataURL("image/png");
+          const stillIdx = appState.captures.filter((c) => c.type === "still").length + 1;
+          const vf = computeFfmpegFilter(src);
+          const evStr = (src.ev > 0 ? "+" : "") + src.ev.toFixed(1) + " EV";
+
+          appState.captures.unshift({
+            type: "still",
+            id: "still-" + Date.now(),
+            title: "STILL " + String(stillIdx).padStart(2, "0") + " · " + src.short,
+            filename: src.id + "-still-" + String(stillIdx).padStart(2, "0") + ".png",
+            timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }),
+            thumb: dataUrl,
+            exif:
+              src.resolution +
+              " · " +
+              src.kelvin +
+              "K · " +
+              evStr +
+              " · ISO " +
+              src.iso +
+              " · 1/" +
+              src.shutter +
+              "s · " +
+              formatFocusMeters(src.focusPos) +
+              (vf ? " · " + vf : ""),
+          });
+
+          renderCapturesTray(true);
+          showToast("Snapped still · " + src.short + " (" + src.kelvin + "K · " + evStr + ")");
+        }
+
+        function renderCapturesTray(pulseBadge) {
+          el.trayCount.textContent = String(appState.captures.length);
+          if (pulseBadge) {
+            el.btnTray.classList.add("pulse");
+            setTimeout(() => el.btnTray.classList.remove("pulse"), 900);
+          }
+
+          if (appState.captures.length === 0) {
+            el.trayBody.innerHTML =
+              '<div class="tray-empty">No parallel stems or stills captured yet.<br>' +
+              "Press <code>● REC</code> to record armed sources into separate stem files, or <code>◎ SNAP STILL</code> for an optical frame capture.</div>";
+            return;
+          }
+
+          el.trayBody.innerHTML = "";
+          appState.captures.forEach((item) => {
+            const card = document.createElement("div");
+            card.className = "capture-item";
+
+            const topRow = document.createElement("div");
+            topRow.className = "capture-thumb-row";
+
+            const img = document.createElement("img");
+            img.className = "capture-thumb";
+            img.src = item.thumb;
+            img.alt = item.title;
+
+            const meta = document.createElement("div");
+            meta.className = "capture-meta";
+
+            const head = document.createElement("div");
+            head.className = "capture-head";
+
+            const kind = document.createElement("span");
+            kind.className = "capture-kind" + (item.type === "take" ? " take" : "");
+            kind.textContent = item.title;
+
+            const time = document.createElement("span");
+            time.className = "capture-time";
+            time.textContent = item.type === "take" ? item.duration : item.timestamp;
+
+            head.append(kind, time);
+
+            const exif = document.createElement("div");
+            exif.className = "capture-exif";
+            exif.textContent = item.type === "take" ? "Captured " + item.timestamp + " · Independent lossless/WebM stems" : item.exif;
+
+            meta.append(head, exif);
+
+            if (item.type === "still") {
+              const actions = document.createElement("div");
+              actions.className = "capture-actions";
+              const dl = document.createElement("a");
+              dl.className = "capture-link";
+              dl.href = item.thumb;
+              dl.download = item.filename;
+              dl.textContent = "↓ PNG";
+              actions.appendChild(dl);
+              meta.appendChild(actions);
+            }
+
+            topRow.append(img, meta);
+            card.appendChild(topRow);
+
+            if (item.type === "take") {
+              const list = document.createElement("div");
+              list.className = "stem-file-list";
+              item.stems.forEach((st) => {
+                const row = document.createElement("div");
+                row.className = "stem-file-row";
+                row.innerHTML = "<span>" + st.filename + "</span><span>" + formatBytesMB(st.sizeMB) + "</span>";
+                list.appendChild(row);
+              });
+              card.appendChild(list);
+            }
+
+            el.trayBody.appendChild(card);
+          });
+        }
+
+        function setTrayOpen(open) {
+          appState.trayOpen = open;
+          el.capturesTray.classList.toggle("open", open);
+          el.btnTray.classList.toggle("active", open);
+        }
+
+        /* =========================================================================
+     INTERACTION BINDINGS
+     ========================================================================= */
+        function initInteractions() {
+          // 1. Top bar source tabs
+          document.querySelectorAll(".source-tab").forEach((btn) => {
+            btn.addEventListener("click", () => {
+              const tab = btn.dataset.tab;
+              appState.viewTab = tab;
+              if (tab !== "all") {
+                appState.activeSourceId = tab;
+              }
+              syncViewTabUI();
+            });
+          });
+
+          // 2. ALL FEEDS tiles (click selects for grading, dblclick or button enters split inspect)
+          document.querySelectorAll(".feed-tile").forEach((tile) => {
+            tile.addEventListener("click", (e) => {
+              if (e.target.closest("button")) return;
+              appState.activeSourceId = tile.dataset.feed;
+              syncViewTabUI();
+            });
+            tile.addEventListener("dblclick", (e) => {
+              if (e.target.closest("button")) return;
+              appState.activeSourceId = tile.dataset.feed;
+              appState.viewTab = tile.dataset.feed;
+              syncViewTabUI();
+            });
+          });
+
+          document.querySelectorAll("[data-inspect-feed]").forEach((btn) => {
+            btn.addEventListener("click", () => {
+              appState.activeSourceId = btn.dataset.inspectFeed;
+              appState.viewTab = btn.dataset.inspectFeed;
+              appState.splitCompare = true;
+              syncViewTabUI();
+            });
+          });
+
+          document.querySelectorAll("[data-arm-feed]").forEach((btn) => {
+            btn.addEventListener("click", () => {
+              const src = visualSources[btn.dataset.armFeed];
+              src.armed = !src.armed;
+              syncTransportUI();
+            });
+          });
+
+          // 3. Split Compare & Rule of Thirds toggles
+          el.btnSplitCompare.addEventListener("click", () => {
+            appState.splitCompare = !appState.splitCompare;
+            syncSplitCurtainUI();
+          });
+
+          el.btnThirds.addEventListener("click", () => {
+            appState.showThirds = !appState.showThirds;
+            el.btnThirds.classList.toggle("active", appState.showThirds);
+            el.thirdsOverlay.classList.toggle("visible", appState.showThirds);
+          });
+
+          // 4. Interactive Split-Wipe Curtain drag
+          let draggingSplit = false;
+          const updateSplitFromX = (clientX) => {
+            const rect = el.canvasBox.getBoundingClientRect();
+            appState.splitPos = clamp((clientX - rect.left) / rect.width, 0.04, 0.96);
+            syncSplitCurtainUI();
+          };
+
+          el.splitHitarea.addEventListener("pointerdown", (e) => {
+            if (e.button !== 0) return;
+            draggingSplit = true;
+            el.splitHitarea.classList.add("dragging");
+            el.splitHitarea.setPointerCapture(e.pointerId);
+            updateSplitFromX(e.clientX);
+          });
+          el.splitHitarea.addEventListener("pointermove", (e) => {
+            if (!draggingSplit) return;
+            updateSplitFromX(e.clientX);
+          });
+          const endSplitDrag = (e) => {
+            if (!draggingSplit) return;
+            draggingSplit = false;
+            el.splitHitarea.classList.remove("dragging");
+            try {
+              el.splitHitarea.releasePointerCapture(e.pointerId);
+            } catch (_) {}
+          };
+          el.splitHitarea.addEventListener("pointerup", endSplitDrag);
+          el.splitHitarea.addEventListener("pointercancel", endSplitDrag);
+          el.splitHitarea.addEventListener("dblclick", () => {
+            appState.splitPos = 0.5;
+            syncSplitCurtainUI();
+          });
+
+          // 5. Stage Geometry Pills & Arm toggle
+          el.btnStageArm.addEventListener("click", () => {
+            const src = getActiveSource();
+            src.armed = !src.armed;
+            syncTransportUI();
+          });
+
+          el.btnFlipH.addEventListener("click", () => {
+            const src = getActiveSource();
+            src.flipH = !src.flipH;
+            syncStageMetaUI();
+          });
+
+          el.btnFlipV.addEventListener("click", () => {
+            const src = getActiveSource();
+            src.flipV = !src.flipV;
+            syncStageMetaUI();
+          });
+
+          el.btnRotCCW.addEventListener("click", () => {
+            const src = getActiveSource();
+            src.rotate = (src.rotate + 270) % 360;
+            syncStageMetaUI();
+          });
+
+          el.btnRotCW.addEventListener("click", () => {
+            const src = getActiveSource();
+            src.rotate = (src.rotate + 90) % 360;
+            syncStageMetaUI();
+          });
+
+          el.btnGeoReset.addEventListener("click", () => {
+            const src = getActiveSource();
+            const hasGeo = src.flipH || src.flipV || ((src.rotate % 360) + 360) % 360 !== 0;
+            if (hasGeo) {
+              src.flipH = false;
+              src.flipV = false;
+              src.rotate = 0;
+              syncStageMetaUI();
+              showToast("Reset " + src.short + " orientation (passthrough)");
+            } else {
+              Object.assign(src, src.defaults);
+              syncOpticsRailUI();
+              showToast("Reset " + src.short + " optics to neutral");
+            }
+          });
+
+          // 6. Waveform Scope Mode toggle
+          document.querySelectorAll("[data-scope-mode]").forEach((btn) => {
+            btn.addEventListener("click", () => {
+              appState.scopeMode = btn.dataset.scopeMode;
+              document.querySelectorAll("[data-scope-mode]").forEach((b) => b.classList.toggle("active", b === btn));
+            });
+          });
+
+          // 7. Kelvin Spectrum Strip direct manipulation
+          bindHorizontalScrub(
+            el.kelvinStrip,
+            (norm) => {
+              const src = getActiveSource();
+              let k = percentToKelvin(norm);
+              if (Math.abs(k - 5600) <= 90) k = 5600; // subtle neutral daylight snap
+              src.kelvin = k;
+              src.autoWB = false;
+              syncOpticsRailUI();
+            },
+            () => {
+              const src = getActiveSource();
+              src.kelvin = src.neutralKelvin;
+              src.autoWB = true;
+              syncOpticsRailUI();
+            },
+            (deltaY) => {
+              const src = getActiveSource();
+              src.kelvin = clamp(src.kelvin + (deltaY < 0 ? 100 : -100), 2800, 8500);
+              src.autoWB = false;
+              syncOpticsRailUI();
+            },
+          );
+
+          el.btnAutoWB.addEventListener("click", () => {
+            const src = getActiveSource();
+            src.autoWB = !src.autoWB;
+            if (src.autoWB) src.kelvin = src.neutralKelvin;
+            syncOpticsRailUI();
+          });
+
+          // 8. Exposure EV Ruler direct manipulation with magnetic zero detent
+          bindHorizontalScrub(
+            el.evRuler,
+            (norm) => {
+              const src = getActiveSource();
+              let ev = -3 + norm * 6;
+              if (Math.abs(ev) < 0.13) ev = 0.0; // magnetic zero detent
+              src.ev = Math.round(ev * 10) / 10;
+              syncOpticsRailUI();
+            },
+            () => {
+              getActiveSource().ev = 0.0;
+              syncOpticsRailUI();
+            },
+            (deltaY) => {
+              const src = getActiveSource();
+              src.ev = clamp(Math.round((src.ev + (deltaY < 0 ? 0.1 : -0.1)) * 10) / 10, -3.0, 3.0);
+              syncOpticsRailUI();
+            },
+            0.04,
+          );
+
+          el.btnEvZero.addEventListener("click", () => {
+            getActiveSource().ev = 0.0;
+            syncOpticsRailUI();
+          });
+
+          // 9. Focus Distance Optical Scale direct manipulation + AF rack animation
+          bindHorizontalScrub(
+            el.focusScale,
+            (norm) => {
+              const src = getActiveSource();
+              appState.afAnim = null;
+              src.af = false;
+              src.focusPos = norm;
+              syncOpticsRailUI();
+            },
+            () => {
+              triggerAutofocusRack();
+            },
+            (deltaY) => {
+              const src = getActiveSource();
+              appState.afAnim = null;
+              src.af = false;
+              src.focusPos = clamp(src.focusPos + (deltaY < 0 ? 0.02 : -0.02), 0, 1);
+              syncOpticsRailUI();
+            },
+            0.05,
+          );
+
+          function triggerAutofocusRack() {
+            const src = getActiveSource();
+            src.af = true;
+            appState.afAnim = {
+              sourceId: src.id,
+              from: src.focusPos,
+              to: src.subjectFocusPos,
+              start: performance.now(),
+              duration: 290,
+            };
+            syncOpticsRailUI();
+          }
+
+          el.btnFocusAF.addEventListener("click", triggerAutofocusRack);
+          el.btnFocusMF.addEventListener("click", () => {
+            const src = getActiveSource();
+            appState.afAnim = null;
+            src.af = false;
+            syncOpticsRailUI();
+          });
+
+          // 10. ISO & Shutter clickable + horizontally scrubbable photographic stops
+          bindHorizontalScrub(el.isoStrip, (norm) => {
+            const idx = clamp(Math.floor(norm * ISO_STOPS.length), 0, ISO_STOPS.length - 1);
+            getActiveSource().iso = ISO_STOPS[idx];
+            syncOpticsRailUI();
+          });
+          el.isoStrip.querySelectorAll(".stop-cell").forEach((btn) => {
+            btn.addEventListener("click", () => {
+              getActiveSource().iso = Number(btn.dataset.iso);
+              syncOpticsRailUI();
+            });
+          });
+
+          bindHorizontalScrub(el.shutterStrip, (norm) => {
+            const idx = clamp(Math.floor(norm * SHUTTER_STOPS.length), 0, SHUTTER_STOPS.length - 1);
+            getActiveSource().shutter = SHUTTER_STOPS[idx];
+            syncOpticsRailUI();
+          });
+          el.shutterStrip.querySelectorAll(".stop-cell").forEach((btn) => {
+            btn.addEventListener("click", () => {
+              getActiveSource().shutter = Number(btn.dataset.shutter);
+              syncOpticsRailUI();
+            });
+          });
+
+          // 11. Transport & Tray
+          el.btnRecord.addEventListener("click", toggleRecording);
+          el.btnSnapStill.addEventListener("click", snapStillPhoto);
+          el.btnTray.addEventListener("click", () => setTrayOpen(!appState.trayOpen));
+          el.btnCloseTray.addEventListener("click", () => setTrayOpen(false));
+          el.btnClearTray.addEventListener("click", () => {
+            appState.captures = [];
+            renderCapturesTray(false);
+          });
+
+          // 12. Keyboard shortcuts for studio precision
+          window.addEventListener("keydown", (e) => {
+            if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA") return;
+            const k = e.key.toLowerCase();
+            if (k === "s") {
+              appState.splitCompare = !appState.splitCompare;
+              syncSplitCurtainUI();
+            } else if (k === "g") {
+              appState.showThirds = !appState.showThirds;
+              el.btnThirds.classList.toggle("active", appState.showThirds);
+              el.thirdsOverlay.classList.toggle("visible", appState.showThirds);
+            } else if (k === "r") {
+              toggleRecording();
+            } else if (k === "p") {
+              snapStillPhoto();
+            } else if (k === "1") {
+              appState.viewTab = "camA";
+              appState.activeSourceId = "camA";
+              syncViewTabUI();
+            } else if (k === "2") {
+              appState.viewTab = "camB";
+              appState.activeSourceId = "camB";
+              syncViewTabUI();
+            } else if (k === "3") {
+              appState.viewTab = "screen";
+              appState.activeSourceId = "screen";
+              syncViewTabUI();
+            } else if (k === "4") {
+              appState.viewTab = "all";
+              syncViewTabUI();
+            } else if (k === "escape" && appState.trayOpen) {
+              setTrayOpen(false);
+            }
+          });
+        }
+
+        /* =========================================================================
+     MAIN 60FPS ANIMATION LOOP
+     ========================================================================= */
+        let lastMs = performance.now();
+        let frameIndex = 0;
+        let lastHudTick = 0;
+
+        function tick(nowMs) {
+          const dt = Math.min(0.05, (nowMs - lastMs) / 1000);
+          lastMs = nowMs;
+          const t = nowMs / 1000;
+          frameIndex++;
+
+          // Smooth Autofocus rack animation
+          if (appState.afAnim) {
+            const anim = appState.afAnim;
+            const p = clamp((nowMs - anim.start) / anim.duration, 0, 1);
+            const eased = 1 - Math.pow(1 - p, 3);
+            visualSources[anim.sourceId].focusPos = anim.from + (anim.to - anim.from) * eased;
+            if (p >= 1) {
+              visualSources[anim.sourceId].focusPos = anim.to;
+              appState.afAnim = null;
+            }
+            if (anim.sourceId === appState.activeSourceId) {
+              syncOpticsRailUI();
+            }
+          }
+
+          // Recording clock & parallel stem file size telemetry
+          if (appState.recording) {
+            appState.recElapsedSec = (nowMs - appState.recStartMs) / 1000;
+            el.timecodeDisplay.textContent = formatTimecode(appState.recElapsedSec);
+            if (nowMs - lastHudTick > 180) {
+              lastHudTick = nowMs;
+              updateLiveStemsHud();
+            }
+          }
+
+          // Render active source(s)
+          if (appState.viewTab === "all") {
+            ["camA", "camB", "screen"].forEach((id) => {
+              renderSourcePair(id, t, frameIndex);
+              compositeToCanvas(multiCanvases[id], id, appState.splitCompare);
+              // Draw subtle split hairline directly on multi-view tiles if Split Compare is active
+              if (appState.splitCompare) {
+                const mctx = multiCanvases[id];
+                const sx = Math.round(mctx.canvas.width * appState.splitPos);
+                mctx.fillStyle = "rgba(242, 242, 244, 0.72)";
+                mctx.fillRect(sx, 0, 1, mctx.canvas.height);
+              }
+            });
+          } else {
+            const id = appState.activeSourceId;
+            renderSourcePair(id, t, frameIndex);
+            compositeToCanvas(stageCtx, id, appState.splitCompare);
+          }
+
+          // Update live waveform scope every 2nd frame (~30fps) for ultra-low CPU overhead
+          if (frameIndex % 2 === 0) {
+            renderWaveformScope();
+          }
+
+          // Update live parallel audio dBFS meters
+          updateAndDrawAudioMeters(t, dt);
+
+          requestAnimationFrame(tick);
+        }
+
+        /* =========================================================================
+     EXACT 16:9 OPTICAL STAGE FITTER (ZERO STRETCH AT ANY VIEWPORT ASPECT)
+     ========================================================================= */
+        function fitStageCanvasBox() {
+          const frame = el.canvasBox.parentElement;
+          if (!frame) return;
+          const style = getComputedStyle(frame);
+          const availW = frame.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+          const availH = frame.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+          if (availW <= 0 || availH <= 0) return;
+          const ratio = 16 / 9;
+          let w = availW;
+          let h = w / ratio;
+          if (h > availH) {
+            h = availH;
+            w = h * ratio;
+          }
+          el.canvasBox.style.width = Math.floor(w) + "px";
+          el.canvasBox.style.height = Math.floor(h) + "px";
+        }
+
+        /* =========================================================================
+     BOOTSTRAP
+     ========================================================================= */
+        buildEvRuler();
+        buildFocusScale();
+        buildAudioChannels();
+        initInteractions();
+        fitStageCanvasBox();
+        if (typeof ResizeObserver !== "undefined") {
+          new ResizeObserver(fitStageCanvasBox).observe(el.canvasBox.parentElement);
+        }
+        window.addEventListener("resize", fitStageCanvasBox);
+        syncViewTabUI();
+        syncTransportUI();
+        syncAudioUI();
+        requestAnimationFrame(tick);
+      })();
+    </script>
+  </body>
+</html>

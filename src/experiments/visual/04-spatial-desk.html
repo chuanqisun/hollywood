@@ -1,0 +1,3915 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>04 — Freeform Spatial Workbench</title>
+    <style>
+      :root {
+        --bg: #131417;
+        --mat-dot: rgba(255, 255, 255, 0.06);
+        --ink: #f1f2f4;
+        --ink-muted: #8b909b;
+        --ink-dim: rgba(241, 242, 244, 0.36);
+        --rec: #ff453a;
+        --armed: #32d74b;
+        --focus: #ffb340;
+        --screen: #64d2ff;
+        --glass: rgba(20, 22, 27, 0.76);
+        --glass-strong: rgba(18, 20, 25, 0.88);
+        --hairline: rgba(255, 255, 255, 0.1);
+        --hairline-hover: rgba(255, 255, 255, 0.22);
+        --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", system-ui, sans-serif;
+        --font-mono: "SF Mono", "JetBrains Mono", "Fira Code", ui-monospace, Menlo, Consolas, monospace;
+      }
+
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        width: 100vw;
+        height: 100vh;
+        overflow: hidden;
+        background-color: var(--bg);
+        color: var(--ink);
+        font-family: var(--font-sans);
+        -webkit-font-smoothing: antialiased;
+        -moz-osx-font-smoothing: grayscale;
+        user-select: none;
+        touch-action: none;
+      }
+
+      /* Open Spatial Studio Mat — zero boxes, zero dividers */
+      #desk {
+        position: fixed;
+        inset: 0;
+        width: 100vw;
+        height: 100vh;
+        background-color: var(--bg);
+        background-image:
+          radial-gradient(circle at 50% 44%, rgba(255, 255, 255, 0.018) 0%, transparent 62%), radial-gradient(circle, var(--mat-dot) 1px, transparent 1px);
+        background-size:
+          100% 100%,
+          24px 24px;
+        background-position:
+          0 0,
+          12px 12px;
+        overflow: hidden;
+      }
+
+      /* Spotlight Backdrop Dimmer */
+      #spotlight-backdrop {
+        position: fixed;
+        inset: 0;
+        background: rgba(10, 11, 14, 0.72);
+        backdrop-filter: blur(8px);
+        -webkit-backdrop-filter: blur(8px);
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 280ms ease;
+        z-index: 400;
+      }
+      #spotlight-backdrop.active {
+        opacity: 1;
+        pointer-events: auto;
+      }
+
+      #spotlight-hint {
+        position: fixed;
+        top: 66px;
+        left: 50%;
+        transform: translateX(-50%) translateY(-6px);
+        font-size: 11px;
+        letter-spacing: 0.04em;
+        color: var(--ink-muted);
+        background: rgba(19, 20, 23, 0.78);
+        border: 1px solid var(--hairline);
+        border-radius: 999px;
+        padding: 4px 12px;
+        opacity: 0;
+        pointer-events: none;
+        transition:
+          opacity 220ms ease,
+          transform 220ms ease;
+        z-index: 520;
+      }
+      #spotlight-hint.active {
+        opacity: 1;
+        transform: translateX(-50%) translateY(0);
+      }
+      #spotlight-hint strong {
+        color: var(--focus);
+        font-weight: 600;
+      }
+
+      /* Full-Viewport Animated SVG Data-Flow Tether Layer */
+      #tether-layer {
+        position: fixed;
+        inset: 0;
+        width: 100vw;
+        height: 100vh;
+        pointer-events: none;
+        z-index: 5;
+        overflow: visible;
+      }
+
+      /* Subtle Minimal Back Link — Top-Left Corner */
+      .back-link {
+        position: fixed;
+        top: 15px;
+        left: 18px;
+        z-index: 600;
+        height: 36px;
+        padding: 0 11px;
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        font-size: 12px;
+        font-weight: 500;
+        letter-spacing: 0.01em;
+        color: var(--ink-muted);
+        text-decoration: none;
+        border-radius: 999px;
+        border: 1px solid transparent;
+        transition:
+          color 160ms ease,
+          background-color 160ms ease,
+          border-color 160ms ease;
+      }
+      .back-link:hover {
+        color: var(--ink);
+        background: rgba(255, 255, 255, 0.045);
+        border-color: var(--hairline);
+      }
+
+      /* Top-Center Minimal Floating Glass Pill Bar (NO drop shadow, crisp hairline) */
+      #top-pill {
+        position: fixed;
+        top: 14px;
+        left: 50%;
+        transform: translateX(-50%);
+        z-index: 600;
+        height: 38px;
+        padding: 0 6px 0 8px;
+        display: flex;
+        align-items: center;
+        gap: 2px;
+        background: var(--glass);
+        backdrop-filter: blur(22px) saturate(140%);
+        -webkit-backdrop-filter: blur(22px) saturate(140%);
+        border: 1px solid var(--hairline);
+        border-radius: 999px;
+        box-shadow: none;
+        max-width: calc(100vw - 180px);
+        white-space: nowrap;
+      }
+
+      .pill-btn {
+        appearance: none;
+        background: transparent;
+        border: none;
+        color: var(--ink-muted);
+        font-family: var(--font-sans);
+        font-size: 12px;
+        font-weight: 500;
+        height: 28px;
+        padding: 0 9px;
+        border-radius: 999px;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        transition:
+          color 140ms ease,
+          background-color 140ms ease,
+          border-color 140ms ease;
+        line-height: 1;
+      }
+      .pill-btn:hover {
+        color: var(--ink);
+        background: rgba(255, 255, 255, 0.075);
+      }
+      .pill-btn:active {
+        background: rgba(255, 255, 255, 0.12);
+      }
+      .pill-btn .plus {
+        font-size: 13px;
+        font-weight: 400;
+        opacity: 0.7;
+      }
+      .pill-btn[data-add="screen"]:hover .plus {
+        color: var(--screen);
+        opacity: 1;
+      }
+      .pill-btn[data-add="camera"]:hover .plus {
+        color: var(--focus);
+        opacity: 1;
+      }
+      .pill-btn[data-add="mic"]:hover .plus {
+        color: var(--armed);
+        opacity: 1;
+      }
+      .pill-btn[data-add="sysaudio"]:hover .plus {
+        color: var(--screen);
+        opacity: 1;
+      }
+
+      .pill-sep {
+        width: 1px;
+        height: 14px;
+        background: rgba(255, 255, 255, 0.1);
+        margin: 0 4px;
+        flex-shrink: 0;
+      }
+
+      #timecode {
+        font-family: var(--font-mono);
+        font-variant-numeric: tabular-nums;
+        font-size: 12px;
+        font-weight: 500;
+        letter-spacing: 0.04em;
+        color: var(--ink-muted);
+        padding: 0 9px;
+        min-width: 78px;
+        text-align: center;
+        transition: color 180ms ease;
+      }
+      #timecode.recording {
+        color: var(--rec);
+      }
+
+      #btn-record {
+        position: relative;
+        height: 28px;
+        padding: 0 12px;
+        border-radius: 999px;
+        border: 1px solid rgba(255, 69, 58, 0.34);
+        background: rgba(255, 69, 58, 0.14);
+        color: var(--ink);
+        font-family: var(--font-sans);
+        font-size: 12px;
+        font-weight: 600;
+        letter-spacing: 0.01em;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        transition:
+          background-color 160ms ease,
+          border-color 160ms ease,
+          color 160ms ease;
+      }
+      #btn-record:hover {
+        background: rgba(255, 69, 58, 0.24);
+        border-color: rgba(255, 69, 58, 0.56);
+      }
+      #btn-record.recording {
+        background: var(--rec);
+        border-color: var(--rec);
+        color: #131417;
+      }
+      #btn-record .rec-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--rec);
+        flex-shrink: 0;
+        transition:
+          background-color 160ms ease,
+          border-radius 160ms ease;
+      }
+      #btn-record.recording .rec-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 2px;
+        background: #131417;
+        animation: recPulse 1.1s ease-in-out infinite;
+      }
+      #btn-record .armed-count {
+        font-family: var(--font-mono);
+        font-variant-numeric: tabular-nums;
+        font-size: 11px;
+        opacity: 0.85;
+      }
+      @keyframes recPulse {
+        0%,
+        100% {
+          opacity: 1;
+        }
+        50% {
+          opacity: 0.45;
+        }
+      }
+
+      #btn-snap {
+        color: var(--ink);
+        padding: 0 10px;
+      }
+      #btn-snap .snap-icon {
+        font-size: 13px;
+        color: var(--ink-muted);
+        transition: color 140ms ease;
+      }
+      #btn-snap:hover .snap-icon {
+        color: var(--ink);
+      }
+
+      /* Floating Media Objects — Zero Borders, Canvas-First */
+      #stage {
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        z-index: 20;
+      }
+
+      .media-node {
+        position: absolute;
+        left: 0;
+        top: 0;
+        pointer-events: auto;
+        cursor: grab;
+        border-radius: 10px;
+        will-change: transform, width, height;
+        transition: opacity 260ms ease;
+      }
+      .media-node.dragging {
+        cursor: grabbing;
+      }
+      .media-node.resizing {
+        cursor: nwse-resize;
+      }
+      .media-node.dimmed {
+        opacity: 0.14;
+        pointer-events: none;
+      }
+      .media-node.spotlighted {
+        z-index: 500 !important;
+      }
+
+      /* Visual canvas surfaces (Screen / Camera) */
+      .media-node.is-visual .node-surface {
+        position: relative;
+        width: 100%;
+        height: 100%;
+        border-radius: 10px;
+        overflow: hidden;
+        background: #0e0f12;
+        outline: 1px solid transparent;
+        outline-offset: -1px;
+        transition:
+          outline-color 180ms ease,
+          box-shadow 220ms ease;
+      }
+      .media-node.is-visual:hover .node-surface {
+        outline-color: rgba(255, 255, 255, 0.18);
+      }
+      .media-node.is-visual.selected .node-surface {
+        outline-color: rgba(255, 255, 255, 0.36);
+        box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08);
+      }
+      .media-node.is-visual.is-recording-armed .node-surface {
+        outline-color: rgba(255, 69, 58, 0.72);
+        box-shadow:
+          0 0 28px rgba(255, 69, 58, 0.18),
+          0 0 0 1px rgba(255, 69, 58, 0.35);
+      }
+
+      /* Audio surfaces — truly borderless translucent floating visualizations */
+      .media-node.is-audio .node-surface {
+        position: relative;
+        width: 100%;
+        height: 100%;
+        border-radius: 14px;
+        overflow: visible;
+        background: transparent;
+        outline: 1px solid transparent;
+        outline-offset: 0px;
+        transition:
+          outline-color 180ms ease,
+          background-color 180ms ease,
+          box-shadow 220ms ease;
+      }
+      .media-node.is-audio:hover .node-surface {
+        outline-color: rgba(255, 255, 255, 0.1);
+        background: rgba(255, 255, 255, 0.015);
+      }
+      .media-node.is-audio.selected .node-surface {
+        outline-color: rgba(255, 255, 255, 0.24);
+        background: rgba(255, 255, 255, 0.022);
+      }
+      .media-node.is-audio.is-recording-armed .node-surface {
+        outline-color: rgba(255, 69, 58, 0.42);
+        box-shadow:
+          inset 0 0 24px rgba(255, 69, 58, 0.07),
+          0 0 24px rgba(255, 69, 58, 0.1);
+      }
+
+      .node-canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+        pointer-events: none;
+      }
+
+      /* Shutter flash on snap */
+      .shutter-flash {
+        position: absolute;
+        inset: 0;
+        border-radius: inherit;
+        background: #ffffff;
+        opacity: 0;
+        pointer-events: none;
+        z-index: 15;
+      }
+      .shutter-flash.fire {
+        animation: shutterBurst 340ms cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+      }
+      @keyframes shutterBurst {
+        0% {
+          opacity: 0.78;
+        }
+        100% {
+          opacity: 0;
+        }
+      }
+
+      /* Top-Center Tether Anchor Node */
+      .tether-anchor {
+        position: absolute;
+        top: -4px;
+        left: 50%;
+        transform: translateX(-50%);
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: rgba(139, 144, 155, 0.35);
+        border: 1.5px solid var(--bg);
+        cursor: pointer;
+        z-index: 12;
+        opacity: 0.55;
+        transition:
+          transform 160ms ease,
+          background-color 180ms ease,
+          opacity 160ms ease,
+          box-shadow 180ms ease;
+      }
+      .media-node:hover .tether-anchor,
+      .media-node.selected .tether-anchor,
+      .media-node.armed .tether-anchor {
+        opacity: 1;
+      }
+      .tether-anchor:hover {
+        transform: translateX(-50%) scale(1.38);
+      }
+      .media-node.armed .tether-anchor {
+        background: var(--armed);
+        box-shadow: 0 0 8px rgba(50, 215, 75, 0.65);
+      }
+      .media-node.is-recording-armed .tether-anchor {
+        background: var(--rec);
+        box-shadow: 0 0 10px rgba(255, 69, 58, 0.85);
+      }
+
+      /* Whisper-light floating identity label (no opaque chrome bar) */
+      .node-label {
+        position: absolute;
+        left: 10px;
+        bottom: 9px;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 3px 8px;
+        border-radius: 999px;
+        background: rgba(14, 15, 18, 0.56);
+        backdrop-filter: blur(10px);
+        -webkit-backdrop-filter: blur(10px);
+        font-size: 11px;
+        font-weight: 500;
+        letter-spacing: 0.01em;
+        color: rgba(241, 242, 244, 0.86);
+        pointer-events: none;
+        opacity: 0.78;
+        transition:
+          opacity 160ms ease,
+          background-color 160ms ease;
+        z-index: 8;
+      }
+      .media-node.is-audio .node-label {
+        left: 50%;
+        bottom: 4px;
+        transform: translateX(-50%);
+        background: transparent;
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+        padding: 2px 6px;
+        color: var(--ink-muted);
+        white-space: nowrap;
+      }
+      .media-node:hover .node-label,
+      .media-node.selected .node-label {
+        opacity: 1;
+        color: var(--ink);
+      }
+      .node-type-dot {
+        width: 5px;
+        height: 5px;
+        border-radius: 50%;
+        flex-shrink: 0;
+      }
+      .node-sub {
+        font-family: var(--font-mono);
+        font-variant-numeric: tabular-nums;
+        font-size: 10px;
+        color: var(--ink-muted);
+      }
+
+      /* Standby Whisper Tag (only shown when unarmed) */
+      .node-standby {
+        position: absolute;
+        top: 9px;
+        left: 10px;
+        font-family: var(--font-mono);
+        font-size: 9.5px;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--ink-muted);
+        background: rgba(14, 15, 18, 0.52);
+        backdrop-filter: blur(8px);
+        padding: 2px 6px;
+        border-radius: 4px;
+        pointer-events: none;
+        opacity: 0.72;
+        z-index: 8;
+      }
+      .media-node.armed .node-standby {
+        display: none;
+      }
+      .media-node.is-audio .node-standby {
+        top: 6px;
+        left: 50%;
+        transform: translateX(-50%);
+        background: transparent;
+        backdrop-filter: none;
+      }
+
+      /* Live Recording MB Counter Pill */
+      .node-mb {
+        position: absolute;
+        top: 9px;
+        right: 10px;
+        display: none;
+        align-items: center;
+        gap: 5px;
+        padding: 2px 7px;
+        border-radius: 999px;
+        background: rgba(19, 20, 23, 0.78);
+        border: 1px solid rgba(255, 69, 58, 0.42);
+        font-family: var(--font-mono);
+        font-variant-numeric: tabular-nums;
+        font-size: 10px;
+        font-weight: 600;
+        color: var(--ink);
+        pointer-events: none;
+        z-index: 10;
+      }
+      .media-node.is-recording-armed .node-mb {
+        display: inline-flex;
+      }
+      .node-mb .mb-dot {
+        width: 5px;
+        height: 5px;
+        border-radius: 50%;
+        background: var(--rec);
+        animation: recPulse 1s ease-in-out infinite;
+      }
+
+      /* Subtle Bottom-Right Corner Resize Handle */
+      .resize-handle {
+        position: absolute;
+        right: 2px;
+        bottom: 2px;
+        width: 20px;
+        height: 20px;
+        cursor: nwse-resize;
+        z-index: 14;
+        opacity: 0;
+        transition: opacity 150ms ease;
+        display: flex;
+        align-items: flex-end;
+        justify-content: flex-end;
+        padding: 5px;
+      }
+      .media-node:hover .resize-handle,
+      .media-node.selected .resize-handle,
+      .media-node.resizing .resize-handle {
+        opacity: 1;
+      }
+      .resize-handle::after {
+        content: "";
+        width: 8px;
+        height: 8px;
+        border-right: 1.5px solid rgba(241, 242, 244, 0.55);
+        border-bottom: 1.5px solid rgba(241, 242, 244, 0.55);
+        border-bottom-right-radius: 2px;
+        transition: border-color 140ms ease;
+      }
+      .resize-handle:hover::after,
+      .media-node.resizing .resize-handle::after {
+        border-color: var(--focus);
+      }
+
+      /* Contextual Floating Micro-Inspector (Zero Permanent Chrome!) */
+      #micro-inspector {
+        position: fixed;
+        left: 0;
+        top: 0;
+        z-index: 550;
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        padding: 5px 7px;
+        background: var(--glass-strong);
+        backdrop-filter: blur(24px) saturate(145%);
+        -webkit-backdrop-filter: blur(24px) saturate(145%);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        border-radius: 12px;
+        opacity: 0;
+        pointer-events: none;
+        transform: translate(-50%, 6px) scale(0.985);
+        transition:
+          opacity 160ms ease,
+          transform 180ms cubic-bezier(0.2, 0.85, 0.25, 1);
+        max-width: calc(100vw - 24px);
+        overflow-x: auto;
+        scrollbar-width: none;
+      }
+      #micro-inspector::-webkit-scrollbar {
+        display: none;
+      }
+      #micro-inspector.visible {
+        opacity: 1;
+        pointer-events: auto;
+        transform: translate(-50%, 0) scale(1);
+      }
+
+      .insp-sep {
+        width: 1px;
+        height: 18px;
+        background: rgba(255, 255, 255, 0.1);
+        margin: 0 2px;
+        flex-shrink: 0;
+      }
+
+      /* Inline Drag-to-Scrub Hardware Control */
+      .scrub-pill {
+        position: relative;
+        display: inline-flex;
+        align-items: baseline;
+        gap: 5px;
+        height: 26px;
+        padding: 0 8px;
+        border-radius: 7px;
+        background: rgba(255, 255, 255, 0.04);
+        border: 1px solid rgba(255, 255, 255, 0.06);
+        cursor: ew-resize;
+        overflow: hidden;
+        flex-shrink: 0;
+        transition:
+          background-color 120ms ease,
+          border-color 120ms ease;
+      }
+      .scrub-pill:hover {
+        background: rgba(255, 255, 255, 0.08);
+        border-color: rgba(255, 255, 255, 0.14);
+      }
+      .scrub-pill.scrubbing {
+        background: rgba(255, 179, 64, 0.14);
+        border-color: rgba(255, 179, 64, 0.45);
+      }
+      .scrub-label {
+        font-size: 9px;
+        font-weight: 600;
+        letter-spacing: 0.07em;
+        color: var(--ink-muted);
+        text-transform: uppercase;
+        pointer-events: none;
+        align-self: center;
+      }
+      .scrub-val {
+        font-family: var(--font-mono);
+        font-variant-numeric: tabular-nums;
+        font-size: 11px;
+        font-weight: 500;
+        color: var(--ink);
+        pointer-events: none;
+        align-self: center;
+        min-width: 34px;
+        text-align: right;
+      }
+      .scrub-bar {
+        position: absolute;
+        left: 0;
+        bottom: 0;
+        height: 2px;
+        background: rgba(255, 255, 255, 0.35);
+        pointer-events: none;
+        transition: background-color 120ms ease;
+      }
+      .scrub-pill.scrubbing .scrub-bar {
+        background: var(--focus);
+      }
+      .scrub-pill[data-accent="armed"] .scrub-bar {
+        background: rgba(50, 215, 75, 0.55);
+      }
+      .scrub-pill[data-accent="screen"] .scrub-bar {
+        background: rgba(100, 210, 255, 0.55);
+      }
+      .scrub-pill[data-accent="focus"] .scrub-bar {
+        background: rgba(255, 179, 64, 0.65);
+      }
+
+      /* Inspector Pill Toggles & Actions */
+      .insp-btn {
+        appearance: none;
+        height: 26px;
+        padding: 0 8px;
+        border-radius: 7px;
+        border: 1px solid transparent;
+        background: rgba(255, 255, 255, 0.035);
+        color: var(--ink-muted);
+        font-family: var(--font-sans);
+        font-size: 10px;
+        font-weight: 600;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        flex-shrink: 0;
+        transition:
+          color 120ms ease,
+          background-color 120ms ease,
+          border-color 120ms ease;
+      }
+      .insp-btn:hover {
+        color: var(--ink);
+        background: rgba(255, 255, 255, 0.09);
+      }
+      .insp-btn.active {
+        color: var(--ink);
+        background: rgba(255, 255, 255, 0.13);
+        border-color: rgba(255, 255, 255, 0.22);
+      }
+      .insp-btn.active-screen {
+        color: var(--screen);
+        background: rgba(100, 210, 255, 0.14);
+        border-color: rgba(100, 210, 255, 0.34);
+      }
+      .insp-btn.active-armed {
+        color: var(--armed);
+        background: rgba(50, 215, 75, 0.14);
+        border-color: rgba(50, 215, 75, 0.36);
+      }
+      .insp-btn.active-warn {
+        color: var(--rec);
+        background: rgba(255, 69, 58, 0.16);
+        border-color: rgba(255, 69, 58, 0.38);
+      }
+      .insp-btn.active-focus {
+        color: var(--focus);
+        background: rgba(255, 179, 64, 0.14);
+        border-color: rgba(255, 179, 64, 0.36);
+      }
+      .insp-btn.danger:hover {
+        color: var(--rec);
+        background: rgba(255, 69, 58, 0.15);
+        border-color: rgba(255, 69, 58, 0.32);
+      }
+      .insp-btn .mono-v {
+        font-family: var(--font-mono);
+        font-variant-numeric: tabular-nums;
+        font-size: 10.5px;
+      }
+
+      /* Bottom Floating Parallel-Stems & Photos Pill Drawer */
+      #stems-drawer {
+        position: fixed;
+        left: 50%;
+        bottom: 16px;
+        transform: translateX(-50%) translateY(120%);
+        z-index: 620;
+        max-width: calc(100vw - 32px);
+        min-width: 340px;
+        background: var(--glass-strong);
+        backdrop-filter: blur(24px) saturate(145%);
+        -webkit-backdrop-filter: blur(24px) saturate(145%);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        border-radius: 18px;
+        padding: 10px 12px 11px;
+        transition:
+          transform 320ms cubic-bezier(0.2, 0.88, 0.25, 1),
+          opacity 220ms ease;
+        opacity: 0;
+        pointer-events: none;
+      }
+      #stems-drawer.open {
+        transform: translateX(-50%) translateY(0);
+        opacity: 1;
+        pointer-events: auto;
+      }
+
+      .drawer-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        margin-bottom: 8px;
+        padding: 0 2px;
+      }
+      .drawer-title {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 11.5px;
+        font-weight: 600;
+        color: var(--ink);
+      }
+      .drawer-meta {
+        font-family: var(--font-mono);
+        font-variant-numeric: tabular-nums;
+        font-size: 10.5px;
+        font-weight: 400;
+        color: var(--ink-muted);
+      }
+      .drawer-actions {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+      }
+      .drawer-btn {
+        appearance: none;
+        height: 24px;
+        padding: 0 9px;
+        border-radius: 999px;
+        border: 1px solid var(--hairline);
+        background: rgba(255, 255, 255, 0.05);
+        color: var(--ink);
+        font-family: var(--font-sans);
+        font-size: 11px;
+        font-weight: 500;
+        cursor: pointer;
+        transition:
+          background-color 140ms ease,
+          border-color 140ms ease;
+      }
+      .drawer-btn:hover {
+        background: rgba(255, 255, 255, 0.12);
+        border-color: var(--hairline-hover);
+      }
+      .drawer-btn.subtle {
+        color: var(--ink-muted);
+        border-color: transparent;
+        background: transparent;
+      }
+      .drawer-btn.subtle:hover {
+        color: var(--ink);
+        background: rgba(255, 255, 255, 0.08);
+      }
+
+      .stems-strip {
+        display: flex;
+        align-items: stretch;
+        gap: 8px;
+        overflow-x: auto;
+        padding-bottom: 2px;
+        scrollbar-width: thin;
+        scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
+      }
+
+      .stem-pill {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        padding: 6px 10px 6px 7px;
+        border-radius: 11px;
+        background: rgba(255, 255, 255, 0.04);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        flex-shrink: 0;
+        cursor: pointer;
+        transition:
+          background-color 140ms ease,
+          border-color 140ms ease;
+      }
+      .stem-pill:hover {
+        background: rgba(255, 255, 255, 0.085);
+        border-color: rgba(255, 255, 255, 0.18);
+      }
+
+      .stem-thumb {
+        width: 44px;
+        height: 30px;
+        border-radius: 6px;
+        overflow: hidden;
+        background: rgba(12, 13, 16, 0.9);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+      }
+      .stem-thumb img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+      }
+      .stem-info {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        min-width: 0;
+      }
+      .stem-name {
+        font-size: 11.5px;
+        font-weight: 500;
+        color: var(--ink);
+        white-space: nowrap;
+        max-width: 170px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .stem-sub {
+        font-family: var(--font-mono);
+        font-variant-numeric: tabular-nums;
+        font-size: 10px;
+        color: var(--ink-muted);
+        display: flex;
+        align-items: center;
+        gap: 5px;
+      }
+      .stem-badge {
+        display: inline-block;
+        width: 5px;
+        height: 5px;
+        border-radius: 50%;
+      }
+
+      /* Compact Collapsed Pill When Drawer Has Items But Is Minimized */
+      #drawer-reopen {
+        position: fixed;
+        left: 50%;
+        bottom: 14px;
+        transform: translateX(-50%) translateY(60px);
+        z-index: 590;
+        height: 30px;
+        padding: 0 13px;
+        border-radius: 999px;
+        background: var(--glass);
+        backdrop-filter: blur(18px);
+        -webkit-backdrop-filter: blur(18px);
+        border: 1px solid var(--hairline);
+        color: var(--ink-muted);
+        font-family: var(--font-sans);
+        font-size: 11.5px;
+        font-weight: 500;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        opacity: 0;
+        pointer-events: none;
+        transition:
+          transform 220ms ease,
+          opacity 220ms ease,
+          color 140ms ease,
+          border-color 140ms ease;
+      }
+      #drawer-reopen.visible {
+        transform: translateX(-50%) translateY(0);
+        opacity: 1;
+        pointer-events: auto;
+      }
+      #drawer-reopen:hover {
+        color: var(--ink);
+        border-color: var(--hairline-hover);
+      }
+
+      /* Minimal Floating Whisper Toast */
+      #toast {
+        position: fixed;
+        right: 20px;
+        bottom: 18px;
+        z-index: 700;
+        padding: 7px 13px;
+        border-radius: 999px;
+        background: var(--glass-strong);
+        backdrop-filter: blur(18px);
+        -webkit-backdrop-filter: blur(18px);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        font-size: 11.5px;
+        color: var(--ink);
+        opacity: 0;
+        transform: translateY(8px);
+        pointer-events: none;
+        transition:
+          opacity 180ms ease,
+          transform 200ms ease;
+      }
+      #toast.show {
+        opacity: 1;
+        transform: translateY(0);
+      }
+
+      /* Ultra-subtle Keyboard Whisper (bottom-left corner) */
+      #key-whisper {
+        position: fixed;
+        left: 20px;
+        bottom: 16px;
+        z-index: 15;
+        font-size: 10.5px;
+        color: rgba(139, 144, 155, 0.45);
+        letter-spacing: 0.02em;
+        pointer-events: none;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      #key-whisper kbd {
+        font-family: var(--font-mono);
+        font-size: 9.5px;
+        color: rgba(241, 242, 244, 0.55);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        border-radius: 4px;
+        padding: 1px 4px;
+        margin-right: 3px;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="desk">
+      <!-- Subtle Minimal Back Link in Top-Left Corner -->
+      <a href="../../../" class="back-link" title="Return to Visual Experiments Index">← Index</a>
+
+      <!-- Top-Center Minimal Floating Glass Pill Bar (NO drop shadow, crisp hairline) -->
+      <nav id="top-pill" aria-label="Spatial Studio Controls">
+        <button class="pill-btn" data-add="camera" title="Add Camera source"><span class="plus">+</span> Cam</button>
+        <button class="pill-btn" data-add="screen" title="Add Screen or Window Share"><span class="plus">+</span> Screen</button>
+        <button class="pill-btn" data-add="mic" title="Add Microphone source"><span class="plus">+</span> Mic</button>
+        <button class="pill-btn" data-add="sysaudio" title="Add System Output Audio"><span class="plus">+</span> Sys Audio</button>
+        <span class="pill-sep"></span>
+        <button class="pill-btn" id="btn-tidy" title="Auto-arrange studio desk (T)">Tidy Layout</button>
+        <span class="pill-sep"></span>
+        <span id="timecode" aria-live="off">00:00:00</span>
+        <button id="btn-record" title="Record all armed sources in parallel (Space)">
+          <span class="rec-dot"></span>
+          <span id="rec-label">Record</span>
+          <span class="armed-count" id="armed-count">4</span>
+        </button>
+        <button class="pill-btn" id="btn-snap" title="Capture still photo (S)"><span class="snap-icon">◎</span> Snap</button>
+      </nav>
+
+      <!-- Full-Viewport Animated SVG Data-Flow Tethers -->
+      <svg id="tether-layer" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <filter id="pulse-glow" x="-80%" y="-80%" width="260%" height="260%">
+            <feGaussianBlur stdDeviation="2.4" result="blur" />
+            <feMerge>
+              <feMergeNode in="blur" />
+              <feMergeNode in="SourceGraphic" />
+            </feMerge>
+          </filter>
+        </defs>
+        <g id="tether-paths"></g>
+        <g id="tether-pulses"></g>
+      </svg>
+
+      <!-- Spotlight Dimming Overlay -->
+      <div id="spotlight-backdrop"></div>
+      <div id="spotlight-hint"><strong>SPOTLIGHT</strong> · Double-click canvas or press Esc to return</div>
+
+      <!-- Freeform Spatial Media Stage -->
+      <main id="stage"></main>
+
+      <!-- Contextual Floating Micro-Inspector -->
+      <div id="micro-inspector" role="toolbar" aria-label="Source Inspector"></div>
+
+      <!-- Floating Parallel-Stems & Photos Pill Drawer -->
+      <section id="stems-drawer" aria-label="Captured Parallel Stems and Photos">
+        <div class="drawer-head">
+          <div class="drawer-title">
+            <span id="drawer-heading">Parallel Stems</span>
+            <span class="drawer-meta" id="drawer-meta"></span>
+          </div>
+          <div class="drawer-actions">
+            <button class="drawer-btn" id="btn-download-all">Export All</button>
+            <button class="drawer-btn subtle" id="btn-clear-stems">Clear</button>
+            <button class="drawer-btn subtle" id="btn-close-drawer" title="Minimize drawer">✕</button>
+          </div>
+        </div>
+        <div class="stems-strip" id="stems-strip"></div>
+      </section>
+
+      <button id="drawer-reopen">
+        <span style="color: var(--armed)">●</span>
+        <span id="reopen-label">Stems &amp; Photos</span>
+      </button>
+
+      <div id="key-whisper">
+        <span><kbd>Space</kbd>Record</span>
+        <span><kbd>S</kbd>Snap</span>
+        <span><kbd>T</kbd>Tidy</span>
+        <span>Double-click visual to Spotlight</span>
+      </div>
+
+      <div id="toast"></div>
+    </div>
+
+    <script>
+      (() => {
+        "use strict";
+
+        /* =========================================================================
+         * 1. STATE & CONSTANTS
+         * ========================================================================= */
+        const SVG_NS = "http://www.w3.org/2000/svg";
+
+        const COLORS = {
+          bg: "#131417",
+          ink: "#F1F2F4",
+          muted: "#8B909B",
+          rec: "#FF453A",
+          armed: "#32D74B",
+          focus: "#FFB340",
+          screen: "#64D2FF",
+        };
+
+        const TYPE_ACCENT = {
+          screen: COLORS.screen,
+          camera: COLORS.focus,
+          mic: COLORS.armed,
+          sysaudio: COLORS.screen,
+        };
+
+        const FONT_MONO = '"SF Mono", "JetBrains Mono", "Fira Code", ui-monospace, Menlo, Consolas, monospace';
+
+        const state = {
+          sources: [],
+          selectedId: null,
+          spotlightId: null,
+          spotlightRestore: null,
+          hoveredId: null,
+          draggingId: null,
+          resizingId: null,
+          scrubbing: null, // { sourceId, key }
+          zCounter: 30,
+          nextId: 1,
+          recording: false,
+          recordStartMs: 0,
+          recordElapsedMs: 0,
+          takeNumber: 0,
+          captures: [], // { id, kind: 'stem'|'photo', name, ext, format, sizeMB, durationStr, accent, thumbUrl, take }
+          drawerOpen: false,
+          animations: new Map(), // sourceId -> { startMs, dur, from:{x,y,w,h}, to:{x,y,w,h} }
+          camVariantIndex: 0,
+          screenCounter: 1,
+          micCounter: 1,
+          sysCounter: 1,
+        };
+
+        const dom = {
+          desk: document.getElementById("desk"),
+          topPill: document.getElementById("top-pill"),
+          stage: document.getElementById("stage"),
+          tetherPaths: document.getElementById("tether-paths"),
+          tetherPulses: document.getElementById("tether-pulses"),
+          inspector: document.getElementById("micro-inspector"),
+          timecode: document.getElementById("timecode"),
+          btnRecord: document.getElementById("btn-record"),
+          recLabel: document.getElementById("rec-label"),
+          armedCount: document.getElementById("armed-count"),
+          btnTidy: document.getElementById("btn-tidy"),
+          btnSnap: document.getElementById("btn-snap"),
+          spotlightBackdrop: document.getElementById("spotlight-backdrop"),
+          spotlightHint: document.getElementById("spotlight-hint"),
+          stemsDrawer: document.getElementById("stems-drawer"),
+          stemsStrip: document.getElementById("stems-strip"),
+          drawerHeading: document.getElementById("drawer-heading"),
+          drawerMeta: document.getElementById("drawer-meta"),
+          drawerReopen: document.getElementById("drawer-reopen"),
+          reopenLabel: document.getElementById("reopen-label"),
+          btnDownloadAll: document.getElementById("btn-download-all"),
+          btnClearStems: document.getElementById("btn-clear-stems"),
+          btnCloseDrawer: document.getElementById("btn-close-drawer"),
+          toast: document.getElementById("toast"),
+        };
+
+        let toastTimer = null;
+        function showToast(msg) {
+          dom.toast.textContent = msg;
+          dom.toast.classList.add("show");
+          clearTimeout(toastTimer);
+          toastTimer = setTimeout(() => dom.toast.classList.remove("show"), 2200);
+        }
+
+        /* =========================================================================
+         * 2. SOURCE FACTORY & INITIAL STUDIO COMPOSITION
+         * ========================================================================= */
+        function createSourceConfig(type, overrides = {}) {
+          const id = "src-" + state.nextId++;
+          let base = {
+            id,
+            type,
+            armed: true,
+            x: 100,
+            y: 100,
+            w: 320,
+            h: 200,
+            z: ++state.zCounter,
+            recordedMB: 0,
+            lastRenderTs: 0,
+            peakLevel: 0,
+            rmsLevel: 0,
+            echoHistory: new Float32Array(24),
+            echoPtr: 0,
+          };
+
+          if (type === "screen") {
+            const idx = overrides.index ?? state.screenCounter++;
+            base = {
+              ...base,
+              name: overrides.name || (idx === 1 ? "Desktop · IDE Share" : `Window Share ${idx}`),
+              shortTag: "SCREEN",
+              w: 540,
+              h: 332,
+              minW: 240,
+              minH: 150,
+              params: {
+                fps: 60,
+                cursor: true,
+                splitAudio: true,
+                flipH: false,
+                rot: 0,
+              },
+              seed: idx * 31.7,
+            };
+          } else if (type === "camera") {
+            const variants = ["presenter", "overhead", "side", "macro"];
+            const variant = overrides.variant || variants[state.camVariantIndex % variants.length];
+            state.camVariantIndex++;
+            const letter = String.fromCharCode(64 + state.camVariantIndex);
+            const labels = {
+              presenter: `Webcam ${letter} · Presenter`,
+              overhead: `Webcam ${letter} · Overhead Desk`,
+              side: `Webcam ${letter} · Side Angle`,
+              macro: `Webcam ${letter} · Macro Detail`,
+            };
+            base = {
+              ...base,
+              variant,
+              name: overrides.name || labels[variant] || `Webcam ${letter}`,
+              shortTag: "CAM",
+              w: 304,
+              h: 208,
+              minW: 185,
+              minH: 126,
+              params: {
+                focus: variant === "presenter" ? 0.72 : variant === "overhead" ? 0.65 : 0.6,
+                ev: 0.0,
+                iso: 400,
+                kelvin: variant === "overhead" ? 5000 : 5200,
+                flipH: false,
+                flipV: false,
+                rot: 0,
+              },
+              seed: state.camVariantIndex * 19.3,
+            };
+          } else if (type === "mic") {
+            const idx = overrides.index ?? state.micCounter++;
+            base = {
+              ...base,
+              name: overrides.name || (idx === 1 ? "Mic 1 · Voice" : `Mic ${idx} · Condenser`),
+              shortTag: "MIC",
+              w: 206,
+              h: 176,
+              minW: 148,
+              minH: 128,
+              params: {
+                gain: 0.0,
+                nr: true,
+                aec: true,
+                agc: false,
+                mute: false,
+              },
+              seed: idx * 43.1,
+            };
+          } else if (type === "sysaudio") {
+            const idx = overrides.index ?? state.sysCounter++;
+            base = {
+              ...base,
+              name: overrides.name || (idx === 1 ? "System Output Audio" : `Program Bus ${idx}`),
+              shortTag: "SYS",
+              w: 316,
+              h: 126,
+              minW: 200,
+              minH: 94,
+              params: {
+                gain: -2.0,
+                restrictOwn: true,
+                suppressLocal: false,
+                mute: false,
+              },
+              seed: idx * 57.9,
+            };
+          }
+
+          return Object.assign(base, overrides);
+        }
+
+        function computeTidyTargets(sources) {
+          const vw = window.innerWidth;
+          const vh = window.innerHeight;
+          const topSafe = 86;
+          const bottomSafe = state.drawerOpen ? 124 : 56;
+          const sidePad = Math.max(28, Math.round(vw * 0.045));
+          const usableW = Math.max(640, vw - sidePad * 2);
+          const usableH = Math.max(380, vh - topSafe - bottomSafe);
+
+          const screens = sources.filter((s) => s.type === "screen");
+          const cameras = sources.filter((s) => s.type === "camera");
+          const audios = sources.filter((s) => s.type === "mic" || s.type === "sysaudio");
+
+          const map = new Map();
+          const gap = 24;
+
+          // Reserve clean lower horizon for floating borderless audio visualizations
+          const audioBandH = audios.length > 0 ? Math.min(180, Math.max(132, usableH * 0.28)) : 0;
+          const visualH = usableH - (audioBandH > 0 ? audioBandH + 22 : 0);
+
+          // Arrange visual sources (screens on left/center-left, cameras balanced on right)
+          if (screens.length > 0 && cameras.length > 0) {
+            const leftRatio = screens.length === 1 && cameras.length <= 2 ? 0.59 : 0.54;
+            const leftW = Math.round(usableW * leftRatio - gap * 0.5);
+            const rightW = usableW - leftW - gap;
+
+            // Stack/grid screens on left
+            const sCols = screens.length > 2 ? 2 : 1;
+            const sRows = Math.ceil(screens.length / sCols);
+            const cellW = (leftW - gap * (sCols - 1)) / sCols;
+            const cellH = (visualH - gap * (sRows - 1)) / sRows;
+            screens.forEach((s, i) => {
+              const col = i % sCols;
+              const row = Math.floor(i / sCols);
+              const w = Math.min(cellW, cellH * 1.65);
+              const h = Math.min(cellH, w / 1.58);
+              const x = sidePad + col * (cellW + gap) + (cellW - w) * 0.5;
+              const y = topSafe + row * (cellH + gap) + (cellH - h) * 0.5;
+              map.set(s.id, { x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) });
+            });
+
+            // Stack/grid cameras on right
+            const cCols = cameras.length > 2 ? 2 : 1;
+            const cRows = Math.ceil(cameras.length / cCols);
+            const cCellW = (rightW - gap * (cCols - 1)) / cCols;
+            const cCellH = (visualH - gap * (cRows - 1)) / cRows;
+            cameras.forEach((c, i) => {
+              const col = i % cCols;
+              const row = Math.floor(i / cCols);
+              const w = Math.min(cCellW, cCellH * 1.52, 360);
+              const h = Math.min(cCellH, w / 1.46);
+              const x = sidePad + leftW + gap + col * (cCellW + gap) + (cCellW - w) * 0.5;
+              const y = topSafe + row * (cCellH + gap) + (cCellH - h) * 0.5;
+              map.set(c.id, { x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) });
+            });
+          } else {
+            const visuals = [...screens, ...cameras];
+            if (visuals.length > 0) {
+              const cols = visuals.length === 1 ? 1 : visuals.length <= 4 ? 2 : 3;
+              const rows = Math.ceil(visuals.length / cols);
+              const cellW = (usableW - gap * (cols - 1)) / cols;
+              const cellH = (visualH - gap * (rows - 1)) / rows;
+              visuals.forEach((v, i) => {
+                const col = i % cols;
+                const row = Math.floor(i / cols);
+                const ratio = v.type === "screen" ? 1.62 : 1.48;
+                const w = Math.min(cellW * 0.94, cellH * ratio, 680);
+                const h = Math.min(cellH * 0.94, w / ratio);
+                const x = sidePad + col * (cellW + gap) + (cellW - w) * 0.5;
+                const y = topSafe + row * (cellH + gap) + (cellH - h) * 0.5;
+                map.set(v.id, { x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) });
+              });
+            }
+          }
+
+          // Arrange floating audio sources cleanly centered in lower horizon
+          if (audios.length > 0) {
+            const bandTop = topSafe + (screens.length + cameras.length > 0 ? visualH + 18 : usableH * 0.3);
+            const specs = audios.map((a) => ({
+              src: a,
+              w: a.type === "mic" ? Math.min(208, usableW / Math.max(2, audios.length) - 24) : Math.min(340, usableW / Math.max(1.8, audios.length) - 24),
+              h: a.type === "mic" ? Math.min(168, audioBandH) : Math.min(126, audioBandH * 0.82),
+            }));
+            const totalW = specs.reduce((acc, s) => acc + s.w, 0) + gap * 1.6 * (specs.length - 1);
+            let cursorX = Math.max(sidePad, (vw - totalW) * 0.5);
+            specs.forEach((item) => {
+              const y = bandTop + (audioBandH - item.h) * 0.5;
+              map.set(item.src.id, {
+                x: Math.round(cursorX),
+                y: Math.round(y),
+                w: Math.round(item.w),
+                h: Math.round(item.h),
+              });
+              cursorX += item.w + gap * 1.6;
+            });
+          }
+
+          return map;
+        }
+
+        function initDefaultSources() {
+          const sScreen = createSourceConfig("screen", { armed: true });
+          const sCamA = createSourceConfig("camera", { variant: "presenter", armed: true });
+          const sCamB = createSourceConfig("camera", { variant: "overhead", armed: false }); // 4 initially armed -> "● Record 4"
+          const sMic = createSourceConfig("mic", { armed: true });
+          const sSys = createSourceConfig("sysaudio", { armed: true });
+
+          const list = [sScreen, sCamA, sCamB, sMic, sSys];
+          // Start with a subtly organic, lived-in spatial studio layout (derived from tidy + gentle editorial offset)
+          const tidy = computeTidyTargets(list);
+          const organicOffsets = [
+            { dx: -10, dy: 6 },
+            { dx: 12, dy: -8 },
+            { dx: -14, dy: 8 },
+            { dx: -18, dy: 2 },
+            { dx: 20, dy: -4 },
+          ];
+          list.forEach((src, i) => {
+            const t = tidy.get(src.id);
+            const off = organicOffsets[i] || { dx: 0, dy: 0 };
+            src.x = clampX(t.x + off.dx, t.w);
+            src.y = clampY(t.y + off.dy, t.h);
+            src.w = t.w;
+            src.h = t.h;
+            addSourceToStage(src);
+          });
+          updateArmedCounter();
+          rebuildTetherElements();
+        }
+
+        function clampX(x, w) {
+          const minVisible = 64;
+          return Math.max(-w + minVisible, Math.min(window.innerWidth - minVisible, x));
+        }
+        function clampY(y, h) {
+          const minY = 62;
+          const maxY = window.innerHeight - 48;
+          return Math.max(minY, Math.min(maxY, y));
+        }
+
+        /* =========================================================================
+         * 3. DOM CONSTRUCTION FOR FLOATING MEDIA OBJECTS
+         * ========================================================================= */
+        function addSourceToStage(src) {
+          state.sources.push(src);
+
+          const el = document.createElement("div");
+          const isVisual = src.type === "screen" || src.type === "camera";
+          el.className = `media-node ${isVisual ? "is-visual" : "is-audio"}${src.armed ? " armed" : ""}`;
+          el.dataset.id = src.id;
+          el.style.zIndex = String(src.z);
+
+          const surface = document.createElement("div");
+          surface.className = "node-surface";
+
+          const canvas = document.createElement("canvas");
+          canvas.className = "node-canvas";
+
+          const flash = document.createElement("div");
+          flash.className = "shutter-flash";
+
+          // Top-center tether anchor (clickable to quick-toggle ARM!)
+          const anchor = document.createElement("div");
+          anchor.className = "tether-anchor";
+          anchor.title = "Click to arm / disarm source";
+          anchor.addEventListener("pointerdown", (e) => {
+            e.stopPropagation();
+            toggleArm(src.id);
+          });
+
+          const standby = document.createElement("div");
+          standby.className = "node-standby";
+          standby.textContent = "STANDBY";
+
+          const mb = document.createElement("div");
+          mb.className = "node-mb";
+          mb.innerHTML = `<span class="mb-dot"></span><span class="mb-val">0.0 MB</span>`;
+
+          const label = document.createElement("div");
+          label.className = "node-label";
+          label.innerHTML = `
+      <span class="node-type-dot" style="background:${TYPE_ACCENT[src.type]}"></span>
+      <span class="node-name">${src.name}</span>
+      <span class="node-sub"></span>
+    `;
+
+          const handle = document.createElement("div");
+          handle.className = "resize-handle";
+          handle.title = "Drag to resize";
+
+          surface.appendChild(canvas);
+          surface.appendChild(flash);
+          el.appendChild(surface);
+          el.appendChild(anchor);
+          el.appendChild(standby);
+          el.appendChild(mb);
+          el.appendChild(label);
+          el.appendChild(handle);
+
+          src.el = el;
+          src.canvas = canvas;
+          src.ctx = canvas.getContext("2d");
+          src.flashEl = flash;
+          src.mbValEl = mb.querySelector(".mb-val");
+          src.subEl = label.querySelector(".node-sub");
+
+          // Offscreen helper buffer for depth-of-field cameras
+          if (src.type === "camera") {
+            src.bgBuf = document.createElement("canvas");
+            src.bgCtx = src.bgBuf.getContext("2d");
+            src.fgBuf = document.createElement("canvas");
+            src.fgCtx = src.fgBuf.getContext("2d");
+          }
+
+          bindNodeInteractions(src, el, handle);
+          applyNodeBox(src);
+          dom.stage.appendChild(el);
+        }
+
+        function applyNodeBox(src) {
+          if (!src.el) return;
+          src.el.style.transform = `translate3d(${src.x}px, ${src.y}px, 0)`;
+          src.el.style.width = `${src.w}px`;
+          src.el.style.height = `${src.h}px`;
+        }
+
+        function bringToFront(src) {
+          src.z = ++state.zCounter;
+          if (src.el) src.el.style.zIndex = String(src.z);
+        }
+
+        /* =========================================================================
+         * 4. POINTER DRAG, RESIZE, SELECTION & DOUBLE-CLICK SPOTLIGHT
+         * ========================================================================= */
+        function bindNodeInteractions(src, el, handle) {
+          // Hover state highlights tether
+          el.addEventListener("pointerenter", () => {
+            state.hoveredId = src.id;
+          });
+          el.addEventListener("pointerleave", () => {
+            if (state.hoveredId === src.id) state.hoveredId = null;
+          });
+
+          // Double-click visual source -> toggle Spotlight zoom
+          el.addEventListener("dblclick", (e) => {
+            if (e.target === handle || e.target.classList.contains("tether-anchor")) return;
+            if (src.type === "screen" || src.type === "camera") {
+              e.stopPropagation();
+              toggleSpotlight(src.id);
+            }
+          });
+
+          // Drag to move
+          el.addEventListener("pointerdown", (e) => {
+            if (e.button !== 0) return;
+            if (e.target === handle || e.target.classList.contains("tether-anchor")) return;
+            e.stopPropagation();
+
+            // Cancel any running tidy animation on this source
+            state.animations.delete(src.id);
+            bringToFront(src);
+            selectSource(src.id);
+
+            // In spotlight mode, allow inspecting/scrubbing without dragging off stage
+            if (state.spotlightId === src.id) return;
+
+            const startX = e.clientX;
+            const startY = e.clientY;
+            const origX = src.x;
+            const origY = src.y;
+            let moved = false;
+
+            el.setPointerCapture(e.pointerId);
+            state.draggingId = src.id;
+            el.classList.add("dragging");
+
+            const onMove = (ev) => {
+              const dx = ev.clientX - startX;
+              const dy = ev.clientY - startY;
+              if (!moved && Math.hypot(dx, dy) > 3) moved = true;
+              if (!moved) return;
+              src.x = clampX(origX + dx, src.w);
+              src.y = clampY(origY + dy, src.h);
+              applyNodeBox(src);
+              positionInspector();
+            };
+
+            const onUp = (ev) => {
+              try {
+                el.releasePointerCapture(ev.pointerId);
+              } catch (_) {}
+              el.classList.remove("dragging");
+              if (state.draggingId === src.id) state.draggingId = null;
+              el.removeEventListener("pointermove", onMove);
+              el.removeEventListener("pointerup", onUp);
+              el.removeEventListener("pointercancel", onUp);
+            };
+
+            el.addEventListener("pointermove", onMove);
+            el.addEventListener("pointerup", onUp);
+            el.addEventListener("pointercancel", onUp);
+          });
+
+          // Corner handle drag to resize
+          handle.addEventListener("pointerdown", (e) => {
+            if (e.button !== 0) return;
+            e.stopPropagation();
+            state.animations.delete(src.id);
+            bringToFront(src);
+            selectSource(src.id);
+
+            const startX = e.clientX;
+            const startY = e.clientY;
+            const origW = src.w;
+            const origH = src.h;
+            const aspect = origW / origH;
+
+            handle.setPointerCapture(e.pointerId);
+            state.resizingId = src.id;
+            el.classList.add("resizing");
+
+            const onMove = (ev) => {
+              const dx = ev.clientX - startX;
+              const dy = ev.clientY - startY;
+              const maxW = Math.min(window.innerWidth * 0.92, window.innerWidth - src.x - 12);
+              const maxH = Math.min(window.innerHeight * 0.8, window.innerHeight - src.y - 24);
+
+              let nextW = Math.max(src.minW, Math.min(maxW, origW + dx));
+              let nextH = Math.max(src.minH, Math.min(maxH, origH + dy));
+
+              // For visual sources, gently lock aspect unless Shift is held (makes camera zoom feel cinematic)
+              if ((src.type === "camera" || src.type === "screen") && !ev.shiftKey) {
+                const scale = Math.max((origW + dx) / origW, (origH + dy) / origH);
+                nextW = Math.max(src.minW, Math.min(maxW, origW * scale));
+                nextH = nextW / aspect;
+                if (nextH > maxH) {
+                  nextH = maxH;
+                  nextW = nextH * aspect;
+                }
+                if (nextH < src.minH) {
+                  nextH = src.minH;
+                  nextW = nextH * aspect;
+                }
+              }
+
+              src.w = Math.round(nextW);
+              src.h = Math.round(nextH);
+              applyNodeBox(src);
+              positionInspector();
+            };
+
+            const onUp = (ev) => {
+              try {
+                handle.releasePointerCapture(ev.pointerId);
+              } catch (_) {}
+              el.classList.remove("resizing");
+              if (state.resizingId === src.id) state.resizingId = null;
+              handle.removeEventListener("pointermove", onMove);
+              handle.removeEventListener("pointerup", onUp);
+              handle.removeEventListener("pointercancel", onUp);
+            };
+
+            handle.addEventListener("pointermove", onMove);
+            handle.addEventListener("pointerup", onUp);
+            handle.addEventListener("pointercancel", onUp);
+          });
+        }
+
+        function selectSource(id) {
+          if (state.selectedId === id) {
+            positionInspector();
+            return;
+          }
+          state.sources.forEach((s) => {
+            if (s.el) s.el.classList.toggle("selected", s.id === id);
+          });
+          state.selectedId = id;
+          if (id) {
+            renderInspector();
+            positionInspector();
+            dom.inspector.classList.add("visible");
+          } else {
+            dom.inspector.classList.remove("visible");
+          }
+        }
+
+        function getSelectedSource() {
+          return state.sources.find((s) => s.id === state.selectedId) || null;
+        }
+
+        /* =========================================================================
+         * 5. SMOOTH ANIMATION ENGINE (Tidy Layout & Spotlight Zoom)
+         * ========================================================================= */
+        function animateSourceBox(src, target, duration = 380) {
+          state.animations.set(src.id, {
+            startMs: performance.now(),
+            dur: duration,
+            from: { x: src.x, y: src.y, w: src.w, h: src.h },
+            to: target,
+          });
+        }
+
+        function easeOutQuart(t) {
+          return 1 - Math.pow(1 - t, 4);
+        }
+
+        function stepAnimations(now) {
+          if (state.animations.size === 0) return;
+          let inspectorDirty = false;
+          state.animations.forEach((anim, id) => {
+            const src = state.sources.find((s) => s.id === id);
+            if (!src) {
+              state.animations.delete(id);
+              return;
+            }
+            const raw = (now - anim.startMs) / anim.dur;
+            const t = raw >= 1 ? 1 : easeOutQuart(Math.max(0, raw));
+            src.x = anim.from.x + (anim.to.x - anim.from.x) * t;
+            src.y = anim.from.y + (anim.to.y - anim.from.y) * t;
+            src.w = anim.from.w + (anim.to.w - anim.from.w) * t;
+            src.h = anim.from.h + (anim.to.h - anim.from.h) * t;
+            applyNodeBox(src);
+            if (src.id === state.selectedId) inspectorDirty = true;
+            if (raw >= 1) {
+              src.x = Math.round(anim.to.x);
+              src.y = Math.round(anim.to.y);
+              src.w = Math.round(anim.to.w);
+              src.h = Math.round(anim.to.h);
+              applyNodeBox(src);
+              state.animations.delete(id);
+            }
+          });
+          if (inspectorDirty) positionInspector();
+        }
+
+        function tidyLayout() {
+          if (state.spotlightId) exitSpotlight();
+          const targets = computeTidyTargets(state.sources);
+          state.sources.forEach((src) => {
+            const t = targets.get(src.id);
+            if (t) animateSourceBox(src, t, 420);
+          });
+          showToast("Studio desk arranged");
+        }
+
+        function toggleSpotlight(id) {
+          if (state.spotlightId === id) {
+            exitSpotlight();
+            return;
+          }
+          if (state.spotlightId) exitSpotlight();
+
+          const src = state.sources.find((s) => s.id === id);
+          if (!src) return;
+
+          state.spotlightId = id;
+          state.spotlightRestore = { x: src.x, y: src.y, w: src.w, h: src.h };
+
+          const aspect = src.w / src.h;
+          const maxW = window.innerWidth * 0.78;
+          const maxH = window.innerHeight - 196;
+          let w = maxW;
+          let h = w / aspect;
+          if (h > maxH) {
+            h = maxH;
+            w = h * aspect;
+          }
+          const target = {
+            x: Math.round((window.innerWidth - w) * 0.5),
+            y: Math.round(96 + (maxH - h) * 0.5),
+            w: Math.round(w),
+            h: Math.round(h),
+          };
+
+          state.sources.forEach((s) => {
+            if (!s.el) return;
+            s.el.classList.toggle("spotlighted", s.id === id);
+            s.el.classList.toggle("dimmed", s.id !== id);
+          });
+
+          dom.spotlightBackdrop.classList.add("active");
+          dom.spotlightHint.classList.add("active");
+          selectSource(id);
+          animateSourceBox(src, target, 340);
+        }
+
+        function exitSpotlight() {
+          if (!state.spotlightId) return;
+          const src = state.sources.find((s) => s.id === state.spotlightId);
+          const restore = state.spotlightRestore;
+          state.spotlightId = null;
+          state.spotlightRestore = null;
+
+          state.sources.forEach((s) => {
+            if (!s.el) return;
+            s.el.classList.remove("spotlighted", "dimmed");
+          });
+          dom.spotlightBackdrop.classList.remove("active");
+          dom.spotlightHint.classList.remove("active");
+
+          if (src && restore) {
+            animateSourceBox(src, restore, 300);
+          }
+        }
+
+        /* =========================================================================
+         * 6. CONTEXTUAL FLOATING MICRO-INSPECTOR (Inline Scrubbers + Pill Toggles)
+         * ========================================================================= */
+        function positionInspector() {
+          const src = getSelectedSource();
+          if (!src) return;
+          const cx = src.x + src.w * 0.5;
+          const inspW = dom.inspector.offsetWidth || 420;
+          const inspH = dom.inspector.offsetHeight || 38;
+          const margin = 14;
+
+          const clampedX = Math.max(inspW * 0.5 + margin, Math.min(window.innerWidth - inspW * 0.5 - margin, cx));
+          let topY = src.y + src.h + 12;
+          const bottomLimit = window.innerHeight - (state.drawerOpen ? 118 : 22);
+          if (topY + inspH > bottomLimit) {
+            // Flip smoothly above source if near bottom edge
+            topY = Math.max(62, src.y - inspH - 12);
+          }
+          dom.inspector.style.left = `${Math.round(clampedX)}px`;
+          dom.inspector.style.top = `${Math.round(topY)}px`;
+        }
+
+        function makeScrubControl(src, cfg) {
+          const wrap = document.createElement("div");
+          wrap.className = "scrub-pill";
+          if (cfg.accent) wrap.dataset.accent = cfg.accent;
+          wrap.title = `Drag horizontally or scroll to adjust ${cfg.label} · Double-click to reset`;
+
+          const lbl = document.createElement("span");
+          lbl.className = "scrub-label";
+          lbl.textContent = cfg.label;
+
+          const valEl = document.createElement("span");
+          valEl.className = "scrub-val";
+
+          const bar = document.createElement("span");
+          bar.className = "scrub-bar";
+
+          const syncUI = () => {
+            const v = src.params[cfg.key];
+            valEl.textContent = cfg.format(v);
+            const pct = Math.max(0, Math.min(100, ((v - cfg.min) / (cfg.max - cfg.min)) * 100));
+            bar.style.width = `${pct}%`;
+          };
+          syncUI();
+
+          const applyVal = (raw) => {
+            let clamped = Math.max(cfg.min, Math.min(cfg.max, raw));
+            if (cfg.step) clamped = Math.round(clamped / cfg.step) * cfg.step;
+            src.params[cfg.key] = Number(clamped.toFixed(4));
+            syncUI();
+          };
+
+          wrap.addEventListener("pointerdown", (e) => {
+            if (e.button !== 0) return;
+            e.stopPropagation();
+            const startX = e.clientX;
+            const startVal = src.params[cfg.key];
+            const range = cfg.max - cfg.min;
+
+            wrap.setPointerCapture(e.pointerId);
+            wrap.classList.add("scrubbing");
+            state.scrubbing = { sourceId: src.id, key: cfg.key };
+
+            const onMove = (ev) => {
+              const dx = ev.clientX - startX;
+              const pxSpan = ev.shiftKey ? 440 : 165;
+              applyVal(startVal + (dx / pxSpan) * range);
+            };
+            const onUp = (ev) => {
+              try {
+                wrap.releasePointerCapture(ev.pointerId);
+              } catch (_) {}
+              wrap.classList.remove("scrubbing");
+              state.scrubbing = null;
+              wrap.removeEventListener("pointermove", onMove);
+              wrap.removeEventListener("pointerup", onUp);
+              wrap.removeEventListener("pointercancel", onUp);
+            };
+            wrap.addEventListener("pointermove", onMove);
+            wrap.addEventListener("pointerup", onUp);
+            wrap.addEventListener("pointercancel", onUp);
+          });
+
+          wrap.addEventListener(
+            "wheel",
+            (e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              const dir = e.deltaY < 0 ? 1 : -1;
+              const inc = cfg.wheelStep || cfg.step || (cfg.max - cfg.min) / 40;
+              applyVal(src.params[cfg.key] + dir * inc);
+            },
+            { passive: false },
+          );
+
+          wrap.addEventListener("dblclick", (e) => {
+            e.stopPropagation();
+            applyVal(cfg.defaultVal);
+            showToast(`${cfg.label} reset to ${cfg.format(cfg.defaultVal)}`);
+          });
+
+          wrap.appendChild(lbl);
+          wrap.appendChild(valEl);
+          wrap.appendChild(bar);
+          return wrap;
+        }
+
+        function makeInspBtn(text, opts = {}) {
+          const btn = document.createElement("button");
+          btn.className = "insp-btn";
+          if (opts.activeClass) btn.classList.add(opts.activeClass);
+          if (opts.danger) btn.classList.add("danger");
+          if (opts.html) btn.innerHTML = opts.html;
+          else btn.textContent = text;
+          if (opts.title) btn.title = opts.title;
+          btn.addEventListener("pointerdown", (e) => e.stopPropagation());
+          btn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            opts.onClick && opts.onClick();
+          });
+          return btn;
+        }
+
+        function addSep(parent) {
+          const s = document.createElement("span");
+          s.className = "insp-sep";
+          parent.appendChild(s);
+        }
+
+        function renderInspector() {
+          const src = getSelectedSource();
+          dom.inspector.innerHTML = "";
+          if (!src) return;
+
+          const p = src.params;
+
+          if (src.type === "camera") {
+            dom.inspector.appendChild(
+              makeScrubControl(src, {
+                key: "focus",
+                label: "FOCUS",
+                min: 0,
+                max: 1,
+                step: 0.01,
+                wheelStep: 0.02,
+                defaultVal: src.variant === "presenter" ? 0.72 : 0.65,
+                accent: "focus",
+                format: (v) => `${Math.round(v * 100)}%`,
+              }),
+            );
+            dom.inspector.appendChild(
+              makeScrubControl(src, {
+                key: "ev",
+                label: "EV",
+                min: -2.0,
+                max: 2.0,
+                step: 0.1,
+                wheelStep: 0.1,
+                defaultVal: 0.0,
+                accent: "focus",
+                format: (v) => `${v >= 0 ? "+" : ""}${v.toFixed(1)}`,
+              }),
+            );
+            dom.inspector.appendChild(
+              makeScrubControl(src, {
+                key: "iso",
+                label: "ISO",
+                min: 100,
+                max: 3200,
+                step: 50,
+                wheelStep: 100,
+                defaultVal: 400,
+                accent: "focus",
+                format: (v) => `${Math.round(v)}`,
+              }),
+            );
+            dom.inspector.appendChild(
+              makeScrubControl(src, {
+                key: "kelvin",
+                label: "KELVIN",
+                min: 2800,
+                max: 7500,
+                step: 50,
+                wheelStep: 100,
+                defaultVal: 5200,
+                accent: "focus",
+                format: (v) => `${Math.round(v)}K`,
+              }),
+            );
+            addSep(dom.inspector);
+            dom.inspector.appendChild(
+              makeInspBtn("FLIP H", {
+                activeClass: p.flipH ? "active" : "",
+                onClick: () => {
+                  p.flipH = !p.flipH;
+                  renderInspector();
+                },
+              }),
+            );
+            dom.inspector.appendChild(
+              makeInspBtn("FLIP V", {
+                activeClass: p.flipV ? "active" : "",
+                onClick: () => {
+                  p.flipV = !p.flipV;
+                  renderInspector();
+                },
+              }),
+            );
+            dom.inspector.appendChild(
+              makeInspBtn("", {
+                html: `ROT <span class="mono-v">${p.rot}°</span>`,
+                activeClass: p.rot !== 0 ? "active" : "",
+                onClick: () => {
+                  p.rot = (p.rot + 90) % 360;
+                  renderInspector();
+                },
+              }),
+            );
+            addSep(dom.inspector);
+            dom.inspector.appendChild(
+              makeInspBtn("◎ SNAP", {
+                onClick: () => captureStill([src]),
+              }),
+            );
+          } else if (src.type === "screen") {
+            const fpsSteps = [60, 30, 24, 15];
+            dom.inspector.appendChild(
+              makeInspBtn("", {
+                html: `FPS <span class="mono-v">${p.fps}</span>`,
+                activeClass: "active-screen",
+                title: "Cycle capture frame rate",
+                onClick: () => {
+                  const i = fpsSteps.indexOf(p.fps);
+                  p.fps = fpsSteps[(i + 1) % fpsSteps.length];
+                  renderInspector();
+                },
+              }),
+            );
+            dom.inspector.appendChild(
+              makeInspBtn("CURSOR", {
+                activeClass: p.cursor ? "active-screen" : "",
+                onClick: () => {
+                  p.cursor = !p.cursor;
+                  renderInspector();
+                },
+              }),
+            );
+            dom.inspector.appendChild(
+              makeInspBtn("SPLIT AUDIO", {
+                activeClass: p.splitAudio ? "active-screen" : "",
+                onClick: () => {
+                  p.splitAudio = !p.splitAudio;
+                  renderInspector();
+                },
+              }),
+            );
+            addSep(dom.inspector);
+            dom.inspector.appendChild(
+              makeInspBtn("FLIP H", {
+                activeClass: p.flipH ? "active" : "",
+                onClick: () => {
+                  p.flipH = !p.flipH;
+                  renderInspector();
+                },
+              }),
+            );
+            dom.inspector.appendChild(
+              makeInspBtn("", {
+                html: `ROT <span class="mono-v">${p.rot}°</span>`,
+                activeClass: p.rot !== 0 ? "active" : "",
+                onClick: () => {
+                  p.rot = (p.rot + 90) % 360;
+                  renderInspector();
+                },
+              }),
+            );
+          } else if (src.type === "mic") {
+            dom.inspector.appendChild(
+              makeScrubControl(src, {
+                key: "gain",
+                label: "GAIN",
+                min: -24,
+                max: 18,
+                step: 0.5,
+                wheelStep: 1,
+                defaultVal: 0.0,
+                accent: "armed",
+                format: (v) => `${v >= 0 ? "+" : ""}${v.toFixed(1)} dB`,
+              }),
+            );
+            addSep(dom.inspector);
+            dom.inspector.appendChild(
+              makeInspBtn("NR", {
+                title: "Noise Reduction",
+                activeClass: p.nr ? "active-armed" : "",
+                onClick: () => {
+                  p.nr = !p.nr;
+                  renderInspector();
+                },
+              }),
+            );
+            dom.inspector.appendChild(
+              makeInspBtn("AEC", {
+                title: "Acoustic Echo Cancellation",
+                activeClass: p.aec ? "active-armed" : "",
+                onClick: () => {
+                  p.aec = !p.aec;
+                  renderInspector();
+                },
+              }),
+            );
+            dom.inspector.appendChild(
+              makeInspBtn("AGC", {
+                title: "Auto Gain Control",
+                activeClass: p.agc ? "active-armed" : "",
+                onClick: () => {
+                  p.agc = !p.agc;
+                  renderInspector();
+                },
+              }),
+            );
+            addSep(dom.inspector);
+            dom.inspector.appendChild(
+              makeInspBtn(p.mute ? "MUTED" : "MUTE", {
+                activeClass: p.mute ? "active-warn" : "",
+                onClick: () => {
+                  p.mute = !p.mute;
+                  renderInspector();
+                },
+              }),
+            );
+          } else if (src.type === "sysaudio") {
+            dom.inspector.appendChild(
+              makeScrubControl(src, {
+                key: "gain",
+                label: "GAIN",
+                min: -24,
+                max: 12,
+                step: 0.5,
+                wheelStep: 1,
+                defaultVal: -2.0,
+                accent: "screen",
+                format: (v) => `${v >= 0 ? "+" : ""}${v.toFixed(1)} dB`,
+              }),
+            );
+            addSep(dom.inspector);
+            dom.inspector.appendChild(
+              makeInspBtn("RESTRICT OWN", {
+                title: "Exclude recorder app audio from capture",
+                activeClass: p.restrictOwn ? "active-screen" : "",
+                onClick: () => {
+                  p.restrictOwn = !p.restrictOwn;
+                  renderInspector();
+                },
+              }),
+            );
+            dom.inspector.appendChild(
+              makeInspBtn("SUPPRESS LOCAL", {
+                title: "Mute local speaker playback while capturing",
+                activeClass: p.suppressLocal ? "active-focus" : "",
+                onClick: () => {
+                  p.suppressLocal = !p.suppressLocal;
+                  renderInspector();
+                },
+              }),
+            );
+            addSep(dom.inspector);
+            dom.inspector.appendChild(
+              makeInspBtn(p.mute ? "MUTED" : "MUTE", {
+                activeClass: p.mute ? "active-warn" : "",
+                onClick: () => {
+                  p.mute = !p.mute;
+                  renderInspector();
+                },
+              }),
+            );
+          }
+
+          addSep(dom.inspector);
+          dom.inspector.appendChild(
+            makeInspBtn(src.armed ? "● ARM" : "○ ARM", {
+              activeClass: src.armed ? "active-armed" : "",
+              onClick: () => toggleArm(src.id),
+            }),
+          );
+          dom.inspector.appendChild(
+            makeInspBtn("REMOVE", {
+              danger: true,
+              onClick: () => removeSource(src.id),
+            }),
+          );
+
+          requestAnimationFrame(positionInspector);
+        }
+
+        /* =========================================================================
+         * 7. SOURCE MANAGEMENT (ADD, ARM, REMOVE)
+         * ========================================================================= */
+        function toggleArm(id) {
+          const src = state.sources.find((s) => s.id === id);
+          if (!src) return;
+          src.armed = !src.armed;
+          if (src.el) {
+            src.el.classList.toggle("armed", src.armed);
+            src.el.classList.toggle("is-recording-armed", state.recording && src.armed);
+          }
+          updateArmedCounter();
+          rebuildTetherElements();
+          if (state.selectedId === id) renderInspector();
+
+          // If user disarmed the very last armed source while recording, stop recording cleanly
+          if (state.recording && getArmedSources().length === 0) {
+            stopRecording();
+          }
+        }
+
+        function removeSource(id) {
+          const idx = state.sources.findIndex((s) => s.id === id);
+          if (idx === -1) return;
+          const src = state.sources[idx];
+          if (state.spotlightId === id) exitSpotlight();
+          state.animations.delete(id);
+          if (src.el && src.el.parentNode) src.el.parentNode.removeChild(src.el);
+          state.sources.splice(idx, 1);
+
+          if (state.selectedId === id) selectSource(null);
+          updateArmedCounter();
+          rebuildTetherElements();
+          showToast(`Removed ${src.name}`);
+
+          if (state.recording && getArmedSources().length === 0) {
+            stopRecording();
+          }
+        }
+
+        function spawnSource(type) {
+          if (state.spotlightId) exitSpotlight();
+          const src = createSourceConfig(type, {
+            armed: !state.recording, // arm immediately unless a take is already rolling
+          });
+          const offset = ((state.sources.length % 6) - 2.5) * 28;
+          src.x = clampX(Math.round((window.innerWidth - src.w) * 0.5 + offset), src.w);
+          src.y = clampY(Math.round((window.innerHeight - src.h) * 0.46 + offset * 0.7), src.h);
+          addSourceToStage(src);
+          bringToFront(src);
+          selectSource(src.id);
+          updateArmedCounter();
+          rebuildTetherElements();
+          showToast(`Added ${src.name}${src.armed ? " (armed)" : " (standby)"}`);
+        }
+
+        function getArmedSources() {
+          return state.sources.filter((s) => s.armed);
+        }
+
+        function updateArmedCounter() {
+          const count = getArmedSources().length;
+          dom.armedCount.textContent = String(count);
+        }
+
+        /* =========================================================================
+         * 8. ANIMATED SVG DATA-FLOW TETHERS (Curved Béziers + Parallel Data Pulses)
+         * ========================================================================= */
+        const tetherMap = new Map(); // sourceId -> { pathEl, trailEls:[], pulseEls:[] }
+
+        function rebuildTetherElements() {
+          dom.tetherPaths.innerHTML = "";
+          dom.tetherPulses.innerHTML = "";
+          tetherMap.clear();
+
+          const armed = getArmedSources();
+          armed.forEach((src) => {
+            const pathEl = document.createElementNS(SVG_NS, "path");
+            pathEl.setAttribute("fill", "none");
+            pathEl.setAttribute("stroke-linecap", "round");
+            dom.tetherPaths.appendChild(pathEl);
+
+            // 3 staggered luminous data packets per armed stream (comet tail + bright head)
+            const pulseEls = [];
+            const trailEls = [];
+            for (let i = 0; i < 3; i++) {
+              const trail = document.createElementNS(SVG_NS, "path");
+              trail.setAttribute("fill", "none");
+              trail.setAttribute("stroke-linecap", "round");
+              trail.style.display = "none";
+              dom.tetherPulses.appendChild(trail);
+              trailEls.push(trail);
+
+              const dot = document.createElementNS(SVG_NS, "circle");
+              dot.setAttribute("r", "2.4");
+              dot.setAttribute("filter", "url(#pulse-glow)");
+              dot.style.display = "none";
+              dom.tetherPulses.appendChild(dot);
+              pulseEls.push(dot);
+            }
+
+            tetherMap.set(src.id, { pathEl, trailEls, pulseEls });
+          });
+        }
+
+        function evalCubicBezier(p0, p1, p2, p3, t) {
+          const u = 1 - t;
+          const tt = t * t;
+          const uu = u * u;
+          const uuu = uu * u;
+          const ttt = tt * t;
+          return {
+            x: uuu * p0.x + 3 * uu * t * p1.x + 3 * u * tt * p2.x + ttt * p3.x,
+            y: uuu * p0.y + 3 * uu * t * p1.y + 3 * u * tt * p2.y + ttt * p3.y,
+          };
+        }
+
+        function updateTethers(nowSec) {
+          const recRect = dom.btnRecord.getBoundingClientRect();
+          const armed = getArmedSources();
+          if (armed.length === 0) return;
+
+          // Sort armed sources left-to-right so tethers fan into Record pill cleanly with minimal crossing
+          const sorted = [...armed].sort((a, b) => a.x + a.w * 0.5 - (b.x + b.w * 0.5));
+          const fanWidth = Math.max(14, recRect.width - 26);
+
+          sorted.forEach((src, idx) => {
+            const entry = tetherMap.get(src.id);
+            if (!entry) return;
+
+            const frac = sorted.length === 1 ? 0.5 : idx / (sorted.length - 1);
+            const p0 = { x: src.x + src.w * 0.5, y: src.y };
+            const p3 = { x: recRect.left + 13 + frac * fanWidth, y: recRect.bottom + 1 };
+
+            const dy = Math.max(46, Math.abs(p0.y - p3.y));
+            const lift = Math.min(220, dy * 0.52);
+            const p1 = { x: p0.x, y: p0.y - lift };
+            const p2 = { x: p3.x, y: p3.y + Math.min(180, dy * 0.46) };
+
+            const d = `M ${p0.x.toFixed(1)} ${p0.y.toFixed(1)} C ${p1.x.toFixed(1)} ${p1.y.toFixed(1)}, ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}, ${p3.x.toFixed(1)} ${p3.y.toFixed(1)}`;
+            entry.pathEl.setAttribute("d", d);
+
+            const isActiveFocus = src.id === state.selectedId || src.id === state.hoveredId || src.id === state.draggingId;
+            const hiddenBySpotlight = state.spotlightId && state.spotlightId !== src.id;
+
+            if (hiddenBySpotlight) {
+              entry.pathEl.setAttribute("stroke", "rgba(255,255,255,0.03)");
+              entry.pathEl.setAttribute("stroke-width", "1");
+            } else if (state.recording) {
+              entry.pathEl.setAttribute("stroke", isActiveFocus ? "rgba(255, 69, 58, 0.62)" : "rgba(255, 69, 58, 0.30)");
+              entry.pathEl.setAttribute("stroke-width", isActiveFocus ? "1.6" : "1.2");
+            } else {
+              entry.pathEl.setAttribute("stroke", isActiveFocus ? "rgba(50, 215, 75, 0.54)" : "rgba(50, 215, 75, 0.19)");
+              entry.pathEl.setAttribute("stroke-width", isActiveFocus ? "1.5" : "1.1");
+            }
+
+            // Parallel luminous data pulses while recording
+            const showPulses = state.recording && !hiddenBySpotlight;
+            // Distinct speed per source type so parallel stems feel alive and independent
+            const baseSpeed = src.type === "screen" ? 0.58 : src.type === "camera" ? 0.48 : 0.4;
+            const speed = baseSpeed + (src.rmsLevel || 0) * 0.18;
+            const phaseOffset = (src.seed || idx) * 0.137;
+
+            for (let i = 0; i < entry.pulseEls.length; i++) {
+              const dot = entry.pulseEls[i];
+              const trail = entry.trailEls[i];
+              if (!showPulses) {
+                dot.style.display = "none";
+                trail.style.display = "none";
+                continue;
+              }
+              dot.style.display = "";
+              trail.style.display = "";
+
+              const t = (nowSec * speed + phaseOffset + i / entry.pulseEls.length) % 1;
+              const head = evalCubicBezier(p0, p1, p2, p3, t);
+              const fade = Math.sin(t * Math.PI); // gentle fade in at source, fade out into Record pill
+
+              dot.setAttribute("cx", head.x.toFixed(1));
+              dot.setAttribute("cy", head.y.toFixed(1));
+              dot.setAttribute("fill", src.type === "screen" ? "#FF9C96" : "#FFB4AF");
+              dot.setAttribute("opacity", (0.35 + fade * 0.65).toFixed(2));
+
+              // Short curved comet tail trailing behind the pulse head
+              const tTail1 = Math.max(0, t - 0.035);
+              const tTail2 = Math.max(0, t - 0.075);
+              const mid = evalCubicBezier(p0, p1, p2, p3, tTail1);
+              const end = evalCubicBezier(p0, p1, p2, p3, tTail2);
+              trail.setAttribute(
+                "d",
+                `M ${end.x.toFixed(1)} ${end.y.toFixed(1)} Q ${mid.x.toFixed(1)} ${mid.y.toFixed(1)} ${head.x.toFixed(1)} ${head.y.toFixed(1)}`,
+              );
+              trail.setAttribute("stroke", COLORS.rec);
+              trail.setAttribute("stroke-width", "2");
+              trail.setAttribute("opacity", (fade * 0.72).toFixed(2));
+            }
+          });
+        }
+
+        /* =========================================================================
+         * 9. RECORDING, STILL PHOTO SNAP & FLOATING STEMS DRAWER
+         * ========================================================================= */
+        function formatTimecode(ms) {
+          const totalSec = Math.floor(ms / 1000);
+          const hrs = Math.floor(totalSec / 3600);
+          const mins = Math.floor((totalSec % 3600) / 60);
+          const secs = totalSec % 60;
+          return [hrs, mins, secs].map((n) => String(n).padStart(2, "0")).join(":");
+        }
+
+        function toggleRecording() {
+          if (state.recording) stopRecording();
+          else startRecording();
+        }
+
+        function startRecording() {
+          const armed = getArmedSources();
+          if (armed.length === 0) {
+            showToast("Arm at least one source to start recording");
+            return;
+          }
+          state.recording = true;
+          state.recordStartMs = performance.now();
+          state.recordElapsedMs = 0;
+
+          state.sources.forEach((s) => {
+            s.recordedMB = 0;
+            if (s.el) s.el.classList.toggle("is-recording-armed", s.armed);
+            if (s.mbValEl) s.mbValEl.textContent = "0.0 MB";
+          });
+
+          dom.btnRecord.classList.add("recording");
+          dom.recLabel.textContent = "Stop";
+          dom.timecode.classList.add("recording");
+          dom.timecode.textContent = "00:00:00";
+          showToast(`Recording ${armed.length} parallel stems`);
+        }
+
+        function stopRecording() {
+          if (!state.recording) return;
+          state.recording = false;
+          state.takeNumber++;
+          const durationStr = formatTimecode(Math.max(1000, state.recordElapsedMs));
+
+          const armed = getArmedSources();
+          const takeNum = state.takeNumber;
+
+          armed.forEach((src) => {
+            const slug = src.name
+              .toLowerCase()
+              .replace(/[^a-z0-9]+/g, "-")
+              .replace(/^-|-$/g, "");
+            const isVisual = src.type === "screen" || src.type === "camera";
+            const ext = isVisual ? "webm" : "wav";
+            const fmt = src.type === "screen" ? `WEBM · ${src.params.fps}fps` : src.type === "camera" ? "WEBM · 1080p" : "WAV · 48kHz 24b";
+
+            let thumbUrl = null;
+            try {
+              thumbUrl = src.canvas.toDataURL("image/png");
+            } catch (_) {}
+
+            state.captures.unshift({
+              id: "cap-" + Date.now() + "-" + Math.random().toString(36).slice(2, 6),
+              kind: "stem",
+              take: takeNum,
+              name: `take${String(takeNum).padStart(2, "0")}_${slug}.${ext}`,
+              format: fmt,
+              sizeMB: Math.max(0.2, src.recordedMB),
+              durationStr,
+              accent: TYPE_ACCENT[src.type],
+              thumbUrl,
+              sourceType: src.type,
+            });
+
+            if (src.el) src.el.classList.remove("is-recording-armed");
+          });
+
+          dom.btnRecord.classList.remove("recording");
+          dom.recLabel.textContent = "Record";
+          dom.timecode.classList.remove("recording");
+          dom.timecode.textContent = "00:00:00";
+
+          openDrawer();
+          showToast(`Saved ${armed.length} independent stems · Take ${takeNum}`);
+        }
+
+        function captureStill(targetSources) {
+          let targets = targetSources;
+          if (!targets || targets.length === 0) {
+            const sel = getSelectedSource();
+            if (sel && (sel.type === "camera" || sel.type === "screen")) {
+              targets = [sel];
+            } else {
+              targets = state.sources.filter((s) => s.armed && (s.type === "camera" || s.type === "screen"));
+              if (targets.length === 0) {
+                targets = state.sources.filter((s) => s.type === "camera" || s.type === "screen");
+              }
+            }
+          }
+          if (targets.length === 0) {
+            showToast("No visual source to snap");
+            return;
+          }
+
+          const stamp = new Date().toTimeString().slice(0, 8).replace(/:/g, "");
+          targets.forEach((src) => {
+            // Crisp shutter flash on captured surface
+            if (src.flashEl) {
+              src.flashEl.classList.remove("fire");
+              void src.flashEl.offsetWidth;
+              src.flashEl.classList.add("fire");
+            }
+            let thumbUrl = null;
+            try {
+              thumbUrl = src.canvas.toDataURL("image/png");
+            } catch (_) {}
+            const slug = src.name
+              .toLowerCase()
+              .replace(/[^a-z0-9]+/g, "-")
+              .replace(/^-|-$/g, "");
+            state.captures.unshift({
+              id: "snap-" + Date.now() + "-" + Math.random().toString(36).slice(2, 6),
+              kind: "photo",
+              name: `snap_${slug}_${stamp}.png`,
+              format: "PNG · STILL",
+              sizeMB: 1.4 + Math.random() * 1.1,
+              durationStr: "STILL",
+              accent: COLORS.ink,
+              thumbUrl,
+              sourceType: src.type,
+            });
+          });
+
+          openDrawer();
+          showToast(`Captured ${targets.length} still photo${targets.length > 1 ? "s" : ""}`);
+        }
+
+        function openDrawer() {
+          state.drawerOpen = true;
+          renderCapturesDrawer();
+          dom.stemsDrawer.classList.add("open");
+          dom.drawerReopen.classList.remove("visible");
+          positionInspector();
+        }
+
+        function closeDrawer() {
+          state.drawerOpen = false;
+          dom.stemsDrawer.classList.remove("open");
+          if (state.captures.length > 0) {
+            dom.drawerReopen.classList.add("visible");
+          }
+          positionInspector();
+        }
+
+        function renderCapturesDrawer() {
+          const stems = state.captures.filter((c) => c.kind === "stem");
+          const photos = state.captures.filter((c) => c.kind === "photo");
+          const totalMB = state.captures.reduce((acc, c) => acc + c.sizeMB, 0);
+
+          const parts = [];
+          if (stems.length > 0) parts.push(`${stems.length} stem${stems.length > 1 ? "s" : ""}`);
+          if (photos.length > 0) parts.push(`${photos.length} photo${photos.length > 1 ? "s" : ""}`);
+          dom.drawerHeading.textContent = state.takeNumber > 0 ? `Take #${state.takeNumber} · Parallel Output` : "Captured Stills";
+          dom.drawerMeta.textContent = `${parts.join(" · ")} · ${totalMB.toFixed(1)} MB total`;
+          dom.reopenLabel.textContent = `${parts.join(" · ")} (${totalMB.toFixed(1)} MB)`;
+
+          dom.stemsStrip.innerHTML = "";
+          state.captures.forEach((item) => {
+            const pill = document.createElement("div");
+            pill.className = "stem-pill";
+            pill.title = item.kind === "photo" ? "Click to download PNG still" : "Click to export independent stem";
+
+            const thumb = document.createElement("div");
+            thumb.className = "stem-thumb";
+            if (item.thumbUrl) {
+              const img = document.createElement("img");
+              img.src = item.thumbUrl;
+              img.alt = item.name;
+              thumb.appendChild(img);
+            }
+
+            const info = document.createElement("div");
+            info.className = "stem-info";
+            info.innerHTML = `
+        <div class="stem-name">${item.name}</div>
+        <div class="stem-sub">
+          <span class="stem-badge" style="background:${item.accent}"></span>
+          <span>${item.format}</span>
+          <span>·</span>
+          <span>${item.sizeMB.toFixed(1)} MB</span>
+        </div>
+      `;
+
+            pill.appendChild(thumb);
+            pill.appendChild(info);
+
+            pill.addEventListener("click", () => {
+              if (item.kind === "photo" && item.thumbUrl) {
+                const a = document.createElement("a");
+                a.href = item.thumbUrl;
+                a.download = item.name;
+                a.click();
+                showToast(`Downloaded ${item.name}`);
+              } else {
+                showToast(`Ready to export ${item.name} (${item.sizeMB.toFixed(1)} MB)`);
+              }
+            });
+
+            dom.stemsStrip.appendChild(pill);
+          });
+        }
+
+        /* =========================================================================
+         * 10. PROCEDURAL CANVAS RENDERERS (60fps Live Visuals & Borderless Audio)
+         * ========================================================================= */
+        function syncCanvasResolution(canvas, w, h) {
+          const dpr = Math.min(window.devicePixelRatio || 1, 2);
+          const pw = Math.max(2, Math.round(w * dpr));
+          const ph = Math.max(2, Math.round(h * dpr));
+          if (canvas.width !== pw || canvas.height !== ph) {
+            canvas.width = pw;
+            canvas.height = ph;
+          }
+          return dpr;
+        }
+
+        function applyVisualTransform(ctx, w, h, params) {
+          ctx.translate(w * 0.5, h * 0.5);
+          if (params.rot) {
+            const rad = (params.rot * Math.PI) / 180;
+            ctx.rotate(rad);
+            if (params.rot === 90 || params.rot === 270) {
+              const s = Math.max(w / h, h / w);
+              ctx.scale(s, s);
+            }
+          }
+          ctx.scale(params.flipH ? -1 : 1, params.flipV ? -1 : 1);
+          ctx.translate(-w * 0.5, -h * 0.5);
+        }
+
+        /* --- A. Desktop / Window Share Procedural Canvas --- */
+        const CODE_LINES = [
+          [
+            { t: "import ", c: "#64D2FF" },
+            { t: "{ ParallelMux, StemClock } ", c: "#F1F2F4" },
+            { t: "from ", c: "#64D2FF" },
+            { t: "'./engine'", c: "#FFB340" },
+          ],
+          [{ t: "", c: "#8B909B" }],
+          [
+            { t: "export async function ", c: "#64D2FF" },
+            { t: "startStudioTake", c: "#32D74B" },
+            { t: "(sources: Source[]) {", c: "#C8CCD6" },
+          ],
+          [
+            { t: "  const ", c: "#64D2FF" },
+            { t: "clock = ", c: "#C8CCD6" },
+            { t: "StemClock.sync", c: "#32D74B" },
+            { t: "(48_000)", c: "#FFB340" },
+          ],
+          [
+            { t: "  const ", c: "#64D2FF" },
+            { t: "armed = sources.", c: "#C8CCD6" },
+            { t: "filter", c: "#64D2FF" },
+            { t: "(s => s.armed)", c: "#C8CCD6" },
+          ],
+          [{ t: "", c: "#8B909B" }],
+          [{ t: "  // Each stem encodes to an isolated file handle", c: "#5B6270" }],
+          [
+            { t: "  return ", c: "#64D2FF" },
+            { t: "Promise.all", c: "#32D74B" },
+            { t: "(armed.map(stem => {", c: "#C8CCD6" },
+          ],
+          [
+            { t: "    const ", c: "#64D2FF" },
+            { t: "writer = ", c: "#C8CCD6" },
+            { t: "ParallelMux.open", c: "#32D74B" },
+            { t: "(stem.id)", c: "#FFB340" },
+          ],
+          [
+            { t: "    return ", c: "#64D2FF" },
+            { t: "writer.", c: "#C8CCD6" },
+            { t: "pipeFrom", c: "#64D2FF" },
+            { t: "(stem.track, { clock })", c: "#C8CCD6" },
+          ],
+          [{ t: "  }))", c: "#C8CCD6" }],
+          [{ t: "}", c: "#C8CCD6" }],
+          [{ t: "", c: "#8B909B" }],
+          [
+            { t: "const ", c: "#64D2FF" },
+            { t: "telemetry = ", c: "#C8CCD6" },
+            { t: "observeBitrate", c: "#32D74B" },
+            { t: "({ windowMs: ", c: "#C8CCD6" },
+            { t: "250", c: "#FFB340" },
+            { t: " })", c: "#C8CCD6" },
+          ],
+        ];
+
+        function drawScreenCanvas(src, nowMs, tSec) {
+          const minInterval = 1000 / Math.max(10, src.params.fps);
+          if (nowMs - src.lastRenderTs < minInterval - 2) return;
+          src.lastRenderTs = nowMs;
+
+          const dpr = syncCanvasResolution(src.canvas, src.w, src.h);
+          const ctx = src.ctx;
+          const w = src.w;
+          const h = src.h;
+          const p = src.params;
+
+          ctx.save();
+          ctx.scale(dpr, dpr);
+          ctx.clearRect(0, 0, w, h);
+          applyVisualTransform(ctx, w, h, p);
+
+          // Subtle dark desktop workspace base
+          ctx.fillStyle = "#151820";
+          ctx.fillRect(0, 0, w, h);
+
+          // Top app chrome inside simulated desktop
+          const topH = Math.max(24, h * 0.085);
+          ctx.fillStyle = "#1B1F29";
+          ctx.fillRect(0, 0, w, topH);
+          ctx.fillStyle = "rgba(255,255,255,0.06)";
+          ctx.fillRect(0, topH, w, 1);
+
+          // Traffic lights
+          const dotR = Math.max(2.6, topH * 0.14);
+          const dotY = topH * 0.5;
+          ["rgba(255,69,58,0.65)", "rgba(255,179,64,0.65)", "rgba(50,215,75,0.65)"].forEach((col, i) => {
+            ctx.beginPath();
+            ctx.arc(14 + i * (dotR * 3.1), dotY, dotR, 0, Math.PI * 2);
+            ctx.fillStyle = col;
+            ctx.fill();
+          });
+
+          // Simulated editor tabs
+          const fontSize = Math.max(8.5, Math.min(11.5, w * 0.019));
+          ctx.font = `500 ${fontSize}px ${FONT_MONO}`;
+          const tabs = ["studio-mux.ts", "tethers.svg", "dsp-chain.ts"];
+          let tx = 58;
+          tabs.forEach((tb, i) => {
+            const tw = tb.length * (fontSize * 0.63) + 18;
+            if (i === 0) {
+              ctx.fillStyle = "#151820";
+              ctx.fillRect(tx, 3, tw, topH - 2);
+              ctx.fillStyle = COLORS.screen;
+              ctx.fillRect(tx, 3, tw, 1.5);
+            }
+            ctx.fillStyle = i === 0 ? "#E4E7EE" : "#6D7484";
+            ctx.fillText(tb, tx + 9, dotY + fontSize * 0.34);
+            tx += tw + 4;
+          });
+
+          // Left mini file sidebar
+          const sideW = Math.round(w * 0.17);
+          ctx.fillStyle = "#12151C";
+          ctx.fillRect(0, topH + 1, sideW, h - topH);
+          ctx.fillStyle = "rgba(255,255,255,0.05)";
+          ctx.fillRect(sideW, topH + 1, 1, h - topH);
+
+          const files = ["src/", "  engine/", "    mux.ts", "    clock.ts", "  canvas/", "    tether.ts", "    scope.ts", "  audio/", "    worklet.ts"];
+          const rowH = Math.max(13, (h - topH - 26) / 11);
+          files.forEach((f, idx) => {
+            const fy = topH + 16 + idx * rowH;
+            if (idx === 2) {
+              ctx.fillStyle = "rgba(100, 210, 255, 0.11)";
+              ctx.fillRect(4, fy - rowH * 0.65, sideW - 8, rowH);
+            }
+            ctx.fillStyle = idx === 2 ? COLORS.screen : f.endsWith("/") ? "#8B909B" : "#5E6574";
+            ctx.font = `500 ${Math.max(8, fontSize * 0.88)}px ${FONT_MONO}`;
+            ctx.fillText(f, 10, fy);
+          });
+
+          // Code Editor Pane (Center)
+          const rightW = Math.round(w * 0.31);
+          const codeX = sideW + 14;
+          const codeW = w - sideW - rightW - 20;
+          const lineH = Math.max(13, Math.min(20, (h - topH - 36) / CODE_LINES.length));
+          const activeLine = Math.floor((tSec * 0.55 + src.seed) % CODE_LINES.length);
+
+          ctx.font = `400 ${fontSize}px ${FONT_MONO}`;
+          CODE_LINES.forEach((tokens, li) => {
+            const ly = topH + 22 + li * lineH;
+            if (ly > h - 18) return;
+
+            if (li === activeLine) {
+              ctx.fillStyle = "rgba(255, 255, 255, 0.032)";
+              ctx.fillRect(sideW + 1, ly - lineH * 0.72, codeW + 16, lineH);
+            }
+
+            // Line number
+            ctx.fillStyle = li === activeLine ? "#8B909B" : "#3E4452";
+            ctx.fillText(String(li + 1).padStart(2, " "), codeX, ly);
+
+            let cx = codeX + fontSize * 2.1;
+            const typingFactor = li === activeLine ? (tSec * 0.55 + src.seed) % 1 : 1;
+            const totalChars = tokens.reduce((a, b) => a + b.t.length, 0);
+            let remaining = Math.max(4, Math.floor(totalChars * Math.min(1, typingFactor * 1.45)));
+
+            tokens.forEach((tok) => {
+              if (remaining <= 0) return;
+              const slice = tok.t.slice(0, remaining);
+              remaining -= slice.length;
+              ctx.fillStyle = tok.c;
+              ctx.fillText(slice, cx, ly);
+              cx += ctx.measureText(slice).width;
+            });
+
+            // Blinking caret on active line
+            if (li === activeLine && Math.floor(tSec * 2.4) % 2 === 0) {
+              ctx.fillStyle = COLORS.screen;
+              ctx.fillRect(cx + 1, ly - fontSize * 0.85, 1.8, fontSize * 1.08);
+            }
+          });
+
+          // Right Preview Panel inside Desktop Share (Live Multi-Track Oscilloscope & Telemetry)
+          const rx = w - rightW;
+          ctx.fillStyle = "#11141B";
+          ctx.fillRect(rx, topH + 1, rightW, h - topH);
+          ctx.fillStyle = "rgba(255,255,255,0.06)";
+          ctx.fillRect(rx, topH + 1, 1, h - topH);
+
+          // Mini preview header
+          ctx.fillStyle = "#8B909B";
+          ctx.font = `600 ${Math.max(7.5, fontSize * 0.8)}px ${FONT_MONO}`;
+          ctx.fillText("LIVE PREVIEW · MUX", rx + 10, topH + 18);
+
+          // Split audio micro-bars if SPLIT AUDIO is enabled
+          if (p.splitAudio) {
+            const bx = rx + rightW - 42;
+            const by = topH + 10;
+            for (let i = 0; i < 6; i++) {
+              const bh = 3 + Math.abs(Math.sin(tSec * 6.5 + i * 1.1)) * 8;
+              ctx.fillStyle = "rgba(100, 210, 255, 0.72)";
+              ctx.fillRect(bx + i * 5, by + (11 - bh), 3, bh);
+            }
+          }
+
+          // Animated oscilloscope graph
+          const graphX = rx + 10;
+          const graphY = topH + 28;
+          const graphW = rightW - 20;
+          const graphH = Math.max(44, (h - topH) * 0.36);
+
+          ctx.fillStyle = "rgba(255, 255, 255, 0.025)";
+          ctx.fillRect(graphX, graphY, graphW, graphH);
+
+          // Two clean signal curves
+          const curves = [
+            { col: COLORS.screen, freq: 0.045, amp: 0.32, spd: 3.2, ph: 0 },
+            { col: COLORS.armed, freq: 0.07, amp: 0.2, spd: -2.4, ph: 1.7 },
+          ];
+          curves.forEach((c) => {
+            ctx.beginPath();
+            for (let x = 0; x <= graphW; x += 3) {
+              const y = graphY + graphH * 0.5 + Math.sin(x * c.freq + tSec * c.spd + c.ph) * (graphH * c.amp) * (0.65 + 0.35 * Math.sin(tSec * 1.3 + x * 0.02));
+              if (x === 0) ctx.moveTo(graphX + x, y);
+              else ctx.lineTo(graphX + x, y);
+            }
+            ctx.strokeStyle = c.col;
+            ctx.lineWidth = 1.4;
+            ctx.stroke();
+          });
+
+          // Mini parallel timeline bars below oscilloscope
+          const barStartY = graphY + graphH + 14;
+          const trackCols = [COLORS.screen, COLORS.focus, COLORS.armed, "#A78BFA"];
+          trackCols.forEach((col, ti) => {
+            const ty = barStartY + ti * 16;
+            if (ty + 10 > h - 14) return;
+            ctx.fillStyle = "rgba(255,255,255,0.04)";
+            ctx.fillRect(graphX, ty, graphW, 9);
+            const prog = (tSec * (0.14 + ti * 0.02) + ti * 0.22) % 1;
+            ctx.fillStyle = col;
+            ctx.globalAlpha = 0.62;
+            ctx.fillRect(graphX, ty, graphW * (0.28 + prog * 0.68), 9);
+            ctx.globalAlpha = 1;
+          });
+
+          // Animated Cursor & Click Ripples (respects CURSOR toggle)
+          if (p.cursor) {
+            const cycle = (tSec * 0.36 + src.seed) % 1;
+            const curX = codeX + codeW * (0.25 + 0.55 * Math.sin(cycle * Math.PI * 2) * 0.5 + 0.25);
+            const curY = topH + 40 + (h - topH - 72) * (0.45 + 0.35 * Math.cos(cycle * Math.PI * 2 * 1.5));
+
+            // Click ripple periodically
+            const clickPhase = (tSec * 0.9) % 1;
+            if (clickPhase < 0.32) {
+              const r = clickPhase * 52;
+              ctx.beginPath();
+              ctx.arc(curX, curY, r, 0, Math.PI * 2);
+              ctx.strokeStyle = `rgba(100, 210, 255, ${(1 - clickPhase / 0.32) * 0.65})`;
+              ctx.lineWidth = 1.4;
+              ctx.stroke();
+            }
+
+            // Crisp macOS-style vector pointer
+            ctx.save();
+            ctx.translate(curX, curY);
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.lineTo(0, 14);
+            ctx.lineTo(3.6, 10.6);
+            ctx.lineTo(6.8, 16);
+            ctx.lineTo(8.8, 14.9);
+            ctx.lineTo(5.6, 9.6);
+            ctx.lineTo(10.5, 9.6);
+            ctx.closePath();
+            ctx.fillStyle = "#F1F2F4";
+            ctx.fill();
+            ctx.strokeStyle = "#131417";
+            ctx.lineWidth = 1.2;
+            ctx.stroke();
+            ctx.restore();
+          }
+
+          ctx.restore();
+
+          // Update subtle metadata tag on floating node
+          if (src.subEl) {
+            src.subEl.textContent = `${p.fps}fps${p.splitAudio ? " · +audio" : ""}`;
+          }
+        }
+
+        /* --- B. Camera Hardware Post-Processing Helpers (Focus, EV, ISO, Kelvin) --- */
+        function kelvinTintRGBA(kelvin) {
+          // 5200K neutral; <5200 warm tungsten amber; >5200 cool daylight blue
+          const norm = (kelvin - 5200) / 2300; // roughly -1.04 to +1.0
+          if (Math.abs(norm) < 0.03) return null;
+          if (norm < 0) {
+            const a = Math.min(0.42, Math.abs(norm) * 0.36);
+            return `rgba(255, 162, 74, ${a.toFixed(3)})`;
+          } else {
+            const a = Math.min(0.38, norm * 0.32);
+            return `rgba(110, 188, 255, ${a.toFixed(3)})`;
+          }
+        }
+
+        function drawCameraCanvas(src, tSec) {
+          const dpr = syncCanvasResolution(src.canvas, src.w, src.h);
+          const ctx = src.ctx;
+          const w = src.w;
+          const h = src.h;
+          const p = src.params;
+
+          // Size helper buffers at moderate resolution for silky 60fps rack-focus blur
+          const bw = Math.max(120, Math.round(w));
+          const bh = Math.max(80, Math.round(h));
+          if (src.bgBuf.width !== bw || src.bgBuf.height !== bh) {
+            src.bgBuf.width = bw;
+            src.bgBuf.height = bh;
+            src.fgBuf.width = bw;
+            src.fgBuf.height = bh;
+          }
+
+          const optimalFocus = src.variant === "presenter" ? 0.72 : src.variant === "overhead" ? 0.65 : 0.6;
+          const bgOptimal = 0.18;
+          const fgBlur = Math.min(11, Math.abs(p.focus - optimalFocus) * 16);
+          const bgBlur = Math.min(12, Math.abs(p.focus - bgOptimal) * 12);
+
+          // 1. Render background layer & foreground subject layer onto offscreen buffers
+          const bctx = src.bgCtx;
+          const fctx = src.fgCtx;
+          bctx.clearRect(0, 0, bw, bh);
+          fctx.clearRect(0, 0, bw, bh);
+
+          if (src.variant === "presenter") {
+            drawPresenterLayers(bctx, fctx, bw, bh, tSec, src.seed);
+          } else if (src.variant === "overhead") {
+            drawOverheadLayers(bctx, fctx, bw, bh, tSec, src.seed);
+          } else if (src.variant === "side") {
+            drawSideStudioLayers(bctx, fctx, bw, bh, tSec, src.seed);
+          } else {
+            drawMacroLayers(bctx, fctx, bw, bh, tSec, src.seed);
+          }
+
+          // 2. Compose onto main canvas with EV brightness, optical rack-focus blur, flip/rotate, Kelvin & ISO grain
+          ctx.save();
+          ctx.scale(dpr, dpr);
+          ctx.fillStyle = "#0D0E12";
+          ctx.fillRect(0, 0, w, h);
+          applyVisualTransform(ctx, w, h, p);
+
+          // Combined exposure from EV (-2..+2) + subtle ISO lift
+          const isoLift = Math.log2(p.iso / 400) * 0.14;
+          const brightness = Math.max(0.22, Math.min(2.35, Math.pow(2, p.ev * 0.48 + isoLift)));
+
+          // Draw background layer with depth-of-field blur
+          ctx.save();
+          ctx.filter = `brightness(${brightness.toFixed(2)}) blur(${bgBlur.toFixed(1)}px)`;
+          ctx.drawImage(src.bgBuf, 0, 0, w, h);
+          ctx.restore();
+
+          // Draw subject/foreground layer with subject-plane focus blur
+          ctx.save();
+          ctx.filter = `brightness(${brightness.toFixed(2)}) blur(${fgBlur.toFixed(1)}px)`;
+          ctx.drawImage(src.fgBuf, 0, 0, w, h);
+          ctx.restore();
+
+          // Highlight bloom when overexposed (EV > 0.6)
+          if (p.ev > 0.5) {
+            const bloom = (p.ev - 0.5) / 1.5;
+            ctx.fillStyle = `rgba(255, 250, 240, ${(bloom * 0.24).toFixed(3)})`;
+            ctx.fillRect(0, 0, w, h);
+          }
+
+          // Kelvin white-balance color temperature grade
+          const tint = kelvinTintRGBA(p.kelvin);
+          if (tint) {
+            ctx.save();
+            ctx.globalCompositeOperation = "color";
+            ctx.fillStyle = tint;
+            ctx.fillRect(0, 0, w, h);
+            ctx.globalCompositeOperation = "soft-light";
+            ctx.fillStyle = tint;
+            ctx.fillRect(0, 0, w, h);
+            ctx.restore();
+          }
+
+          // Filmic ISO sensor grain (increases noticeably above ISO 800)
+          if (p.iso > 500) {
+            const grainIntensity = Math.min(0.28, ((p.iso - 500) / 2700) * 0.26);
+            const count = Math.floor(140 + grainIntensity * 900);
+            for (let i = 0; i < count; i++) {
+              const gx = Math.random() * w;
+              const gy = Math.random() * h;
+              const bright = Math.random() > 0.5 ? 255 : 0;
+              ctx.fillStyle = `rgba(${bright},${bright},${bright},${(grainIntensity * (0.4 + Math.random() * 0.6)).toFixed(2)})`;
+              ctx.fillRect(gx, gy, 1.3, 1.3);
+            }
+          }
+
+          // Subtle cinema vignette
+          const vig = ctx.createRadialGradient(w * 0.5, h * 0.48, Math.min(w, h) * 0.28, w * 0.5, h * 0.5, Math.max(w, h) * 0.72);
+          vig.addColorStop(0, "rgba(0,0,0,0)");
+          vig.addColorStop(1, "rgba(6,7,10,0.46)");
+          ctx.fillStyle = vig;
+          ctx.fillRect(0, 0, w, h);
+
+          ctx.restore();
+
+          // Cinema Focus-Peaking Shimmer & Distance Scale while actively scrubbing FOCUS
+          if (state.scrubbing && state.scrubbing.sourceId === src.id && state.scrubbing.key === "focus") {
+            ctx.save();
+            ctx.scale(dpr, dpr);
+            const sharpness = Math.max(0, 1 - fgBlur / 2.2);
+            if (sharpness > 0.1) {
+              // Subtle electric amber peaking shimmer around subject region
+              ctx.strokeStyle = `rgba(255, 179, 64, ${(sharpness * 0.85).toFixed(2)})`;
+              ctx.lineWidth = 1.4;
+              ctx.setLineDash([3, 4]);
+              ctx.strokeRect(w * 0.26, h * 0.16, w * 0.48, h * 0.64);
+              ctx.setLineDash([]);
+            }
+            // Clean translucent optical focus distance ruler
+            const barW = Math.min(180, w * 0.62);
+            const bx = (w - barW) * 0.5;
+            const by = h - 34;
+            ctx.fillStyle = "rgba(14, 15, 18, 0.72)";
+            ctx.beginPath();
+            ctx.roundRect(bx - 10, by - 11, barW + 20, 22, 11);
+            ctx.fill();
+            ctx.strokeStyle = "rgba(255, 255, 255, 0.22)";
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(bx, by);
+            ctx.lineTo(bx + barW, by);
+            ctx.stroke();
+
+            // Optimal focus notch
+            const optX = bx + optimalFocus * barW;
+            ctx.fillStyle = "rgba(50, 215, 75, 0.8)";
+            ctx.fillRect(optX - 1, by - 4, 2, 8);
+
+            // Current focus caret
+            const curX = bx + p.focus * barW;
+            ctx.fillStyle = COLORS.focus;
+            ctx.beginPath();
+            ctx.arc(curX, by, 3.5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          }
+
+          if (src.subEl) {
+            src.subEl.textContent = `${Math.round(p.kelvin)}K · ISO ${Math.round(p.iso)}`;
+          }
+        }
+
+        /* Camera Scene 1: Studio Presenter */
+        function drawPresenterLayers(bctx, fctx, w, h, t, seed) {
+          // Background: Warm architectural studio wall + vertical acoustic slats + practical lamp bokeh
+          const wall = bctx.createLinearGradient(0, 0, w, h);
+          wall.addColorStop(0, "#1C2029");
+          wall.addColorStop(0.55, "#171A21");
+          wall.addColorStop(1, "#121318");
+          bctx.fillStyle = wall;
+          bctx.fillRect(0, 0, w, h);
+
+          // Subtle vertical wood/acoustic slats on right background
+          const slatCount = 10;
+          for (let i = 0; i < slatCount; i++) {
+            const sx = w * 0.64 + i * (w * 0.036);
+            bctx.fillStyle = "rgba(255, 214, 170, 0.045)";
+            bctx.fillRect(sx, 0, w * 0.016, h);
+          }
+
+          // Background shelf horizontal line
+          bctx.fillStyle = "rgba(255,255,255,0.06)";
+          bctx.fillRect(w * 0.06, h * 0.56, w * 0.34, 2);
+
+          // Warm practical studio lamp & bokeh orbs in background
+          const lampGlow = bctx.createRadialGradient(w * 0.18, h * 0.36, 2, w * 0.18, h * 0.36, w * 0.34);
+          lampGlow.addColorStop(0, "rgba(255, 186, 108, 0.65)");
+          lampGlow.addColorStop(0.35, "rgba(255, 150, 72, 0.20)");
+          lampGlow.addColorStop(1, "rgba(255, 150, 72, 0)");
+          bctx.fillStyle = lampGlow;
+          bctx.fillRect(0, 0, w, h);
+
+          const bokehs = [
+            { x: 0.18, y: 0.36, r: 0.048, c: "rgba(255, 206, 138, 0.58)" },
+            { x: 0.12, y: 0.5, r: 0.022, c: "rgba(255, 179, 64, 0.35)" },
+            { x: 0.84, y: 0.26, r: 0.032, c: "rgba(100, 210, 255, 0.34)" },
+            { x: 0.89, y: 0.38, r: 0.018, c: "rgba(100, 210, 255, 0.26)" },
+            { x: 0.77, y: 0.22, r: 0.015, c: "rgba(241, 242, 244, 0.22)" },
+          ];
+          bokehs.forEach((b, i) => {
+            const pulse = 1 + 0.06 * Math.sin(t * 1.1 + i + seed);
+            bctx.beginPath();
+            bctx.arc(w * b.x, h * b.y, w * b.r * pulse, 0, Math.PI * 2);
+            bctx.fillStyle = b.c;
+            bctx.fill();
+          });
+
+          // Foreground: Stylized studio-lit Presenter with subtle breathing & gentle head sway
+          const breathe = Math.sin(t * 1.55 + seed) * (h * 0.012);
+          const sway = Math.sin(t * 0.75 + seed) * (w * 0.014);
+          const cx = w * 0.52 + sway;
+          const headY = h * 0.39 + breathe;
+          const headR = Math.min(w, h) * 0.145;
+
+          // Subtle cool key/rim studio light on right edge of presenter
+          const rim = fctx.createRadialGradient(cx + headR * 1.4, headY - headR * 0.3, headR * 0.2, cx, headY + headR, headR * 3.2);
+          rim.addColorStop(0, "rgba(100, 210, 255, 0.14)");
+          rim.addColorStop(1, "rgba(0,0,0,0)");
+          fctx.fillStyle = rim;
+          fctx.fillRect(0, 0, w, h);
+
+          // Shoulders & torso silhouette (clean sculptural studio portrait)
+          fctx.save();
+          fctx.beginPath();
+          fctx.moveTo(cx - headR * 2.55, h + 12);
+          fctx.quadraticCurveTo(cx - headR * 2.1, h * 0.64 + breathe, cx - headR * 0.55, h * 0.61 + breathe);
+          fctx.lineTo(cx + headR * 0.55, h * 0.61 + breathe);
+          fctx.quadraticCurveTo(cx + headR * 2.1, h * 0.64 + breathe, cx + headR * 2.55, h + 12);
+          fctx.closePath();
+          const jacketGrad = fctx.createLinearGradient(cx - headR * 2, h * 0.62, cx + headR * 2, h);
+          jacketGrad.addColorStop(0, "#30343E");
+          jacketGrad.addColorStop(0.55, "#242831");
+          jacketGrad.addColorStop(1, "#1C222D");
+          fctx.fillStyle = jacketGrad;
+          fctx.fill();
+
+          // Warm key rim on left shoulder, cool sky rim on right shoulder
+          fctx.strokeStyle = "rgba(255, 198, 134, 0.32)";
+          fctx.lineWidth = 1.6;
+          fctx.beginPath();
+          fctx.moveTo(cx - headR * 2.1, h * 0.88);
+          fctx.quadraticCurveTo(cx - headR * 1.9, h * 0.66 + breathe, cx - headR * 0.55, h * 0.61 + breathe);
+          fctx.stroke();
+
+          fctx.strokeStyle = "rgba(100, 210, 255, 0.35)";
+          fctx.beginPath();
+          fctx.moveTo(cx + headR * 0.55, h * 0.61 + breathe);
+          fctx.quadraticCurveTo(cx + headR * 1.9, h * 0.66 + breathe, cx + headR * 2.1, h * 0.88);
+          fctx.stroke();
+
+          // Neck
+          fctx.fillStyle = "#B88E72";
+          fctx.beginPath();
+          fctx.roundRect(cx - headR * 0.32, headY + headR * 0.72, headR * 0.64, headR * 0.72, 6);
+          fctx.fill();
+
+          // Head with soft studio key lighting
+          const faceGrad = fctx.createRadialGradient(cx - headR * 0.36, headY - headR * 0.24, headR * 0.1, cx, headY, headR * 1.15);
+          faceGrad.addColorStop(0, "#E3BFA4");
+          faceGrad.addColorStop(0.65, "#C49A7E");
+          faceGrad.addColorStop(1, "#8F6A55");
+
+          fctx.beginPath();
+          fctx.ellipse(cx, headY, headR * 0.86, headR * 1.04, 0, 0, Math.PI * 2);
+          fctx.fillStyle = faceGrad;
+          fctx.fill();
+
+          // Hair contour
+          fctx.beginPath();
+          fctx.ellipse(cx, headY - headR * 0.32, headR * 0.9, headR * 0.72, 0, Math.PI * 0.96, Math.PI * 2.04);
+          fctx.fillStyle = "#1E2027";
+          fctx.fill();
+
+          // Subtle minimal glasses frame with studio monitor reflection glint
+          const eyeY = headY - headR * 0.04;
+          const glW = headR * 0.44;
+          const glH = headR * 0.28;
+          fctx.strokeStyle = "rgba(241, 242, 244, 0.45)";
+          fctx.lineWidth = 1.25;
+          fctx.strokeRect(cx - glW - headR * 0.08, eyeY - glH * 0.5, glW, glH);
+          fctx.strokeRect(cx + headR * 0.08, eyeY - glH * 0.5, glW, glH);
+          fctx.beginPath();
+          fctx.moveTo(cx - headR * 0.08, eyeY);
+          fctx.lineTo(cx + headR * 0.08, eyeY);
+          fctx.stroke();
+
+          // Soft screen glint inside lenses
+          const glintShift = Math.sin(t * 0.9) * 2;
+          fctx.fillStyle = "rgba(100, 210, 255, 0.25)";
+          fctx.fillRect(cx - glW - headR * 0.04 + glintShift, eyeY - glH * 0.32, glW * 0.32, glH * 0.5);
+          fctx.fillRect(cx + headR * 0.12 + glintShift, eyeY - glH * 0.32, glW * 0.32, glH * 0.5);
+
+          // Subtle studio broadcast boom microphone entering from lower-left foreground
+          fctx.strokeStyle = "#17191E";
+          fctx.lineWidth = Math.max(4, w * 0.018);
+          fctx.lineCap = "round";
+          fctx.beginPath();
+          fctx.moveTo(w * 0.06, h + 10);
+          fctx.lineTo(w * 0.28, h * 0.8);
+          fctx.stroke();
+          fctx.fillStyle = "#252932";
+          fctx.beginPath();
+          fctx.ellipse(w * 0.31, h * 0.77, w * 0.048, h * 0.038, -0.5, 0, Math.PI * 2);
+          fctx.fill();
+          fctx.restore();
+        }
+
+        /* Camera Scene 2: Overhead Architectural Desk */
+        function drawOverheadLayers(bctx, fctx, w, h, t, seed) {
+          // Background: Dark architectural cutting mat with crisp micro-grid
+          bctx.fillStyle = "#181B21";
+          bctx.fillRect(0, 0, w, h);
+
+          const step = Math.max(14, Math.round(w / 18));
+          bctx.strokeStyle = "rgba(255, 255, 255, 0.055)";
+          bctx.lineWidth = 1;
+          for (let x = step; x < w; x += step) {
+            bctx.beginPath();
+            bctx.moveTo(x + 0.5, 0);
+            bctx.lineTo(x + 0.5, h);
+            bctx.stroke();
+          }
+          for (let y = step; y < h; y += step) {
+            bctx.beginPath();
+            bctx.moveTo(0, y + 0.5);
+            bctx.lineTo(w, y + 0.5);
+            bctx.stroke();
+          }
+
+          // Subtle overhead softbox light wash across mat
+          const sweepX = w * (0.42 + 0.14 * Math.sin(t * 0.35 + seed));
+          const softbox = bctx.createRadialGradient(sweepX, h * 0.45, 8, sweepX, h * 0.45, w * 0.65);
+          softbox.addColorStop(0, "rgba(241, 242, 244, 0.08)");
+          softbox.addColorStop(1, "rgba(0,0,0,0)");
+          bctx.fillStyle = softbox;
+          bctx.fillRect(0, 0, w, h);
+
+          // Foreground: Minimalist Hardware Macro Synth / Controller on Left + Sketchbook on Right
+          const devX = w * 0.09;
+          const devY = h * 0.17;
+          const devW = w * 0.43;
+          const devH = h * 0.66;
+
+          fctx.fillStyle = "#262A34";
+          fctx.beginPath();
+          fctx.roundRect(devX, devY, devW, devH, 8);
+          fctx.fill();
+          fctx.strokeStyle = "rgba(255,255,255,0.12)";
+          fctx.lineWidth = 1;
+          fctx.stroke();
+
+          // Mini OLED strip on controller
+          const oledX = devX + devW * 0.09;
+          const oledY = devY + devH * 0.1;
+          const oledW = devW * 0.82;
+          const oledH = devH * 0.22;
+          fctx.fillStyle = "#0D1016";
+          fctx.beginPath();
+          fctx.roundRect(oledX, oledY, oledW, oledH, 3);
+          fctx.fill();
+
+          // Live waveform inside controller OLED
+          fctx.beginPath();
+          for (let x = 2; x < oledW - 2; x += 2) {
+            const y = oledY + oledH * 0.5 + Math.sin(x * 0.18 + t * 5.2) * (oledH * 0.28);
+            if (x === 2) fctx.moveTo(oledX + x, y);
+            else fctx.lineTo(oledX + x, y);
+          }
+          fctx.strokeStyle = COLORS.screen;
+          fctx.lineWidth = 1.2;
+          fctx.stroke();
+
+          // 4 rotary encoders
+          for (let i = 0; i < 4; i++) {
+            const kx = oledX + (i + 0.5) * (oledW / 4);
+            const ky = devY + devH * 0.47;
+            const kr = Math.min(devW, devH) * 0.078;
+            fctx.beginPath();
+            fctx.arc(kx, ky, kr, 0, Math.PI * 2);
+            fctx.fillStyle = "#181B22";
+            fctx.fill();
+            fctx.strokeStyle = "rgba(255,255,255,0.22)";
+            fctx.lineWidth = 1;
+            fctx.stroke();
+
+            const ang = -2.1 + i * 0.7 + Math.sin(t * 0.8 + i) * 0.35;
+            fctx.beginPath();
+            fctx.moveTo(kx, ky);
+            fctx.lineTo(kx + Math.cos(ang) * kr * 0.8, ky + Math.sin(ang) * kr * 0.8);
+            fctx.strokeStyle = i === 1 ? COLORS.focus : "#F1F2F4";
+            fctx.lineWidth = 1.5;
+            fctx.stroke();
+          }
+
+          // 8 tactile backlit step pads (animated sequencer pulse)
+          const activeStep = Math.floor(t * 2.8) % 8;
+          const padCols = 4;
+          const padW = (oledW - 12) / padCols;
+          const padH = devH * 0.13;
+          for (let i = 0; i < 8; i++) {
+            const col = i % padCols;
+            const row = Math.floor(i / padCols);
+            const px = oledX + col * (padW + 4);
+            const py = devY + devH * 0.63 + row * (padH + 5);
+            const isLit = i === activeStep;
+            const isAccent = i === 0 || i === 4;
+            fctx.fillStyle = isLit ? COLORS.focus : isAccent ? "rgba(50, 215, 75, 0.25)" : "rgba(255, 255, 255, 0.08)";
+            fctx.beginPath();
+            fctx.roundRect(px, py, padW, padH, 3);
+            fctx.fill();
+          }
+
+          // Right side: Minimalist studio sketchbook with geometric isometric sketch + machined stylus
+          const nbX = w * 0.58;
+          const nbY = h * 0.14;
+          const nbW = w * 0.33;
+          const nbH = h * 0.72;
+          fctx.fillStyle = "#D9DCE2";
+          fctx.beginPath();
+          fctx.roundRect(nbX, nbY, nbW, nbH, 4);
+          fctx.fill();
+
+          // Clean technical diagram on notebook
+          fctx.strokeStyle = "rgba(25, 28, 36, 0.55)";
+          fctx.lineWidth = 1.1;
+          const dcx = nbX + nbW * 0.5;
+          const dcy = nbY + nbH * 0.42;
+          const dr = Math.min(nbW, nbH) * 0.24;
+          fctx.beginPath();
+          fctx.arc(dcx, dcy, dr, 0, Math.PI * 2);
+          fctx.stroke();
+          fctx.strokeRect(dcx - dr * 0.75, dcy - dr * 0.75, dr * 1.5, dr * 1.5);
+
+          // Handwritten-style ruled annotation lines
+          for (let i = 0; i < 4; i++) {
+            fctx.fillStyle = "rgba(30, 34, 44, 0.26)";
+            fctx.fillRect(nbX + nbW * 0.14, nbY + nbH * (0.7 + i * 0.06), nbW * (0.72 - (i % 2) * 0.18), 1.6);
+          }
+
+          // Machined dark stylus resting diagonally across lower corner
+          fctx.save();
+          fctx.translate(nbX + nbW * 0.78, nbY + nbH * 0.62);
+          fctx.rotate(-0.52);
+          fctx.fillStyle = "#20242D";
+          fctx.beginPath();
+          fctx.roundRect(-3.5, -nbH * 0.34, 7, nbH * 0.68, 3.5);
+          fctx.fill();
+          fctx.fillStyle = COLORS.focus;
+          fctx.fillRect(-3.5, -nbH * 0.22, 7, 3);
+          fctx.restore();
+        }
+
+        /* Camera Scene 3: Side Studio Angle */
+        function drawSideStudioLayers(bctx, fctx, w, h, t) {
+          const bg = bctx.createLinearGradient(0, 0, w, h);
+          bg.addColorStop(0, "#161A24");
+          bg.addColorStop(1, "#101218");
+          bctx.fillStyle = bg;
+          bctx.fillRect(0, 0, w, h);
+
+          // Ambient volumetric key ray
+          const ray = bctx.createLinearGradient(w * 0.15, 0, w * 0.85, h);
+          ray.addColorStop(0, "rgba(100, 210, 255, 0.14)");
+          ray.addColorStop(1, "rgba(100, 210, 255, 0)");
+          bctx.fillStyle = ray;
+          bctx.beginPath();
+          bctx.moveTo(w * 0.05, 0);
+          bctx.lineTo(w * 0.45, 0);
+          bctx.lineTo(w, h);
+          bctx.lineTo(w * 0.45, h);
+          bctx.closePath();
+          bctx.fill();
+
+          // Foreground angled display silhouette & preamp rack LEDs
+          fctx.fillStyle = "#202530";
+          fctx.fillRect(w * 0.1, h * 0.74, w * 0.82, h * 0.06);
+
+          // Rack unit with animated LED meters
+          const rx = w * 0.5;
+          const ry = h * 0.46;
+          const rw = w * 0.38;
+          const rh = h * 0.28;
+          fctx.fillStyle = "#1B1F27";
+          fctx.beginPath();
+          fctx.roundRect(rx, ry, rw, rh, 5);
+          fctx.fill();
+          fctx.strokeStyle = "rgba(255,255,255,0.12)";
+          fctx.stroke();
+
+          for (let i = 0; i < 12; i++) {
+            const lit = i < 5 + Math.floor(Math.abs(Math.sin(t * 4.2)) * 6);
+            fctx.fillStyle = lit ? (i > 9 ? COLORS.rec : i > 7 ? COLORS.focus : COLORS.armed) : "rgba(255,255,255,0.08)";
+            fctx.fillRect(rx + 12 + i * ((rw - 24) / 12), ry + rh * 0.38, 4, 8);
+          }
+
+          // Angled monitor profile on left
+          fctx.fillStyle = "#1D222C";
+          fctx.beginPath();
+          fctx.moveTo(w * 0.14, h * 0.2);
+          fctx.lineTo(w * 0.4, h * 0.26);
+          fctx.lineTo(w * 0.4, h * 0.64);
+          fctx.lineTo(w * 0.14, h * 0.68);
+          fctx.closePath();
+          fctx.fill();
+          fctx.strokeStyle = "rgba(100, 210, 255, 0.32)";
+          fctx.stroke();
+        }
+
+        /* Camera Scene 4: Macro Lens / Condenser Detail */
+        function drawMacroLayers(bctx, fctx, w, h, t) {
+          bctx.fillStyle = "#13151B";
+          bctx.fillRect(0, 0, w, h);
+          for (let i = 0; i < 7; i++) {
+            const x = w * (0.12 + i * 0.13);
+            const y = h * (0.24 + Math.sin(i * 1.8 + t * 0.4) * 0.22);
+            bctx.beginPath();
+            bctx.arc(x, y, w * 0.055, 0, Math.PI * 2);
+            bctx.fillStyle = i % 2 === 0 ? "rgba(255, 179, 64, 0.22)" : "rgba(100, 210, 255, 0.20)";
+            bctx.fill();
+          }
+
+          // Rotating machined cinema lens ring close-up
+          const cx = w * 0.5;
+          const cy = h * 0.52;
+          const r = Math.min(w, h) * 0.34;
+          fctx.save();
+          fctx.translate(cx, cy);
+          fctx.rotate(Math.sin(t * 0.6) * 0.45);
+          fctx.beginPath();
+          fctx.arc(0, 0, r, 0, Math.PI * 2);
+          fctx.fillStyle = "#1E2129";
+          fctx.fill();
+          fctx.lineWidth = 2;
+          fctx.strokeStyle = "rgba(255,255,255,0.22)";
+          fctx.stroke();
+
+          for (let i = 0; i < 24; i++) {
+            const a = (i / 24) * Math.PI * 2;
+            fctx.beginPath();
+            fctx.moveTo(Math.cos(a) * r * 0.78, Math.sin(a) * r * 0.78);
+            fctx.lineTo(Math.cos(a) * r * 0.94, Math.sin(a) * r * 0.94);
+            fctx.strokeStyle = i % 6 === 0 ? COLORS.focus : "rgba(241,242,244,0.34)";
+            fctx.lineWidth = i % 6 === 0 ? 1.8 : 1;
+            fctx.stroke();
+          }
+
+          // Optical glass reflection
+          const glass = fctx.createRadialGradient(-r * 0.2, -r * 0.2, 2, 0, 0, r * 0.68);
+          glass.addColorStop(0, "rgba(100, 210, 255, 0.32)");
+          glass.addColorStop(0.5, "rgba(30, 38, 56, 0.88)");
+          glass.addColorStop(1, "#0C0D11");
+          fctx.beginPath();
+          fctx.arc(0, 0, r * 0.66, 0, Math.PI * 2);
+          fctx.fillStyle = glass;
+          fctx.fill();
+          fctx.restore();
+        }
+
+        /* --- C. Mic 1 (Voice) — Borderless Floating Translucent Circular Peak Halo & Waveform --- */
+        function drawMicCanvas(src, tSec) {
+          const dpr = syncCanvasResolution(src.canvas, src.w, src.h);
+          const ctx = src.ctx;
+          const w = src.w;
+          const h = src.h;
+          const p = src.params;
+
+          ctx.save();
+          ctx.scale(dpr, dpr);
+          ctx.clearRect(0, 0, w, h);
+
+          // Simulate organic speech cadence (phrase bursts + breathing pauses)
+          const phraseGate = Math.max(0, Math.sin(tSec * 1.15 + src.seed) + 0.35);
+          const syllable = Math.pow(Math.abs(Math.sin(tSec * 5.8 + src.seed) * Math.cos(tSec * 2.9)), 0.72);
+          const rawVoice = phraseGate > 0.12 ? (0.18 + syllable * 0.74) * Math.min(1, phraseGate) : 0.0;
+
+          // Noise floor (visibly drops to ultra-clean when NR is ON)
+          const noiseFloor = p.nr ? 0.012 : 0.095 + Math.random() * 0.055;
+          let signal = p.mute ? 0 : Math.max(noiseFloor, rawVoice);
+
+          // Gain dB linear scalar
+          const gainLin = Math.pow(10, p.gain / 20);
+          signal *= gainLin;
+
+          // AGC smoothly levels peaks toward target 0.56
+          if (p.agc && !p.mute && signal > 0.06) {
+            signal = 0.56 + (signal - 0.56) * 0.28;
+          }
+
+          const level = Math.min(1.25, signal);
+          src.rmsLevel = src.rmsLevel * 0.8 + level * 0.2;
+          src.peakLevel = Math.max(level, src.peakLevel * 0.972);
+
+          // Store short ring buffer for ghost echo when AEC is OFF
+          src.echoHistory[src.echoPtr] = src.rmsLevel;
+          const echoVal = src.echoHistory[(src.echoPtr + 8) % src.echoHistory.length];
+          src.echoPtr = (src.echoPtr + 1) % src.echoHistory.length;
+
+          const cx = w * 0.5;
+          const cy = h * 0.45;
+          const baseR = Math.min(w, h - 26) * 0.28;
+          const maxR = Math.min(w, h - 26) * 0.45;
+
+          const isHot = src.peakLevel > 0.96;
+          const isWarm = src.peakLevel > 0.72;
+          const ringColor = p.mute ? "rgba(139, 144, 155, 0.35)" : isHot ? COLORS.rec : isWarm ? COLORS.focus : COLORS.armed;
+
+          // 1. Soft translucent circular peak halo glow
+          if (!p.mute) {
+            const haloR = baseR + (maxR - baseR) * Math.min(1, src.rmsLevel);
+            const glow = ctx.createRadialGradient(cx, cy, baseR * 0.5, cx, cy, haloR * 1.38);
+            glow.addColorStop(0, isHot ? "rgba(255,69,58,0.18)" : "rgba(50,215,75,0.16)");
+            glow.addColorStop(0.65, isHot ? "rgba(255,69,58,0.06)" : "rgba(50,215,75,0.04)");
+            glow.addColorStop(1, "rgba(0,0,0,0)");
+            ctx.fillStyle = glow;
+            ctx.beginPath();
+            ctx.arc(cx, cy, haloR * 1.38, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          // 2. Ghost echo ring when AEC is OFF (tactile DSP visual!)
+          if (!p.aec && !p.mute && echoVal > 0.08) {
+            const er = baseR + (maxR - baseR) * Math.min(1.08, echoVal * 1.05);
+            ctx.beginPath();
+            ctx.arc(cx, cy, er, 0, Math.PI * 2);
+            ctx.strokeStyle = "rgba(255, 179, 64, 0.24)";
+            ctx.lineWidth = 1.2;
+            ctx.setLineDash([4, 4]);
+            ctx.stroke();
+            ctx.setLineDash([]);
+          }
+
+          // 3. Peak-hold outer halo ring
+          const peakR = baseR + (maxR - baseR) * Math.min(1.04, src.peakLevel);
+          ctx.beginPath();
+          ctx.arc(cx, cy, peakR, 0, Math.PI * 2);
+          ctx.strokeStyle = p.mute ? "rgba(139,144,155,0.18)" : ringColor;
+          ctx.globalAlpha = p.mute ? 0.45 : 0.34;
+          ctx.lineWidth = 1.25;
+          ctx.stroke();
+          ctx.globalAlpha = 1;
+
+          // 4. Organic closed-loop radial voice waveform
+          const pts = 72;
+          ctx.beginPath();
+          for (let i = 0; i <= pts; i++) {
+            const ang = (i / pts) * Math.PI * 2;
+            const harmonic = Math.sin(ang * 3 + tSec * 7.5) * 0.45 + Math.sin(ang * 7 - tSec * 11.2) * 0.32 + Math.cos(ang * 13 + tSec * 15.0) * 0.23;
+            const jitter = !p.nr && !p.mute ? (Math.random() - 0.5) * 4.5 : 0;
+            const excursion = p.mute ? 0 : src.rmsLevel * (maxR - baseR) * 0.86 * (0.55 + harmonic * 0.55);
+            const r = baseR + excursion + jitter;
+            const x = cx + Math.cos(ang) * r;
+            const y = cy + Math.sin(ang) * r;
+            if (i === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          }
+          ctx.closePath();
+          ctx.strokeStyle = ringColor;
+          ctx.lineWidth = 1.75;
+          ctx.stroke();
+
+          // 5. Crisp inner horizontal micro-waveform across center of halo
+          const waveW = baseR * 1.45;
+          ctx.beginPath();
+          for (let i = 0; i <= 32; i++) {
+            const u = i / 32;
+            const x = cx - waveW * 0.5 + u * waveW;
+            const env = Math.sin(u * Math.PI);
+            const amp = p.mute ? 0 : env * src.rmsLevel * baseR * 0.62;
+            const y = cy + Math.sin(u * 14 + tSec * 18) * amp + (!p.nr && !p.mute ? (Math.random() - 0.5) * 2.5 * env : 0);
+            if (i === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          }
+          ctx.strokeStyle = p.mute ? "rgba(139,144,155,0.4)" : "rgba(241, 242, 244, 0.86)";
+          ctx.lineWidth = 1.3;
+          ctx.stroke();
+
+          // 6. Live dB readout inside upper center whisper
+          const dB = p.mute ? "-∞ dB" : `${Math.max(-60, Math.round(20 * Math.log10(Math.max(0.001, src.rmsLevel)) - 4))} dB`;
+          if (src.subEl) {
+            const tags = [];
+            if (p.mute) tags.push("MUTED");
+            else tags.push(dB);
+            if (!p.nr) tags.push("NR OFF");
+            src.subEl.textContent = tags.join(" · ");
+          }
+
+          ctx.restore();
+        }
+
+        /* --- D. System Output Audio — Borderless Floating Live Frequency-Ribbon Waveform --- */
+        function drawSysAudioCanvas(src, tSec) {
+          const dpr = syncCanvasResolution(src.canvas, src.w, src.h);
+          const ctx = src.ctx;
+          const w = src.w;
+          const h = src.h;
+          const p = src.params;
+
+          ctx.save();
+          ctx.scale(dpr, dpr);
+          ctx.clearRect(0, 0, w, h);
+
+          // Musical program audio energy (warm rhythmic beat + shimmering stereo harmonics)
+          const beat = Math.pow(0.5 + 0.5 * Math.sin(tSec * 3.8 + src.seed), 2.4);
+          const melody = 0.45 + 0.55 * Math.sin(tSec * 1.45) * Math.cos(tSec * 2.3);
+          const gainLin = Math.pow(10, p.gain / 20);
+          const energy = p.mute ? 0 : Math.min(1.25, (0.24 + beat * 0.44 + Math.abs(melody) * 0.22) * gainLin);
+          src.rmsLevel = src.rmsLevel * 0.82 + energy * 0.18;
+
+          const midY = h * 0.44;
+          const padX = 14;
+          const spanW = w - padX * 2;
+          const maxAmp = (h - 34) * 0.42;
+
+          // Whisper-thin horizontal zero axis
+          ctx.beginPath();
+          ctx.moveTo(padX, midY);
+          ctx.lineTo(w - padX, midY);
+          ctx.strokeStyle = "rgba(255, 255, 255, 0.08)";
+          ctx.lineWidth = 1;
+          ctx.stroke();
+
+          // 3 Layered Translucent Spectral Ribbons
+          const ribbons = [
+            {
+              fillTop: "rgba(100, 210, 255, 0.18)",
+              fillBot: "rgba(100, 210, 255, 0.01)",
+              stroke: "rgba(100, 210, 255, 0.36)",
+              width: 1.1,
+              f1: 2.6,
+              f2: 5.5,
+              s1: 3.1,
+              s2: -2.2,
+              scale: 1.0,
+            },
+            {
+              fillTop: "rgba(167, 139, 250, 0.15)",
+              fillBot: "rgba(167, 139, 250, 0.01)",
+              stroke: "rgba(167, 139, 250, 0.48)",
+              width: 1.35,
+              f1: 4.2,
+              f2: 8.8,
+              s1: -4.2,
+              s2: 3.5,
+              scale: 0.78,
+            },
+            {
+              fillTop: "rgba(241, 242, 244, 0.12)",
+              fillBot: "rgba(241, 242, 244, 0.0)",
+              stroke: energy > 0.95 ? COLORS.focus : "rgba(241, 242, 244, 0.82)",
+              width: 1.6,
+              f1: 6.4,
+              f2: 13.0,
+              s1: 5.8,
+              s2: -6.1,
+              scale: 0.56,
+            },
+          ];
+
+          const segs = 68;
+          ribbons.forEach((rb, rIdx) => {
+            const topPts = [];
+            const botPts = [];
+            for (let i = 0; i <= segs; i++) {
+              const u = i / segs;
+              const x = padX + u * spanW;
+              // Smooth Hann window envelope tapering cleanly at edges
+              const env = Math.pow(Math.sin(u * Math.PI), 1.35);
+              const spectralTilt = 0.75 + 0.45 * Math.sin(u * Math.PI * 2 + rIdx);
+              const wave = Math.sin(u * Math.PI * rb.f1 + tSec * rb.s1 + src.seed) * 0.58 + Math.cos(u * Math.PI * rb.f2 + tSec * rb.s2) * 0.42;
+              const yOff = p.mute ? 0 : wave * env * spectralTilt * maxAmp * rb.scale * Math.min(1.15, src.rmsLevel);
+              const thickness = p.mute ? 0.5 : (2.2 + Math.abs(yOff) * 0.45) * env;
+              topPts.push({ x, y: midY + yOff - thickness * 0.5 });
+              botPts.push({ x, y: midY + yOff + thickness * 0.5 });
+            }
+
+            // Translucent ribbon body fill
+            if (!p.mute) {
+              const grad = ctx.createLinearGradient(0, midY - maxAmp, 0, midY + maxAmp);
+              grad.addColorStop(0, rb.fillTop);
+              grad.addColorStop(0.5, rb.fillTop);
+              grad.addColorStop(1, rb.fillBot);
+              ctx.beginPath();
+              topPts.forEach((pt, idx) => (idx === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)));
+              for (let i = botPts.length - 1; i >= 0; i--) {
+                ctx.lineTo(botPts[i].x, botPts[i].y);
+              }
+              ctx.closePath();
+              ctx.fillStyle = grad;
+              ctx.fill();
+            }
+
+            // Crisp upper filament curve
+            ctx.beginPath();
+            topPts.forEach((pt, idx) => (idx === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)));
+            ctx.strokeStyle = p.mute ? "rgba(139, 144, 155, 0.25)" : rb.stroke;
+            ctx.lineWidth = rb.width;
+            ctx.stroke();
+          });
+
+          // Subtle frequency horizon ticks
+          ctx.font = `500 8.5px ${FONT_MONO}`;
+          ctx.fillStyle = "rgba(139, 144, 155, 0.34)";
+          ctx.textAlign = "center";
+          [
+            ["60Hz", 0.16],
+            ["1kHz", 0.5],
+            ["12kHz", 0.84],
+          ].forEach(([lbl, frac]) => {
+            ctx.fillText(lbl, padX + spanW * frac, h - 24);
+          });
+
+          if (src.subEl) {
+            const dB = p.mute ? "MUTED" : `${Math.max(-60, Math.round(20 * Math.log10(Math.max(0.001, src.rmsLevel)) - 3))} dB`;
+            const extra = p.suppressLocal ? " · LOCAL OFF" : "";
+            src.subEl.textContent = `${dB}${extra}`;
+          }
+
+          ctx.restore();
+        }
+
+        /* =========================================================================
+         * 11. UNIFIED 60FPS MAIN LOOP
+         * ========================================================================= */
+        let lastLoopMs = performance.now();
+
+        function tick(nowMs) {
+          const dtSec = Math.min(0.1, (nowMs - lastLoopMs) / 1000);
+          lastLoopMs = nowMs;
+          const tSec = nowMs / 1000;
+
+          // 1. Step smooth spatial transitions (Tidy Layout & Spotlight Zoom)
+          stepAnimations(nowMs);
+
+          // 2. Update live recording timecode & per-stem MB counters
+          if (state.recording) {
+            state.recordElapsedMs = nowMs - state.recordStartMs;
+            dom.timecode.textContent = formatTimecode(state.recordElapsedMs);
+
+            state.sources.forEach((src) => {
+              if (!src.armed) return;
+              let mbPerSec = 0.18;
+              if (src.type === "screen") {
+                mbPerSec = 0.45 + (src.params.fps / 60) * 1.45 + (src.params.splitAudio ? 0.14 : 0);
+              } else if (src.type === "camera") {
+                mbPerSec = 1.25;
+              } else {
+                mbPerSec = 0.19; // uncompressed 48kHz 24-bit stereo WAV stem
+              }
+              src.recordedMB += mbPerSec * dtSec;
+              if (src.mbValEl) {
+                src.mbValEl.textContent = `${src.recordedMB.toFixed(1)} MB`;
+              }
+            });
+          }
+
+          // 3. Render every live procedural media object
+          for (let i = 0; i < state.sources.length; i++) {
+            const src = state.sources[i];
+            if (src.type === "screen") drawScreenCanvas(src, nowMs, tSec);
+            else if (src.type === "camera") drawCameraCanvas(src, tSec);
+            else if (src.type === "mic") drawMicCanvas(src, tSec);
+            else if (src.type === "sysaudio") drawSysAudioCanvas(src, tSec);
+          }
+
+          // 4. Sync curved SVG data-flow tethers & recording pulses at 60fps
+          updateTethers(tSec);
+
+          requestAnimationFrame(tick);
+        }
+
+        /* =========================================================================
+         * 12. TOP BAR, DESK & KEYBOARD EVENT WIRING
+         * ========================================================================= */
+        // Add-source buttons
+        dom.topPill.querySelectorAll("[data-add]").forEach((btn) => {
+          btn.addEventListener("click", () => spawnSource(btn.dataset.add));
+        });
+
+        dom.btnTidy.addEventListener("click", tidyLayout);
+        dom.btnRecord.addEventListener("click", toggleRecording);
+        dom.btnSnap.addEventListener("click", () => captureStill());
+
+        // Click on open studio mat -> deselect source
+        dom.desk.addEventListener("pointerdown", (e) => {
+          if (e.target === dom.desk || e.target === dom.stage) {
+            selectSource(null);
+          }
+        });
+
+        // Clicking spotlight backdrop exits spotlight
+        dom.spotlightBackdrop.addEventListener("pointerdown", () => {
+          exitSpotlight();
+        });
+
+        // Stems drawer buttons
+        dom.btnCloseDrawer.addEventListener("click", closeDrawer);
+        dom.drawerReopen.addEventListener("click", openDrawer);
+        dom.btnClearStems.addEventListener("click", () => {
+          state.captures = [];
+          state.drawerOpen = false;
+          dom.stemsDrawer.classList.remove("open");
+          dom.drawerReopen.classList.remove("visible");
+          showToast("Cleared captured stems");
+          positionInspector();
+        });
+        dom.btnDownloadAll.addEventListener("click", () => {
+          if (state.captures.length === 0) return;
+          const total = state.captures.reduce((a, b) => a + b.sizeMB, 0);
+          showToast(`Bundling ${state.captures.length} files (${total.toFixed(1)} MB) for export`);
+        });
+
+        // Keyboard shortcuts
+        window.addEventListener("keydown", (e) => {
+          if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) return;
+          if (e.code === "Space") {
+            e.preventDefault();
+            toggleRecording();
+          } else if (e.key === "Escape") {
+            if (state.spotlightId) exitSpotlight();
+            else if (state.selectedId) selectSource(null);
+            else if (state.drawerOpen) closeDrawer();
+          } else if ((e.key === "t" || e.key === "T") && !e.metaKey && !e.ctrlKey) {
+            tidyLayout();
+          } else if ((e.key === "s" || e.key === "S") && !e.metaKey && !e.ctrlKey) {
+            e.preventDefault();
+            captureStill();
+          } else if ((e.key === "Backspace" || e.key === "Delete") && state.selectedId) {
+            e.preventDefault();
+            removeSource(state.selectedId);
+          }
+        });
+
+        // Keep floating objects & inspector cleanly bounded on viewport resize
+        window.addEventListener("resize", () => {
+          if (state.spotlightId) {
+            exitSpotlight();
+          }
+          state.sources.forEach((src) => {
+            src.x = clampX(src.x, src.w);
+            src.y = clampY(src.y, src.h);
+            applyNodeBox(src);
+          });
+          positionInspector();
+        });
+
+        /* =========================================================================
+         * 13. BOOT STUDIO WORKBENCH
+         * ========================================================================= */
+        initDefaultSources();
+        requestAnimationFrame(tick);
+      })();
+    </script>
+  </body>
+</html>

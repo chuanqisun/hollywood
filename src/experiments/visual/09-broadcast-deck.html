@@ -1,0 +1,4606 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>09 — Tactile Broadcast Deck &amp; Multiviewer</title>
+    <style>
+      :root {
+        --chassis: #17181b;
+        --chassis-deep: #111215;
+        --bezel: #07080a;
+        --seam-dark: #0b0c0f;
+        --seam-light: rgba(255, 255, 255, 0.045);
+        --keycap: #222429;
+        --keycap-hover: #272a30;
+        --keycap-pressed: #2d3037;
+        --oled-well: #0e1013;
+        --ivory: #eceef2;
+        --silver: #8e94a0;
+        --dim: #5a606d;
+        --led-red: #ff3b30;
+        --led-emerald: #30d158;
+        --led-amber: #ffcc00;
+        --led-cyan: #32ade6;
+        --font-ui: "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+        --font-mono: "SF Mono", "JetBrains Mono", ui-monospace, "Cascadia Code", Menlo, Consolas, monospace;
+      }
+
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+
+      html,
+      body {
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: var(--chassis);
+        color: var(--ivory);
+        font-family: var(--font-ui);
+        -webkit-font-smoothing: antialiased;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+
+      /* Subtle machined graphite texture across console */
+      .console-shell {
+        width: 100vw;
+        height: 100vh;
+        display: grid;
+        grid-template-rows: 32px minmax(0, 1.46fr) minmax(272px, 1fr);
+        background: radial-gradient(120% 80% at 50% 100%, rgba(255, 255, 255, 0.025) 0%, transparent 65%), var(--chassis);
+      }
+
+      /* =========================================================
+     TOP SLIM STATUS STRIP (32px)
+     ========================================================= */
+      .status-strip {
+        height: 32px;
+        background: #121316;
+        border-bottom: 1px solid var(--bezel);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0 12px;
+        gap: 12px;
+        font-size: 11px;
+        letter-spacing: 0.06em;
+        z-index: 30;
+      }
+
+      .strip-left,
+      .strip-center,
+      .strip-right {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-width: 0;
+      }
+
+      .back-link {
+        color: var(--silver);
+        text-decoration: none;
+        font-size: 11px;
+        font-weight: 500;
+        letter-spacing: 0.02em;
+        padding: 2px 6px 2px 2px;
+        border-radius: 3px;
+        transition:
+          color 0.14s ease,
+          background 0.14s ease;
+        white-space: nowrap;
+      }
+      .back-link:hover {
+        color: var(--ivory);
+        background: rgba(255, 255, 255, 0.05);
+      }
+
+      .strip-sep {
+        width: 1px;
+        height: 13px;
+        background: rgba(255, 255, 255, 0.09);
+        flex-shrink: 0;
+      }
+
+      .deck-brand {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        font-weight: 600;
+        color: var(--ivory);
+        text-transform: uppercase;
+        font-size: 10.5px;
+        letter-spacing: 0.11em;
+        white-space: nowrap;
+      }
+
+      .power-pip {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: var(--led-emerald);
+        box-shadow: 0 0 6px rgba(48, 209, 88, 0.85);
+        transition:
+          background 0.15s,
+          box-shadow 0.15s;
+      }
+      .console-shell[data-transport="recording"] .power-pip {
+        background: var(--led-red);
+        box-shadow: 0 0 8px rgba(255, 59, 48, 0.95);
+        animation: ledPulse 1s ease-in-out infinite;
+      }
+      .console-shell[data-transport="paused"] .power-pip {
+        background: var(--led-amber);
+        box-shadow: 0 0 7px rgba(255, 204, 0, 0.85);
+      }
+
+      .transport-pill {
+        font-family: var(--font-mono);
+        font-size: 9.5px;
+        font-weight: 700;
+        letter-spacing: 0.1em;
+        padding: 2px 6px;
+        border-radius: 2px;
+        background: #1c1e23;
+        color: var(--silver);
+        border: 1px solid rgba(255, 255, 255, 0.06);
+      }
+      .console-shell[data-transport="recording"] .transport-pill {
+        background: rgba(255, 59, 48, 0.18);
+        color: #ff6961;
+        border-color: rgba(255, 59, 48, 0.45);
+      }
+      .console-shell[data-transport="paused"] .transport-pill {
+        background: rgba(255, 204, 0, 0.15);
+        color: var(--led-amber);
+        border-color: rgba(255, 204, 0, 0.4);
+      }
+
+      .tc-well {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        background: var(--oled-well);
+        border: 1px solid rgba(255, 255, 255, 0.055);
+        box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.8);
+        border-radius: 3px;
+        padding: 2px 9px;
+        height: 22px;
+      }
+
+      .smpte-tc {
+        font-family: var(--font-mono);
+        font-variant-numeric: tabular-nums;
+        font-size: 12.5px;
+        font-weight: 600;
+        letter-spacing: 0.08em;
+        color: var(--ivory);
+      }
+      .console-shell[data-transport="recording"] .smpte-tc {
+        color: #ff6259;
+        text-shadow: 0 0 10px rgba(255, 59, 48, 0.35);
+      }
+      .console-shell[data-transport="paused"] .smpte-tc {
+        color: var(--led-amber);
+      }
+
+      .disk-rate {
+        font-family: var(--font-mono);
+        font-variant-numeric: tabular-nums;
+        font-size: 10.5px;
+        color: var(--silver);
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        white-space: nowrap;
+      }
+      .disk-rate strong {
+        color: var(--ivory);
+        font-weight: 600;
+      }
+      .session-mb {
+        color: var(--led-cyan);
+        font-weight: 600;
+      }
+
+      .stem-badges {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+      }
+
+      .stem-badge {
+        appearance: none;
+        border: 1px solid rgba(255, 255, 255, 0.06);
+        background: #1a1c20;
+        color: var(--dim);
+        font-family: var(--font-mono);
+        font-size: 9.5px;
+        font-weight: 600;
+        letter-spacing: 0.06em;
+        padding: 2px 6px;
+        border-radius: 2px;
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        cursor: pointer;
+        transition: all 0.12s ease;
+      }
+      .stem-badge:hover {
+        background: #23262c;
+        color: var(--ivory);
+      }
+      .stem-badge .b-pip {
+        width: 5px;
+        height: 5px;
+        border-radius: 50%;
+        background: #2e323b;
+        transition: all 0.15s ease;
+      }
+      .stem-badge.armed {
+        color: var(--ivory);
+        border-color: rgba(48, 209, 88, 0.25);
+      }
+      .stem-badge.armed .b-pip {
+        background: var(--led-emerald);
+        box-shadow: 0 0 5px rgba(48, 209, 88, 0.85);
+      }
+      .stem-badge.recording {
+        color: #fff;
+        background: rgba(255, 59, 48, 0.16);
+        border-color: rgba(255, 59, 48, 0.5);
+      }
+      .stem-badge.recording .b-pip {
+        background: var(--led-red);
+        box-shadow: 0 0 6px rgba(255, 59, 48, 0.95);
+      }
+      .stem-badge.paused {
+        color: var(--led-amber);
+        border-color: rgba(255, 204, 0, 0.35);
+      }
+      .stem-badge.paused .b-pip {
+        background: var(--led-amber);
+        box-shadow: 0 0 5px rgba(255, 204, 0, 0.85);
+      }
+      .stem-badge.muted {
+        opacity: 0.55;
+        text-decoration: line-through;
+      }
+      .stem-badge.selected {
+        box-shadow: inset 0 -1.5px 0 var(--led-cyan);
+      }
+
+      .still-pill {
+        appearance: none;
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        height: 22px;
+        padding: 0 7px 0 3px;
+        background: #1c1e24;
+        border: 1px solid rgba(50, 173, 230, 0.35);
+        border-radius: 3px;
+        color: var(--ivory);
+        font-family: var(--font-mono);
+        font-size: 9.5px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.15s ease;
+      }
+      .still-pill.empty {
+        border-color: rgba(255, 255, 255, 0.06);
+        color: var(--dim);
+        padding: 0 7px;
+      }
+      .still-pill:hover:not(.empty) {
+        background: #252830;
+        border-color: var(--led-cyan);
+      }
+      .still-pill img {
+        width: 24px;
+        height: 15px;
+        object-fit: cover;
+        border-radius: 1.5px;
+        border: 1px solid rgba(255, 255, 255, 0.18);
+        display: block;
+      }
+
+      /* =========================================================
+     UPPER ZONE: SEAMLESS BROADCAST MULTIVIEWER WALL
+     ========================================================= */
+      .multiviewer-wall {
+        position: relative;
+        background: var(--bezel);
+        display: grid;
+        grid-template-columns: 1.56fr 1fr;
+        grid-template-rows: 1fr 1fr;
+        gap: 3px;
+        border-bottom: 2px solid #090a0c;
+        min-height: 0;
+        overflow: hidden;
+      }
+
+      .mv-tile {
+        position: relative;
+        background: #0b0d10;
+        overflow: hidden;
+        cursor: pointer;
+        min-height: 0;
+        min-width: 0;
+      }
+
+      .mv-tile.tile-screen {
+        grid-column: 1 / 2;
+        grid-row: 1 / 3;
+      }
+      .mv-tile.tile-cama {
+        grid-column: 2 / 3;
+        grid-row: 1 / 2;
+      }
+      .mv-tile.tile-camb {
+        grid-column: 2 / 3;
+        grid-row: 2 / 3;
+      }
+
+      .mv-canvas {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        display: block;
+      }
+
+      /* Clean Broadcast Tally Indicator Edge */
+      .mv-tally-edge {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        z-index: 6;
+        box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.04);
+        transition: box-shadow 0.16s ease;
+      }
+      .mv-tile[data-state="armed"] .mv-tally-edge {
+        box-shadow:
+          inset 0 0 0 2px rgba(48, 209, 88, 0.85),
+          inset 0 0 14px rgba(48, 209, 88, 0.14);
+      }
+      .mv-tile[data-state="recording"] .mv-tally-edge {
+        box-shadow:
+          inset 0 0 0 3px var(--led-red),
+          inset 0 0 24px rgba(255, 59, 48, 0.28);
+      }
+      .mv-tile[data-state="paused"] .mv-tally-edge {
+        box-shadow:
+          inset 0 0 0 2.5px var(--led-amber),
+          inset 0 0 16px rgba(255, 204, 0, 0.18);
+      }
+
+      /* Active Encoder Target Corner Reticles (Cyan — distinct from tally) */
+      .mv-target-reticle {
+        position: absolute;
+        inset: 8px 20px 8px 8px;
+        pointer-events: none;
+        z-index: 7;
+        opacity: 0;
+        transition: opacity 0.15s ease;
+      }
+      .mv-tile.selected .mv-target-reticle {
+        opacity: 1;
+      }
+      .mv-target-reticle span {
+        position: absolute;
+        width: 11px;
+        height: 11px;
+        border-color: var(--led-cyan);
+        border-style: solid;
+        filter: drop-shadow(0 0 4px rgba(50, 173, 230, 0.75));
+      }
+      .mv-target-reticle .rc-tl {
+        top: 0;
+        left: 0;
+        border-width: 2px 0 0 2px;
+      }
+      .mv-target-reticle .rc-tr {
+        top: 0;
+        right: 0;
+        border-width: 2px 2px 0 0;
+      }
+      .mv-target-reticle .rc-bl {
+        bottom: 0;
+        left: 0;
+        border-width: 0 0 2px 2px;
+      }
+      .mv-target-reticle .rc-br {
+        bottom: 0;
+        right: 0;
+        border-width: 0 2px 2px 0;
+      }
+
+      /* Lower-Third Broadcast Source Tag */
+      .mv-lower-third {
+        position: absolute;
+        left: 10px;
+        bottom: 10px;
+        z-index: 8;
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 4px 10px 4px 8px;
+        background: rgba(12, 13, 16, 0.82);
+        backdrop-filter: blur(6px);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        border-left: 2.5px solid var(--dim);
+        border-radius: 2px;
+        pointer-events: none;
+        transition: border-color 0.15s ease;
+      }
+      .mv-tile[data-state="armed"] .mv-lower-third {
+        border-left-color: var(--led-emerald);
+      }
+      .mv-tile[data-state="recording"] .mv-lower-third {
+        border-left-color: var(--led-red);
+      }
+      .mv-tile[data-state="paused"] .mv-lower-third {
+        border-left-color: var(--led-amber);
+      }
+
+      .lt-pip {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: #3b3f4a;
+        flex-shrink: 0;
+      }
+      .mv-tile[data-state="armed"] .lt-pip {
+        background: var(--led-emerald);
+        box-shadow: 0 0 6px var(--led-emerald);
+      }
+      .mv-tile[data-state="recording"] .lt-pip {
+        background: var(--led-red);
+        box-shadow: 0 0 8px var(--led-red);
+        animation: ledPulse 0.85s ease-in-out infinite;
+      }
+      .mv-tile[data-state="paused"] .lt-pip {
+        background: var(--led-amber);
+        box-shadow: 0 0 6px var(--led-amber);
+      }
+
+      .lt-name {
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.09em;
+        color: var(--ivory);
+      }
+      .lt-spec {
+        font-family: var(--font-mono);
+        font-size: 10px;
+        color: var(--silver);
+        letter-spacing: 0.03em;
+      }
+      .lt-live-params {
+        font-family: var(--font-mono);
+        font-size: 9.5px;
+        color: var(--led-cyan);
+        padding-left: 6px;
+        border-left: 1px solid rgba(255, 255, 255, 0.12);
+        letter-spacing: 0.03em;
+      }
+
+      /* Top-left discreet REC/ENCODER micro tag when recording or selected */
+      .mv-top-badge {
+        position: absolute;
+        top: 10px;
+        left: 10px;
+        z-index: 8;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        pointer-events: none;
+      }
+      .mv-rec-chip {
+        display: none;
+        align-items: center;
+        gap: 5px;
+        padding: 2px 7px;
+        border-radius: 2px;
+        background: rgba(255, 59, 48, 0.9);
+        color: #fff;
+        font-family: var(--font-mono);
+        font-size: 9.5px;
+        font-weight: 700;
+        letter-spacing: 0.1em;
+        box-shadow: 0 0 12px rgba(255, 59, 48, 0.55);
+      }
+      .mv-tile[data-state="recording"] .mv-rec-chip {
+        display: inline-flex;
+      }
+      .mv-encoder-chip {
+        display: none;
+        padding: 2px 6px;
+        border-radius: 2px;
+        background: rgba(12, 13, 16, 0.8);
+        border: 1px solid rgba(50, 173, 230, 0.55);
+        color: var(--led-cyan);
+        font-family: var(--font-mono);
+        font-size: 9px;
+        font-weight: 600;
+        letter-spacing: 0.09em;
+      }
+      .mv-tile.selected .mv-encoder-chip {
+        display: inline-flex;
+      }
+
+      /* Embedded Thin Audio Meter along Right Margin of Each Feed */
+      .mv-edge-meter {
+        position: absolute;
+        top: 10px;
+        bottom: 10px;
+        right: 6px;
+        width: 9px;
+        z-index: 8;
+        background: rgba(8, 9, 12, 0.78);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        border-radius: 1.5px;
+        padding: 1.5px;
+        display: flex;
+        flex-direction: column;
+        justify-content: flex-end;
+        gap: 1.5px;
+        pointer-events: none;
+      }
+      .mv-edge-meter-bars {
+        flex: 1;
+        display: flex;
+        gap: 1.5px;
+        position: relative;
+        overflow: hidden;
+      }
+      .mv-edge-col {
+        flex: 1;
+        position: relative;
+        background: rgba(255, 255, 255, 0.05);
+        border-radius: 1px;
+        overflow: hidden;
+      }
+      .mv-edge-fill {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        height: 0%;
+        background: linear-gradient(to top, #30d158 0%, #30d158 66%, #ffcc00 84%, #ff3b30 96%);
+        transition: height 45ms linear;
+      }
+      .mv-edge-peak {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0%;
+        height: 2px;
+        background: #fff;
+        opacity: 0.85;
+      }
+      .mv-edge-label {
+        font-family: var(--font-mono);
+        font-size: 7px;
+        line-height: 1;
+        text-align: center;
+        color: var(--silver);
+        letter-spacing: -0.02em;
+        padding-top: 2px;
+      }
+      .mv-edge-label.is-muted {
+        color: #ff5e57;
+        font-weight: 700;
+      }
+
+      /* Shutter Flash & Snap Toast on Tile */
+      .mv-shutter-flash {
+        position: absolute;
+        inset: 0;
+        background: #ffffff;
+        opacity: 0;
+        pointer-events: none;
+        z-index: 14;
+      }
+      .mv-shutter-flash.flash {
+        animation: shutterFlash 260ms ease-out forwards;
+      }
+      .mv-snap-toast {
+        position: absolute;
+        top: 10px;
+        right: 22px;
+        z-index: 15;
+        padding: 3px 8px;
+        background: rgba(12, 13, 16, 0.88);
+        border: 1px solid var(--led-cyan);
+        color: var(--ivory);
+        font-family: var(--font-mono);
+        font-size: 9.5px;
+        letter-spacing: 0.06em;
+        border-radius: 2px;
+        opacity: 0;
+        transform: translateY(-4px);
+        pointer-events: none;
+        transition:
+          opacity 0.18s ease,
+          transform 0.18s ease;
+      }
+      .mv-snap-toast.show {
+        opacity: 1;
+        transform: translateY(0);
+      }
+
+      /* =========================================================
+     HARDWARE STEM READOUT STRIP (Slides along bottom of MV wall)
+     ========================================================= */
+      .stem-readout-strip {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        z-index: 22;
+        background: rgba(16, 17, 21, 0.96);
+        backdrop-filter: blur(10px);
+        border-top: 1px solid rgba(50, 173, 230, 0.45);
+        box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.65);
+        padding: 9px 14px 10px;
+        transform: translateY(105%);
+        opacity: 0;
+        pointer-events: none;
+        transition:
+          transform 0.24s cubic-bezier(0.2, 0.85, 0.25, 1),
+          opacity 0.2s ease;
+      }
+      .stem-readout-strip.open {
+        transform: translateY(0);
+        opacity: 1;
+        pointer-events: auto;
+      }
+
+      .stem-strip-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 8px;
+        gap: 12px;
+      }
+      .stem-strip-title {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-family: var(--font-mono);
+        font-size: 10.5px;
+        font-weight: 600;
+        letter-spacing: 0.08em;
+        color: var(--ivory);
+      }
+      .stem-strip-title .take-pip {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--led-emerald);
+        box-shadow: 0 0 7px var(--led-emerald);
+      }
+      .stem-strip-meta {
+        color: var(--silver);
+        font-weight: 400;
+      }
+      .stem-strip-actions {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .strip-mini-btn {
+        appearance: none;
+        background: var(--keycap);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        color: var(--ivory);
+        font-family: var(--font-mono);
+        font-size: 9.5px;
+        font-weight: 600;
+        letter-spacing: 0.07em;
+        padding: 3px 8px;
+        border-radius: 2px;
+        cursor: pointer;
+        transition: background 0.12s ease;
+      }
+      .strip-mini-btn:hover {
+        background: var(--keycap-pressed);
+      }
+
+      .stem-strip-body {
+        display: flex;
+        align-items: stretch;
+        gap: 10px;
+        overflow-x: auto;
+        padding-bottom: 2px;
+      }
+      .stem-file-list {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-wrap: wrap;
+        flex: 1;
+      }
+      .stem-file-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        padding: 5px 9px;
+        background: #1c1e24;
+        border: 1px solid rgba(255, 255, 255, 0.07);
+        border-left: 2px solid var(--led-emerald);
+        border-radius: 2px;
+        font-family: var(--font-mono);
+        font-size: 10.5px;
+        color: var(--ivory);
+        cursor: pointer;
+        transition:
+          background 0.12s ease,
+          border-color 0.12s ease;
+      }
+      .stem-file-chip:hover {
+        background: #252831;
+        border-color: rgba(50, 173, 230, 0.4);
+      }
+      .stem-file-chip.audio-chip {
+        border-left-color: var(--led-cyan);
+      }
+      .stem-file-size {
+        color: var(--silver);
+        font-size: 9.5px;
+      }
+      .stem-file-codec {
+        font-size: 8.5px;
+        color: var(--dim);
+        padding: 1px 4px;
+        background: #121418;
+        border-radius: 2px;
+      }
+
+      .stem-stills-rail {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding-left: 10px;
+        border-left: 1px solid rgba(255, 255, 255, 0.08);
+        flex-shrink: 0;
+      }
+      .stem-still-thumb {
+        position: relative;
+        width: 62px;
+        height: 36px;
+        border-radius: 2px;
+        overflow: hidden;
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        cursor: pointer;
+        flex-shrink: 0;
+        background: #0b0c0e;
+        transition:
+          transform 0.12s ease,
+          border-color 0.12s ease;
+      }
+      .stem-still-thumb:hover {
+        transform: translateY(-1px);
+        border-color: var(--led-cyan);
+      }
+      .stem-still-thumb img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+      }
+      .stem-still-thumb span {
+        position: absolute;
+        left: 2px;
+        bottom: 2px;
+        font-family: var(--font-mono);
+        font-size: 7.5px;
+        padding: 0 3px;
+        background: rgba(0, 0, 0, 0.78);
+        color: var(--ivory);
+        border-radius: 1px;
+      }
+
+      /* =========================================================
+     LOWER ZONE: UNIFIED TACTILE HARDWARE CONTROL DECK
+     (Flat matte console surface — NO nested cards/boxes!)
+     ========================================================= */
+      .hardware-deck {
+        display: grid;
+        grid-template-columns: minmax(308px, 1.12fr) minmax(420px, 1.66fr) minmax(278px, 0.96fr);
+        background: linear-gradient(180deg, #1b1c20 0%, #17181b 14px, #16171a 100%);
+        min-height: 0;
+        overflow: hidden;
+        position: relative;
+      }
+
+      /* Machined faceplate seam lines between the 3 clusters */
+      .deck-cluster {
+        display: flex;
+        flex-direction: column;
+        padding: 10px 16px 12px;
+        min-height: 0;
+        min-width: 0;
+        position: relative;
+      }
+      .deck-cluster + .deck-cluster {
+        border-left: 1px solid var(--seam-dark);
+        box-shadow: inset 1px 0 0 var(--seam-light);
+      }
+
+      .cluster-silkscreen {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 9px;
+        height: 18px;
+        flex-shrink: 0;
+      }
+      .silk-title {
+        font-size: 9.5px;
+        font-weight: 700;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: var(--silver);
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        white-space: nowrap;
+      }
+      .silk-title .silk-num {
+        color: var(--dim);
+        font-family: var(--font-mono);
+      }
+      .silk-target-tag {
+        color: var(--led-cyan);
+        font-family: var(--font-mono);
+        font-weight: 700;
+        letter-spacing: 0.08em;
+      }
+      .silk-sub {
+        font-family: var(--font-mono);
+        font-size: 9.5px;
+        color: var(--dim);
+        letter-spacing: 0.06em;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .silk-reset-btn {
+        appearance: none;
+        background: transparent;
+        border: 1px solid rgba(255, 255, 255, 0.09);
+        color: var(--silver);
+        font-family: var(--font-mono);
+        font-size: 8.5px;
+        font-weight: 600;
+        letter-spacing: 0.1em;
+        padding: 2px 6px;
+        border-radius: 2px;
+        cursor: pointer;
+        transition: all 0.12s ease;
+      }
+      .silk-reset-btn:hover {
+        color: var(--ivory);
+        border-color: rgba(255, 255, 255, 0.22);
+        background: rgba(255, 255, 255, 0.04);
+      }
+
+      /* =========================================================
+     CLUSTER 1: SOURCE TAP-PAD MATRIX (3x2 Physical Pads)
+     ========================================================= */
+      .pad-matrix {
+        flex: 1;
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        grid-template-rows: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+        min-height: 0;
+      }
+
+      .hw-pad {
+        position: relative;
+        background: linear-gradient(180deg, #26282e 0%, #202227 100%);
+        border: 1px solid #101114;
+        border-radius: 5px;
+        box-shadow:
+          inset 0 1px 0 rgba(255, 255, 255, 0.085),
+          inset 0 -1px 0 rgba(0, 0, 0, 0.45),
+          0 2px 5px rgba(0, 0, 0, 0.45),
+          0 1px 0 rgba(255, 255, 255, 0.03);
+        padding: 8px 9px 7px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        cursor: pointer;
+        min-height: 0;
+        transition:
+          transform 0.07s ease,
+          background 0.12s ease,
+          box-shadow 0.12s ease,
+          border-color 0.12s ease;
+      }
+
+      .hw-pad:hover {
+        background: linear-gradient(180deg, #2a2d34 0%, #23262c 100%);
+      }
+
+      .hw-pad:active {
+        transform: translateY(1px);
+        background: var(--keycap-pressed);
+        box-shadow:
+          inset 0 2px 5px rgba(0, 0, 0, 0.65),
+          inset 0 1px 0 rgba(255, 255, 255, 0.03);
+      }
+
+      /* Selected Target Light-Pipe Bar on Bottom Edge of Pad */
+      .hw-pad::after {
+        content: "";
+        position: absolute;
+        left: 10px;
+        right: 10px;
+        bottom: 0;
+        height: 2.5px;
+        border-radius: 2px 2px 0 0;
+        background: transparent;
+        transition:
+          background 0.14s ease,
+          box-shadow 0.14s ease;
+      }
+      .hw-pad.selected {
+        background: linear-gradient(180deg, #2b2f37 0%, #24272e 100%);
+        border-color: rgba(50, 173, 230, 0.45);
+        box-shadow:
+          inset 0 1px 0 rgba(255, 255, 255, 0.12),
+          0 0 0 1px rgba(50, 173, 230, 0.18),
+          0 3px 8px rgba(0, 0, 0, 0.5);
+      }
+      .hw-pad.selected::after {
+        background: var(--led-cyan);
+        box-shadow: 0 0 9px rgba(50, 173, 230, 0.9);
+      }
+
+      .pad-top {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 4px;
+      }
+
+      .pad-id-group {
+        display: flex;
+        flex-direction: column;
+        gap: 1px;
+        min-width: 0;
+      }
+      .pad-code-row {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+      }
+      .pad-hotkey {
+        font-family: var(--font-mono);
+        font-size: 9px;
+        font-weight: 700;
+        color: var(--dim);
+        width: 14px;
+        height: 14px;
+        border-radius: 2px;
+        background: rgba(0, 0, 0, 0.34);
+        border: 1px solid rgba(255, 255, 255, 0.06);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+      }
+      .hw-pad.selected .pad-hotkey {
+        color: var(--led-cyan);
+        border-color: rgba(50, 173, 230, 0.4);
+      }
+      .pad-name {
+        font-size: 11.5px;
+        font-weight: 700;
+        letter-spacing: 0.05em;
+        color: var(--ivory);
+        white-space: nowrap;
+      }
+      .pad-sub {
+        font-size: 9px;
+        font-weight: 500;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--silver);
+        padding-left: 19px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      /* Corner ARM LED Sub-Trigger */
+      .pad-arm-trigger {
+        appearance: none;
+        background: rgba(12, 13, 16, 0.65);
+        border: 1px solid rgba(255, 255, 255, 0.07);
+        border-radius: 3px;
+        padding: 3px 5px;
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        cursor: pointer;
+        flex-shrink: 0;
+        transition:
+          background 0.12s ease,
+          border-color 0.12s ease;
+      }
+      .pad-arm-trigger:hover {
+        background: rgba(255, 255, 255, 0.08);
+        border-color: rgba(255, 255, 255, 0.18);
+      }
+      .pad-arm-label {
+        font-family: var(--font-mono);
+        font-size: 7.5px;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        color: var(--dim);
+      }
+      .hw-pad[data-state="armed"] .pad-arm-label {
+        color: var(--led-emerald);
+      }
+      .hw-pad[data-state="recording"] .pad-arm-label {
+        color: #ff6961;
+      }
+      .hw-pad[data-state="paused"] .pad-arm-label {
+        color: var(--led-amber);
+      }
+
+      .led-pip {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: radial-gradient(circle at 35% 35%, #373b45, #17191e 75%);
+        box-shadow:
+          inset 0 1px 2px rgba(0, 0, 0, 0.85),
+          0 0 0 1px rgba(255, 255, 255, 0.06);
+        flex-shrink: 0;
+        transition: all 0.15s ease;
+      }
+      .hw-pad[data-state="armed"] .led-pip {
+        background: radial-gradient(circle at 35% 35%, #9bffb0, var(--led-emerald) 65%, #168234 100%);
+        box-shadow:
+          0 0 7px rgba(48, 209, 88, 0.9),
+          0 0 14px rgba(48, 209, 88, 0.35);
+      }
+      .hw-pad[data-state="recording"] .led-pip {
+        background: radial-gradient(circle at 35% 35%, #ffa19b, var(--led-red) 62%, #b51911 100%);
+        box-shadow:
+          0 0 9px rgba(255, 59, 48, 0.95),
+          0 0 18px rgba(255, 59, 48, 0.5);
+        animation: ledPulse 0.85s ease-in-out infinite;
+      }
+      .hw-pad[data-state="paused"] .led-pip {
+        background: radial-gradient(circle at 35% 35%, #fff0a3, var(--led-amber) 65%, #b88f00 100%);
+        box-shadow: 0 0 7px rgba(255, 204, 0, 0.85);
+      }
+
+      .pad-bottom {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        margin-top: 6px;
+      }
+
+      .pad-readout {
+        font-family: var(--font-mono);
+        font-variant-numeric: tabular-nums;
+        font-size: 10px;
+        font-weight: 600;
+        color: var(--silver);
+        white-space: nowrap;
+      }
+      .hw-pad[data-state="recording"] .pad-readout {
+        color: var(--ivory);
+      }
+      .pad-format {
+        font-family: var(--font-mono);
+        font-size: 8.5px;
+        color: var(--dim);
+        letter-spacing: 0.04em;
+        white-space: nowrap;
+      }
+
+      /* Mini Horizontal LED Meter on Audio Pads */
+      .pad-mini-meter {
+        flex: 1;
+        height: 7px;
+        display: grid;
+        grid-template-columns: repeat(10, 1fr);
+        gap: 1.5px;
+        background: #121418;
+        padding: 1.5px;
+        border-radius: 2px;
+        box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.8);
+      }
+      .pad-m-seg {
+        border-radius: 1px;
+        background: #23262e;
+        transition:
+          background 45ms linear,
+          box-shadow 45ms linear;
+      }
+      .pad-m-seg.lit-g {
+        background: var(--led-emerald);
+        box-shadow: 0 0 4px rgba(48, 209, 88, 0.5);
+      }
+      .pad-m-seg.lit-a {
+        background: var(--led-amber);
+        box-shadow: 0 0 4px rgba(255, 204, 0, 0.5);
+      }
+      .pad-m-seg.lit-r {
+        background: var(--led-red);
+        box-shadow: 0 0 5px rgba(255, 59, 48, 0.65);
+      }
+
+      .pad-mute-btn {
+        appearance: none;
+        background: #181a1f;
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        color: var(--silver);
+        font-family: var(--font-mono);
+        font-size: 8px;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        padding: 2.5px 5px;
+        border-radius: 2.5px;
+        cursor: pointer;
+        flex-shrink: 0;
+        transition: all 0.12s ease;
+      }
+      .pad-mute-btn:hover {
+        color: var(--ivory);
+        border-color: rgba(255, 255, 255, 0.2);
+      }
+      .pad-mute-btn.muted {
+        background: rgba(255, 59, 48, 0.24);
+        border-color: rgba(255, 59, 48, 0.75);
+        color: #ff7870;
+        box-shadow: 0 0 8px rgba(255, 59, 48, 0.35);
+      }
+
+      /* =========================================================
+     CLUSTER 2: 4-DIAL PRECISION ENCODER BANK
+     ========================================================= */
+      .encoder-bank-wrap {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: 10px;
+        min-height: 0;
+      }
+
+      .dials-row {
+        flex: 1;
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 10px;
+        align-items: center;
+        min-height: 0;
+      }
+
+      .dial-unit {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 4px;
+        min-width: 0;
+        min-height: 0;
+      }
+
+      .dial-svg-wrap {
+        position: relative;
+        width: clamp(86px, 13.4vh, 136px);
+        height: clamp(86px, 13.4vh, 136px);
+        max-width: 100%;
+        cursor: ns-resize;
+        touch-action: none;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      .dial-svg {
+        width: 100%;
+        height: 100%;
+        overflow: visible;
+        display: block;
+      }
+
+      .dial-knob-group {
+        transform-origin: 60px 60px;
+        transition: filter 0.12s ease;
+      }
+      .dial-unit.dragging .dial-knob-group {
+        filter: drop-shadow(0 0 8px rgba(50, 173, 230, 0.4));
+      }
+
+      .dial-oled {
+        background: var(--oled-well);
+        border: 1px solid rgba(255, 255, 255, 0.06);
+        box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.85);
+        border-radius: 3px;
+        padding: 2px 7px;
+        min-width: 72px;
+        text-align: center;
+        font-family: var(--font-mono);
+        font-variant-numeric: tabular-nums;
+        font-size: 11px;
+        font-weight: 600;
+        color: var(--ivory);
+        letter-spacing: 0.03em;
+        transition:
+          border-color 0.12s ease,
+          color 0.12s ease;
+      }
+      .dial-unit.dragging .dial-oled {
+        border-color: rgba(50, 173, 230, 0.7);
+        color: var(--led-cyan);
+      }
+
+      .dial-label {
+        font-size: 9px;
+        font-weight: 700;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: var(--silver);
+        text-align: center;
+        white-space: nowrap;
+      }
+
+      /* 4 Hardware Function Keys Directly Beneath the 4 Dials */
+      .fn-keys-row {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 10px;
+        height: clamp(38px, 5.2vh, 46px);
+        flex-shrink: 0;
+      }
+
+      .hw-fn-key {
+        appearance: none;
+        position: relative;
+        background: linear-gradient(180deg, #25282e 0%, #1e2025 100%);
+        border: 1px solid #0e1013;
+        border-radius: 4px;
+        box-shadow:
+          inset 0 1px 0 rgba(255, 255, 255, 0.08),
+          inset 0 -1px 0 rgba(0, 0, 0, 0.5),
+          0 2px 4px rgba(0, 0, 0, 0.45);
+        color: var(--silver);
+        font-family: var(--font-ui);
+        cursor: pointer;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 3px;
+        padding: 4px 6px;
+        transition:
+          transform 0.07s ease,
+          background 0.12s ease,
+          color 0.12s ease,
+          box-shadow 0.12s ease;
+      }
+      .hw-fn-key:hover {
+        background: linear-gradient(180deg, #2a2d34 0%, #22252b 100%);
+        color: var(--ivory);
+      }
+      .hw-fn-key:active {
+        transform: translateY(1px);
+        background: var(--keycap-pressed);
+        box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.65);
+      }
+      .fn-led-bar {
+        width: 24px;
+        height: 3px;
+        border-radius: 1.5px;
+        background: #14161a;
+        box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.8);
+        transition:
+          background 0.14s ease,
+          box-shadow 0.14s ease;
+      }
+      .fn-key-text {
+        font-size: 9.5px;
+        font-weight: 700;
+        letter-spacing: 0.09em;
+        text-transform: uppercase;
+        white-space: nowrap;
+      }
+      .hw-fn-key.active-cyan {
+        color: var(--ivory);
+        background: linear-gradient(180deg, #2b3038 0%, #23272f 100%);
+      }
+      .hw-fn-key.active-cyan .fn-led-bar {
+        background: var(--led-cyan);
+        box-shadow: 0 0 8px rgba(50, 173, 230, 0.9);
+      }
+      .hw-fn-key.active-emerald {
+        color: var(--ivory);
+      }
+      .hw-fn-key.active-emerald .fn-led-bar {
+        background: var(--led-emerald);
+        box-shadow: 0 0 8px rgba(48, 209, 88, 0.9);
+      }
+      .hw-fn-key.active-amber {
+        color: var(--ivory);
+      }
+      .hw-fn-key.active-amber .fn-led-bar {
+        background: var(--led-amber);
+        box-shadow: 0 0 8px rgba(255, 204, 0, 0.85);
+      }
+      .hw-fn-key.active-red {
+        color: #ff857d;
+        background: linear-gradient(180deg, #322325 0%, #261b1d 100%);
+      }
+      .hw-fn-key.active-red .fn-led-bar {
+        background: var(--led-red);
+        box-shadow: 0 0 9px rgba(255, 59, 48, 0.95);
+      }
+
+      /* =========================================================
+     CLUSTER 3: MASTER TRANSPORT & DUAL 24-SEGMENT STEREO BUS
+     ========================================================= */
+      .master-cluster-body {
+        flex: 1;
+        display: grid;
+        grid-template-columns: 94px 1fr;
+        gap: 14px;
+        min-height: 0;
+      }
+
+      /* Dual 24-Segment LED Bargraph Meters */
+      .bus-meters-bay {
+        display: grid;
+        grid-template-columns: 1fr 22px 1fr;
+        gap: 3px;
+        min-height: 0;
+        align-items: stretch;
+      }
+
+      .bus-col {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 4px;
+        min-height: 0;
+      }
+
+      .bus-led-well {
+        flex: 1;
+        width: 100%;
+        background: #0b0d10;
+        border: 1px solid rgba(255, 255, 255, 0.06);
+        box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.9);
+        border-radius: 3px;
+        padding: 4px 4px;
+        display: flex;
+        flex-direction: column-reverse;
+        justify-content: space-between;
+        gap: 2px;
+        min-height: 0;
+      }
+
+      .led-seg-24 {
+        width: 100%;
+        flex: 1;
+        min-height: 2px;
+        border-radius: 1px;
+        background: #1b1e24;
+        transition:
+          background 35ms linear,
+          box-shadow 35ms linear;
+      }
+      .led-seg-24.lit-g {
+        background: var(--led-emerald);
+        box-shadow: 0 0 5px rgba(48, 209, 88, 0.65);
+      }
+      .led-seg-24.lit-a {
+        background: var(--led-amber);
+        box-shadow: 0 0 5px rgba(255, 204, 0, 0.7);
+      }
+      .led-seg-24.lit-r {
+        background: var(--led-red);
+        box-shadow: 0 0 6px rgba(255, 59, 48, 0.85);
+      }
+      .led-seg-24.peak-hold {
+        background: #ffffff !important;
+        box-shadow: 0 0 7px rgba(255, 255, 255, 0.9) !important;
+      }
+
+      .bus-db-val {
+        font-family: var(--font-mono);
+        font-variant-numeric: tabular-nums;
+        font-size: 9px;
+        color: var(--silver);
+        line-height: 1;
+      }
+      .bus-name {
+        font-size: 8.5px;
+        font-weight: 700;
+        letter-spacing: 0.1em;
+        color: var(--ivory);
+        line-height: 1;
+      }
+
+      .bus-scale-col {
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        align-items: center;
+        padding: 4px 0 26px;
+        font-family: var(--font-mono);
+        font-size: 7.5px;
+        color: var(--dim);
+        line-height: 1;
+      }
+      .bus-scale-col .db-hot {
+        color: #c9463e;
+        font-weight: 700;
+      }
+
+      /* Master Hardware Transport Keys */
+      .transport-bay {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        min-height: 0;
+      }
+
+      .hw-rec-btn {
+        appearance: none;
+        flex: 1.45;
+        position: relative;
+        background: linear-gradient(180deg, #2d2224 0%, #221a1c 100%);
+        border: 1px solid #0c0d10;
+        border-radius: 6px;
+        box-shadow:
+          inset 0 1px 0 rgba(255, 120, 110, 0.18),
+          inset 0 -2px 0 rgba(0, 0, 0, 0.55),
+          0 3px 8px rgba(0, 0, 0, 0.55);
+        color: var(--ivory);
+        cursor: pointer;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 4px;
+        padding: 8px 10px;
+        transition:
+          transform 0.07s ease,
+          background 0.16s ease,
+          box-shadow 0.16s ease;
+      }
+      .hw-rec-btn:hover {
+        background: linear-gradient(180deg, #372628 0%, #291d1f 100%);
+      }
+      .hw-rec-btn:active {
+        transform: translateY(1px);
+        box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.7);
+      }
+      .rec-top-line {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .rec-dot {
+        width: 12px;
+        height: 12px;
+        border-radius: 50%;
+        background: radial-gradient(circle at 35% 35%, #ff8a83, var(--led-red) 65%, #a6150d 100%);
+        box-shadow: 0 0 10px rgba(255, 59, 48, 0.85);
+        transition: all 0.16s ease;
+      }
+      .rec-title {
+        font-size: 12.5px;
+        font-weight: 800;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+      }
+      .rec-sub {
+        font-family: var(--font-mono);
+        font-size: 9px;
+        letter-spacing: 0.08em;
+        color: rgba(236, 238, 242, 0.65);
+      }
+
+      /* Illuminated Glowing Red REC State */
+      .hw-rec-btn.is-recording {
+        background: linear-gradient(180deg, #ff4d42 0%, #d9261c 100%);
+        border-color: #ff7870;
+        box-shadow:
+          inset 0 1px 0 rgba(255, 255, 255, 0.42),
+          inset 0 -2px 0 rgba(110, 0, 0, 0.45),
+          0 0 26px rgba(255, 59, 48, 0.55),
+          0 3px 10px rgba(0, 0, 0, 0.5);
+        color: #ffffff;
+      }
+      .hw-rec-btn.is-recording .rec-dot {
+        width: 11px;
+        height: 11px;
+        border-radius: 2px;
+        background: #ffffff;
+        box-shadow: 0 0 10px rgba(255, 255, 255, 0.9);
+      }
+      .hw-rec-btn.is-recording .rec-sub {
+        color: rgba(255, 255, 255, 0.9);
+      }
+      .hw-rec-btn.is-paused {
+        background: linear-gradient(180deg, #4b3816 0%, #33250e 100%);
+        border-color: rgba(255, 204, 0, 0.72);
+        box-shadow:
+          inset 0 1px 0 rgba(255, 232, 138, 0.3),
+          0 0 18px rgba(255, 204, 0, 0.25);
+        color: #fff4cc;
+      }
+      .hw-rec-btn.is-paused .rec-dot {
+        width: 11px;
+        height: 11px;
+        border-radius: 2px;
+        background: var(--led-amber);
+        box-shadow: 0 0 9px rgba(255, 204, 0, 0.9);
+      }
+
+      .transport-mid-row {
+        flex: 0.95;
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+      }
+
+      .hw-trans-key {
+        appearance: none;
+        position: relative;
+        background: linear-gradient(180deg, #262930 0%, #1f2127 100%);
+        border: 1px solid #0d0e11;
+        border-radius: 5px;
+        box-shadow:
+          inset 0 1px 0 rgba(255, 255, 255, 0.08),
+          inset 0 -1px 0 rgba(0, 0, 0, 0.5),
+          0 2px 5px rgba(0, 0, 0, 0.45);
+        color: var(--ivory);
+        cursor: pointer;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 3px;
+        padding: 5px 6px;
+        transition:
+          transform 0.07s ease,
+          background 0.12s ease,
+          box-shadow 0.12s ease,
+          opacity 0.14s ease;
+      }
+      .hw-trans-key:hover:not(:disabled) {
+        background: linear-gradient(180deg, #2c3038 0%, #23262d 100%);
+      }
+      .hw-trans-key:active:not(:disabled) {
+        transform: translateY(1px);
+        background: var(--keycap-pressed);
+        box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.65);
+      }
+      .hw-trans-key:disabled {
+        opacity: 0.42;
+        cursor: not-allowed;
+      }
+
+      .trans-key-main {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+      }
+      .trans-key-hint {
+        font-family: var(--font-mono);
+        font-size: 8.5px;
+        color: var(--silver);
+        letter-spacing: 0.04em;
+      }
+
+      .hw-trans-key.is-paused {
+        background: linear-gradient(180deg, #403618 0%, #2e2610 100%);
+        border-color: rgba(255, 204, 0, 0.7);
+        color: var(--led-amber);
+        box-shadow:
+          inset 0 1px 0 rgba(255, 230, 120, 0.25),
+          0 0 16px rgba(255, 204, 0, 0.28);
+      }
+      .hw-trans-key.is-paused .trans-key-hint {
+        color: rgba(255, 204, 0, 0.85);
+      }
+
+      .hw-trans-key.snap-flash {
+        border-color: var(--led-cyan);
+        box-shadow: 0 0 16px rgba(50, 173, 230, 0.45);
+      }
+
+      .transport-bottom-row {
+        flex: 0.72;
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 8px;
+      }
+
+      .hw-arm-all {
+        flex-direction: row;
+        justify-content: space-between;
+        padding: 0 11px;
+      }
+      .hw-arm-all.all-armed {
+        border-color: rgba(48, 209, 88, 0.45);
+      }
+      .arm-all-pip {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: #2d313a;
+        transition: all 0.15s ease;
+      }
+      .hw-arm-all.all-armed .arm-all-pip {
+        background: var(--led-emerald);
+        box-shadow: 0 0 8px var(--led-emerald);
+      }
+      .hw-arm-all.warn-flash {
+        border-color: var(--led-amber);
+        box-shadow: 0 0 14px rgba(255, 204, 0, 0.5);
+      }
+
+      .hw-stems-btn {
+        padding: 0 10px;
+        min-width: 68px;
+      }
+      .hw-stems-btn.has-take {
+        border-color: rgba(50, 173, 230, 0.4);
+        color: var(--led-cyan);
+      }
+
+      /* =========================================================
+     STILL LIGHTBOX PREVIEW MODAL
+     ========================================================= */
+      .still-lightbox {
+        position: fixed;
+        inset: 0;
+        z-index: 60;
+        background: rgba(8, 9, 12, 0.86);
+        backdrop-filter: blur(8px);
+        display: none;
+        align-items: center;
+        justify-content: center;
+        padding: 28px;
+      }
+      .still-lightbox.open {
+        display: flex;
+      }
+      .lightbox-frame {
+        max-width: min(860px, 92vw);
+        width: 100%;
+        background: #141519;
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        border-radius: 5px;
+        overflow: hidden;
+        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.8);
+      }
+      .lightbox-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 9px 14px;
+        background: #101114;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+        font-family: var(--font-mono);
+        font-size: 11px;
+      }
+      .lightbox-img-wrap {
+        background: #07080a;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        max-height: 68vh;
+      }
+      .lightbox-img-wrap img {
+        max-width: 100%;
+        max-height: 68vh;
+        display: block;
+      }
+      .lightbox-thumbs {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 9px 14px;
+        background: #121317;
+        border-top: 1px solid rgba(255, 255, 255, 0.06);
+        overflow-x: auto;
+      }
+
+      /* Subtle Status Toast Banner */
+      .console-toast {
+        position: fixed;
+        top: 40px;
+        left: 50%;
+        transform: translateX(-50%) translateY(-8px);
+        z-index: 55;
+        background: rgba(16, 17, 21, 0.94);
+        border: 1px solid rgba(50, 173, 230, 0.5);
+        color: var(--ivory);
+        font-family: var(--font-mono);
+        font-size: 10.5px;
+        letter-spacing: 0.06em;
+        padding: 5px 12px;
+        border-radius: 3px;
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.65);
+        opacity: 0;
+        pointer-events: none;
+        transition:
+          opacity 0.16s ease,
+          transform 0.16s ease;
+      }
+      .console-toast.show {
+        opacity: 1;
+        transform: translateX(-50%) translateY(0);
+      }
+
+      @keyframes ledPulse {
+        0%,
+        100% {
+          opacity: 1;
+          filter: brightness(1.08);
+        }
+        50% {
+          opacity: 0.52;
+          filter: brightness(0.8);
+        }
+      }
+
+      @keyframes shutterFlash {
+        0% {
+          opacity: 0.88;
+        }
+        100% {
+          opacity: 0;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="console-shell" id="consoleShell" data-transport="standby">
+      <!-- =======================================================
+       TOP SLIM STATUS STRIP (32px)
+       ======================================================= -->
+      <header class="status-strip">
+        <div class="strip-left">
+          <a href="../../../" class="back-link">← Index</a>
+          <span class="strip-sep"></span>
+          <div class="deck-brand">
+            <span class="power-pip" id="powerPip"></span>
+            <span>DECK 09 · MULTIVIEWER</span>
+          </div>
+          <span class="transport-pill" id="transportPill">STANDBY</span>
+        </div>
+
+        <div class="strip-center">
+          <div class="tc-well" title="SMPTE Broadcast Timecode">
+            <span class="smpte-tc" id="smpteTc">00:00:00:00</span>
+          </div>
+          <div class="disk-rate">
+            <span>DISK</span>
+            <strong id="diskRateVal">41.2 MB/min</strong>
+            <span class="session-mb" id="sessionMbVal" style="display: none">0.0 MB</span>
+          </div>
+        </div>
+
+        <div class="strip-right">
+          <div class="stem-badges" id="stemBadges"></div>
+          <span class="strip-sep"></span>
+          <button class="still-pill empty" id="stillPill" type="button" title="Review snapped still frames (P to snap)">
+            <span id="stillPillLabel">0 STILLS</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- =======================================================
+       UPPER ZONE: SEAMLESS BROADCAST MULTIVIEWER WALL
+       ======================================================= -->
+      <main class="multiviewer-wall" id="multiviewerWall">
+        <!-- SCR · DESKTOP (Large Left Half) -->
+        <section class="mv-tile tile-screen" id="tile-screen" data-source="screen" data-state="armed">
+          <canvas class="mv-canvas" id="canvas-screen"></canvas>
+          <div class="mv-tally-edge"></div>
+          <div class="mv-target-reticle"><span class="rc-tl"></span><span class="rc-tr"></span> <span class="rc-bl"></span><span class="rc-br"></span></div>
+          <div class="mv-top-badge">
+            <span class="mv-rec-chip">● REC</span>
+            <span class="mv-encoder-chip">DECK TARGET</span>
+          </div>
+          <div class="mv-lower-third">
+            <span class="lt-pip"></span>
+            <span class="lt-name">SCR · DESKTOP</span>
+            <span class="lt-spec" id="spec-screen">1440p60 · VP9</span>
+            <span class="lt-live-params" id="params-screen">100% · SPLIT</span>
+          </div>
+          <div class="mv-edge-meter" title="SYS OUT Stereo Level">
+            <div class="mv-edge-meter-bars">
+              <div class="mv-edge-col">
+                <div class="mv-edge-fill" id="mvMeter-sys-l"></div>
+                <div class="mv-edge-peak" id="mvPeak-sys-l"></div>
+              </div>
+              <div class="mv-edge-col">
+                <div class="mv-edge-fill" id="mvMeter-sys-r"></div>
+                <div class="mv-edge-peak" id="mvPeak-sys-r"></div>
+              </div>
+            </div>
+            <div class="mv-edge-label" id="mvLabel-sys">SYS</div>
+          </div>
+          <div class="mv-shutter-flash" id="flash-screen"></div>
+          <div class="mv-snap-toast" id="toast-screen">STILL CAPTURED</div>
+        </section>
+
+        <!-- CAM A · FACE (Top Right) -->
+        <section class="mv-tile tile-cama selected" id="tile-camA" data-source="camA" data-state="armed">
+          <canvas class="mv-canvas" id="canvas-camA"></canvas>
+          <div class="mv-tally-edge"></div>
+          <div class="mv-target-reticle"><span class="rc-tl"></span><span class="rc-tr"></span> <span class="rc-bl"></span><span class="rc-br"></span></div>
+          <div class="mv-top-badge">
+            <span class="mv-rec-chip">● REC</span>
+            <span class="mv-encoder-chip">DECK TARGET</span>
+          </div>
+          <div class="mv-lower-third">
+            <span class="lt-pip"></span>
+            <span class="lt-name">CAM A · FACE</span>
+            <span class="lt-spec" id="spec-camA">1080p60 · RAW</span>
+            <span class="lt-live-params" id="params-camA">EV 0.0 · 5600K</span>
+          </div>
+          <div class="mv-edge-meter" title="MIC 1 Boom Level">
+            <div class="mv-edge-meter-bars">
+              <div class="mv-edge-col">
+                <div class="mv-edge-fill" id="mvMeter-mic1"></div>
+                <div class="mv-edge-peak" id="mvPeak-mic1"></div>
+              </div>
+            </div>
+            <div class="mv-edge-label" id="mvLabel-mic1">M1</div>
+          </div>
+          <div class="mv-shutter-flash" id="flash-camA"></div>
+          <div class="mv-snap-toast" id="toast-camA">STILL CAPTURED</div>
+        </section>
+
+        <!-- CAM B · OVERHEAD (Bottom Right) -->
+        <section class="mv-tile tile-camb" id="tile-camB" data-source="camB" data-state="armed">
+          <canvas class="mv-canvas" id="canvas-camB"></canvas>
+          <div class="mv-tally-edge"></div>
+          <div class="mv-target-reticle"><span class="rc-tl"></span><span class="rc-tr"></span> <span class="rc-bl"></span><span class="rc-br"></span></div>
+          <div class="mv-top-badge">
+            <span class="mv-rec-chip">● REC</span>
+            <span class="mv-encoder-chip">DECK TARGET</span>
+          </div>
+          <div class="mv-lower-third">
+            <span class="lt-pip"></span>
+            <span class="lt-name">CAM B · OVERHEAD</span>
+            <span class="lt-spec" id="spec-camB">1080p30 · RAW</span>
+            <span class="lt-live-params" id="params-camB">EV 0.0 · 4800K</span>
+          </div>
+          <div class="mv-edge-meter" title="MIC 2 Desk Level">
+            <div class="mv-edge-meter-bars">
+              <div class="mv-edge-col">
+                <div class="mv-edge-fill" id="mvMeter-mic2"></div>
+                <div class="mv-edge-peak" id="mvPeak-mic2"></div>
+              </div>
+            </div>
+            <div class="mv-edge-label" id="mvLabel-mic2">M2</div>
+          </div>
+          <div class="mv-shutter-flash" id="flash-camB"></div>
+          <div class="mv-snap-toast" id="toast-camB">STILL CAPTURED</div>
+        </section>
+
+        <!-- Hardware Stem Readout Strip (Reveals when recording stops or via STEMS key) -->
+        <aside class="stem-readout-strip" id="stemReadoutStrip" aria-label="Recorded Parallel Stems">
+          <div class="stem-strip-head">
+            <div class="stem-strip-title">
+              <span class="take-pip"></span>
+              <span id="takeTitle">TAKE #01 · PARALLEL STEMS COMMITTED</span>
+              <span class="stem-strip-meta" id="takeMeta">00:00:00:00 · 0.0 MB</span>
+            </div>
+            <div class="stem-strip-actions">
+              <button type="button" class="strip-mini-btn" id="copyManifestBtn">COPY MANIFEST</button>
+              <button type="button" class="strip-mini-btn" id="closeStemsBtn">HIDE [ESC]</button>
+            </div>
+          </div>
+          <div class="stem-strip-body">
+            <div class="stem-file-list" id="stemFileList"></div>
+            <div class="stem-stills-rail" id="stemStillsRail" style="display: none"></div>
+          </div>
+        </aside>
+      </main>
+
+      <!-- =======================================================
+       LOWER ZONE: UNIFIED TACTILE HARDWARE CONTROL DECK
+       ======================================================= -->
+      <section class="hardware-deck" aria-label="Tactile Broadcast Hardware Control Deck">
+        <!-- CLUSTER 1 (LEFT): SOURCE TAP-PAD MATRIX -->
+        <div class="deck-cluster">
+          <div class="cluster-silkscreen">
+            <div class="silk-title">
+              <span class="silk-num">01</span>
+              <span>SOURCE MATRIX</span>
+            </div>
+            <div class="silk-sub">
+              <span>KEYS 1–6 · TAP LED TO ARM</span>
+            </div>
+          </div>
+          <div class="pad-matrix" id="padMatrix"></div>
+        </div>
+
+        <!-- CLUSTER 2 (CENTER): 4-DIAL PRECISION ENCODER BANK -->
+        <div class="deck-cluster">
+          <div class="cluster-silkscreen">
+            <div class="silk-title">
+              <span class="silk-num">02</span>
+              <span>ENCODER BANK</span>
+              <span>·</span>
+              <span class="silk-target-tag" id="encoderTargetTag">CAM A · FACE</span>
+            </div>
+            <div class="silk-sub">
+              <span id="encoderBankHint">DRAG / WHEEL · DBL-CLICK RESET</span>
+              <button type="button" class="silk-reset-btn" id="resetSourceBtn" title="Reset selected source to smart defaults">RESET</button>
+            </div>
+          </div>
+
+          <div class="encoder-bank-wrap">
+            <div class="dials-row" id="dialsRow"></div>
+            <div class="fn-keys-row" id="fnKeysRow"></div>
+          </div>
+        </div>
+
+        <!-- CLUSTER 3 (RIGHT): MASTER TRANSPORT & STEREO BUS -->
+        <div class="deck-cluster">
+          <div class="cluster-silkscreen">
+            <div class="silk-title">
+              <span class="silk-num">03</span>
+              <span>MASTER BUS &amp; TRANSPORT</span>
+            </div>
+            <div class="silk-sub">
+              <span>SPACE · P</span>
+            </div>
+          </div>
+
+          <div class="master-cluster-body">
+            <!-- Dual 24-Segment LED Bargraph Meters -->
+            <div class="bus-meters-bay">
+              <div class="bus-col">
+                <div class="bus-led-well" id="busMeterMic"></div>
+                <span class="bus-db-val" id="busDbMic">-∞</span>
+                <span class="bus-name">MIC</span>
+              </div>
+              <div class="bus-scale-col" aria-hidden="true">
+                <span class="db-hot">0</span>
+                <span>-6</span>
+                <span>-12</span>
+                <span>-18</span>
+                <span>-24</span>
+                <span>-36</span>
+                <span>-48</span>
+              </div>
+              <div class="bus-col">
+                <div class="bus-led-well" id="busMeterSys"></div>
+                <span class="bus-db-val" id="busDbSys">-∞</span>
+                <span class="bus-name">SYS</span>
+              </div>
+            </div>
+
+            <!-- Master Transport Tactile Keys -->
+            <div class="transport-bay">
+              <button type="button" class="hw-rec-btn" id="recParallelBtn">
+                <span class="rec-top-line">
+                  <span class="rec-dot"></span>
+                  <span class="rec-title" id="recBtnTitle">REC PARALLEL</span>
+                </span>
+                <span class="rec-sub" id="recBtnSub">5 STEMS ARMED · [SPACE]</span>
+              </button>
+
+              <div class="transport-mid-row">
+                <button type="button" class="hw-trans-key" id="pauseBtn" disabled>
+                  <span class="trans-key-main" id="pauseBtnLabel">❚❚ PAUSE</span>
+                  <span class="trans-key-hint">HOLD TAKE</span>
+                </button>
+                <button type="button" class="hw-trans-key" id="snapStillBtn">
+                  <span class="trans-key-main">◎ SNAP STILL</span>
+                  <span class="trans-key-hint" id="snapBtnHint">CAM A · [P]</span>
+                </button>
+              </div>
+
+              <div class="transport-bottom-row">
+                <button type="button" class="hw-trans-key hw-arm-all" id="armAllBtn">
+                  <span class="trans-key-main">ARM ALL</span>
+                  <span style="display: inline-flex; align-items: center; gap: 6px">
+                    <span class="trans-key-hint" id="armCountHint">5/6</span>
+                    <span class="arm-all-pip"></span>
+                  </span>
+                </button>
+                <button type="button" class="hw-trans-key hw-stems-btn" id="stemsToggleBtn" disabled title="Inspect last take stems &amp; stills">
+                  <span class="trans-key-main">STEMS</span>
+                  <span class="trans-key-hint" id="stemsBtnCount">—</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- Inline Still Review Lightbox -->
+    <div class="still-lightbox" id="stillLightbox">
+      <div class="lightbox-frame">
+        <div class="lightbox-bar">
+          <span id="lightboxTitle">CAM_A_001.PNG</span>
+          <div style="display: flex; gap: 8px; align-items: center">
+            <a id="lightboxDownload" class="strip-mini-btn" style="text-decoration: none" download="still.png">DOWNLOAD PNG</a>
+            <button type="button" class="strip-mini-btn" id="lightboxClose">CLOSE [ESC]</button>
+          </div>
+        </div>
+        <div class="lightbox-img-wrap">
+          <img id="lightboxImg" alt="Captured still frame" />
+        </div>
+        <div class="lightbox-thumbs" id="lightboxThumbs"></div>
+      </div>
+    </div>
+
+    <!-- Transient Hardware Feedback Toast -->
+    <div class="console-toast" id="consoleToast"></div>
+
+    <script>
+      (function () {
+        "use strict";
+
+        /* =========================================================
+     1. SOURCE DEFINITIONS & HARDWARE STATE
+     ========================================================= */
+        var AUDIO_FORMATS = [
+          { label: "WAV 24/48", ext: "wav", codec: "PCM 24b", mbPerMin: 5.2 },
+          { label: "WAV 32f/48", ext: "wav", codec: "PCM 32f", mbPerMin: 7.4 },
+          { label: "WAV 24/96", ext: "wav", codec: "PCM 96k", mbPerMin: 10.4 },
+          { label: "FLAC 24b", ext: "flac", codec: "FLAC", mbPerMin: 3.1 },
+          { label: "OPUS 256k", ext: "opus", codec: "OPUS", mbPerMin: 1.9 },
+        ];
+        var ISO_STEPS = [100, 200, 400, 800, 1600, 3200, 6400];
+        var FPS_STEPS = [15, 24, 30, 60, 120];
+
+        function createDefaultSources() {
+          return {
+            camA: {
+              id: "camA",
+              hotkey: "1",
+              name: "CAM A",
+              badge: "CAM_A",
+              sub: "FACE · 1080p",
+              kind: "camera",
+              filename: "cam-a.webm",
+              codec: "VP9 RAW",
+              armed: true,
+              recordedMb: 0,
+              params: {
+                focus: 68, // 0..100 (68 = razor sharp on presenter)
+                ev: 0.0, // -2.0..+2.0
+                isoIdx: 2, // ISO 400
+                kelvin: 5600, // 2800..8000K
+                autoMode: true,
+                flipH: false,
+                flipV: false,
+                rot: 0, // 0, 90, 180, 270
+              },
+            },
+            camB: {
+              id: "camB",
+              hotkey: "2",
+              name: "CAM B",
+              badge: "CAM_B",
+              sub: "OVERHEAD",
+              kind: "camera",
+              filename: "cam-b.webm",
+              codec: "VP9 RAW",
+              armed: true,
+              recordedMb: 0,
+              params: {
+                focus: 72, // 72 = razor sharp on desk rig
+                ev: 0.1,
+                isoIdx: 3, // ISO 800
+                kelvin: 4800,
+                autoMode: true,
+                flipH: false,
+                flipV: false,
+                rot: 0,
+              },
+            },
+            screen: {
+              id: "screen",
+              hotkey: "3",
+              name: "SCREEN",
+              badge: "SCR",
+              sub: "DESKTOP",
+              kind: "screen",
+              filename: "screen.webm",
+              codec: "VP9 4:4:4",
+              armed: true,
+              recordedMb: 0,
+              params: {
+                fpsIdx: 3, // 60 fps
+                scale: 100, // 100..200%
+                cursor: 65, // 0..100%
+                audioMix: 80, // 0..100%
+                splitAud: true,
+                detail: true,
+                flipH: false,
+                rot: 0,
+              },
+            },
+            mic1: {
+              id: "mic1",
+              hotkey: "4",
+              name: "MIC 1",
+              badge: "MIC1",
+              sub: "BOOM SM7B",
+              kind: "audio",
+              filename: "mic-1.wav",
+              codec: "WAV 24/48",
+              armed: true,
+              muted: false,
+              recordedMb: 0,
+              params: {
+                gain: 2.0, // -24..+18 dB
+                hpfGate: 80, // 0..240 Hz
+                monitor: 75, // 0..100%
+                formatIdx: 0, // WAV 24/48
+                nr: true,
+                aec: true,
+                agc: false,
+              },
+            },
+            mic2: {
+              id: "mic2",
+              hotkey: "5",
+              name: "MIC 2",
+              badge: "MIC2",
+              sub: "DESK COND",
+              kind: "audio",
+              filename: "mic-2.wav",
+              codec: "WAV 24/48",
+              armed: false,
+              muted: false,
+              recordedMb: 0,
+              params: {
+                gain: -3.0,
+                hpfGate: 100,
+                monitor: 35,
+                formatIdx: 0,
+                nr: true,
+                aec: false,
+                agc: true,
+              },
+            },
+            sysOut: {
+              id: "sysOut",
+              hotkey: "6",
+              name: "SYS OUT",
+              badge: "SYS",
+              sub: "PROGRAM",
+              kind: "audio",
+              filename: "sys-out.wav",
+              codec: "WAV 24/48",
+              armed: true,
+              muted: false,
+              recordedMb: 0,
+              params: {
+                gain: 0.0,
+                hpfGate: 0,
+                monitor: 90,
+                formatIdx: 0,
+                nr: false,
+                aec: true,
+                agc: false,
+              },
+            },
+          };
+        }
+
+        var SOURCE_ORDER = ["camA", "camB", "screen", "mic1", "mic2", "sysOut"];
+        var state = {
+          sources: createDefaultSources(),
+          selectedId: "camA",
+          lastVideoId: "camA",
+          transport: "standby", // 'standby' | 'recording' | 'paused'
+          recElapsedMs: 0,
+          takeNumber: 0,
+          lastTake: null,
+          stills: [],
+          activeLightboxIdx: 0,
+          focusPeakingUntil: { camA: 0, camB: 0 },
+        };
+
+        /* Calculate realistic per-source MB/min based on active settings */
+        function getSourceMbPerMin(src) {
+          if (src.kind === "camera") {
+            var base = src.id === "camA" ? 11.4 : 7.6;
+            var isoBump = src.params.isoIdx * 0.2;
+            return base + isoBump;
+          }
+          if (src.kind === "screen") {
+            var fps = FPS_STEPS[src.params.fpsIdx];
+            var fpsFactor = fps / 60;
+            var detailMul = src.params.detail ? 1.15 : 0.88;
+            return (6.7 + 3.4 * fpsFactor) * detailMul;
+          }
+          var fmt = AUDIO_FORMATS[src.params.formatIdx];
+          var stereoMul = src.id === "sysOut" ? 1.05 : 0.82;
+          return fmt.mbPerMin * stereoMul;
+        }
+
+        function getTotalArmedMbPerMin() {
+          var total = 0;
+          for (var i = 0; i < SOURCE_ORDER.length; i++) {
+            var s = state.sources[SOURCE_ORDER[i]];
+            if (s.armed) total += getSourceMbPerMin(s);
+          }
+          return total;
+        }
+
+        function getSourceDisplayState(src) {
+          if (!src.armed) return "disarmed";
+          if (state.transport === "recording") return "recording";
+          if (state.transport === "paused") return "paused";
+          return "armed";
+        }
+
+        /* =========================================================
+     2. DOM REFERENCES & DYNAMIC UI BUILDERS
+     ========================================================= */
+        var els = {
+          shell: document.getElementById("consoleShell"),
+          transportPill: document.getElementById("transportPill"),
+          smpteTc: document.getElementById("smpteTc"),
+          diskRateVal: document.getElementById("diskRateVal"),
+          sessionMbVal: document.getElementById("sessionMbVal"),
+          stemBadges: document.getElementById("stemBadges"),
+          stillPill: document.getElementById("stillPill"),
+          stillPillLabel: document.getElementById("stillPillLabel"),
+          padMatrix: document.getElementById("padMatrix"),
+          encoderTargetTag: document.getElementById("encoderTargetTag"),
+          resetSourceBtn: document.getElementById("resetSourceBtn"),
+          dialsRow: document.getElementById("dialsRow"),
+          fnKeysRow: document.getElementById("fnKeysRow"),
+          busMeterMic: document.getElementById("busMeterMic"),
+          busMeterSys: document.getElementById("busMeterSys"),
+          busDbMic: document.getElementById("busDbMic"),
+          busDbSys: document.getElementById("busDbSys"),
+          recParallelBtn: document.getElementById("recParallelBtn"),
+          recBtnTitle: document.getElementById("recBtnTitle"),
+          recBtnSub: document.getElementById("recBtnSub"),
+          pauseBtn: document.getElementById("pauseBtn"),
+          pauseBtnLabel: document.getElementById("pauseBtnLabel"),
+          snapStillBtn: document.getElementById("snapStillBtn"),
+          snapBtnHint: document.getElementById("snapBtnHint"),
+          armAllBtn: document.getElementById("armAllBtn"),
+          armCountHint: document.getElementById("armCountHint"),
+          stemsToggleBtn: document.getElementById("stemsToggleBtn"),
+          stemsBtnCount: document.getElementById("stemsBtnCount"),
+          stemReadoutStrip: document.getElementById("stemReadoutStrip"),
+          takeTitle: document.getElementById("takeTitle"),
+          takeMeta: document.getElementById("takeMeta"),
+          stemFileList: document.getElementById("stemFileList"),
+          stemStillsRail: document.getElementById("stemStillsRail"),
+          copyManifestBtn: document.getElementById("copyManifestBtn"),
+          closeStemsBtn: document.getElementById("closeStemsBtn"),
+          stillLightbox: document.getElementById("stillLightbox"),
+          lightboxTitle: document.getElementById("lightboxTitle"),
+          lightboxImg: document.getElementById("lightboxImg"),
+          lightboxDownload: document.getElementById("lightboxDownload"),
+          lightboxClose: document.getElementById("lightboxClose"),
+          lightboxThumbs: document.getElementById("lightboxThumbs"),
+          consoleToast: document.getElementById("consoleToast"),
+        };
+
+        var toastTimer = null;
+        function showToast(msg) {
+          els.consoleToast.textContent = msg;
+          els.consoleToast.classList.add("show");
+          clearTimeout(toastTimer);
+          toastTimer = setTimeout(function () {
+            els.consoleToast.classList.remove("show");
+          }, 1750);
+        }
+
+        /* Build Dual 24-Segment Bus LED Wells */
+        var busMicSegs = [];
+        var busSysSegs = [];
+        function buildBusMeters() {
+          els.busMeterMic.innerHTML = "";
+          els.busMeterSys.innerHTML = "";
+          busMicSegs = [];
+          busSysSegs = [];
+          for (var i = 0; i < 24; i++) {
+            var mSeg = document.createElement("div");
+            mSeg.className = "led-seg-24";
+            els.busMeterMic.appendChild(mSeg);
+            busMicSegs.push(mSeg);
+
+            var sSeg = document.createElement("div");
+            sSeg.className = "led-seg-24";
+            els.busMeterSys.appendChild(sSeg);
+            busSysSegs.push(sSeg);
+          }
+        }
+
+        /* Build Top Stem Badges */
+        var badgeNodes = {};
+        function buildStemBadges() {
+          els.stemBadges.innerHTML = "";
+          SOURCE_ORDER.forEach(function (id) {
+            var src = state.sources[id];
+            var btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "stem-badge";
+            btn.innerHTML = '<span class="b-pip"></span><span>' + src.badge + "</span>";
+            btn.title = "Select " + src.name + " (Key " + src.hotkey + ")";
+            btn.addEventListener("click", function () {
+              selectSource(id);
+            });
+            els.stemBadges.appendChild(btn);
+            badgeNodes[id] = btn;
+          });
+        }
+
+        /* Build Source Tap-Pad Matrix (Cluster 1) */
+        var padNodes = {};
+        var padReadoutNodes = {};
+        var padFormatNodes = {};
+        var padMuteNodes = {};
+        var padMeterSegs = {};
+
+        function buildPadMatrix() {
+          els.padMatrix.innerHTML = "";
+          SOURCE_ORDER.forEach(function (id) {
+            var src = state.sources[id];
+            var pad = document.createElement("div");
+            pad.className = "hw-pad";
+            pad.setAttribute("role", "button");
+            pad.setAttribute("tabindex", "0");
+
+            var bottomHtml = "";
+            if (src.kind === "audio") {
+              var segs = "";
+              for (var k = 0; k < 10; k++) segs += '<span class="pad-m-seg"></span>';
+              bottomHtml =
+                '<div class="pad-mini-meter" data-meter="' +
+                id +
+                '">' +
+                segs +
+                "</div>" +
+                '<button type="button" class="pad-mute-btn" data-mute="' +
+                id +
+                '">MUTE</button>';
+            } else {
+              bottomHtml =
+                '<span class="pad-readout" data-readout="' +
+                id +
+                '">0.0 MB/m</span>' +
+                '<span class="pad-format" data-fmt="' +
+                id +
+                '">' +
+                src.codec +
+                "</span>";
+            }
+
+            pad.innerHTML =
+              '<div class="pad-top">' +
+              '<div class="pad-id-group">' +
+              '<div class="pad-code-row">' +
+              '<span class="pad-hotkey">' +
+              src.hotkey +
+              "</span>" +
+              '<span class="pad-name">' +
+              src.name +
+              "</span>" +
+              "</div>" +
+              '<span class="pad-sub">' +
+              src.sub +
+              "</span>" +
+              "</div>" +
+              '<button type="button" class="pad-arm-trigger" data-arm="' +
+              id +
+              '" title="Arm / Disarm ' +
+              src.name +
+              '">' +
+              '<span class="pad-arm-label">ARM</span>' +
+              '<span class="led-pip"></span>' +
+              "</button>" +
+              "</div>" +
+              '<div class="pad-bottom">' +
+              bottomHtml +
+              "</div>";
+
+            // Select source when tapping pad body
+            pad.addEventListener("click", function (e) {
+              if (e.target.closest(".pad-arm-trigger") || e.target.closest(".pad-mute-btn")) return;
+              selectSource(id);
+            });
+            pad.addEventListener("keydown", function (e) {
+              if (e.key === "Enter") selectSource(id);
+            });
+
+            // Corner ARM trigger
+            var armBtn = pad.querySelector(".pad-arm-trigger");
+            armBtn.addEventListener("click", function (e) {
+              e.stopPropagation();
+              toggleArm(id);
+            });
+
+            if (src.kind === "audio") {
+              var muteBtn = pad.querySelector(".pad-mute-btn");
+              muteBtn.addEventListener("click", function (e) {
+                e.stopPropagation();
+                toggleMute(id);
+              });
+              padMuteNodes[id] = muteBtn;
+              padMeterSegs[id] = Array.prototype.slice.call(pad.querySelectorAll(".pad-m-seg"));
+            } else {
+              padReadoutNodes[id] = pad.querySelector("[data-readout]");
+              padFormatNodes[id] = pad.querySelector("[data-fmt]");
+            }
+
+            els.padMatrix.appendChild(pad);
+            padNodes[id] = pad;
+          });
+        }
+
+        /* =========================================================
+     3. 4-DIAL PRECISION SVG ROTARY ENCODER BANK
+     ========================================================= */
+        function getEncoderDefs(src) {
+          if (src.kind === "camera") {
+            return {
+              dials: [
+                {
+                  key: "focus",
+                  label: "FOCUS",
+                  min: 0,
+                  max: 100,
+                  step: 1,
+                  defaultVal: src.id === "camA" ? 68 : 72,
+                  mode: "cyan",
+                  get: function () {
+                    return src.params.focus;
+                  },
+                  set: function (v) {
+                    src.params.focus = Math.round(clamp(v, 0, 100));
+                    src.params.autoMode = false;
+                    state.focusPeakingUntil[src.id] = performance.now() + 900;
+                  },
+                  format: function (v) {
+                    if (src.params.autoMode) return "AF · " + Math.round(v) + "%";
+                    if (v >= 98) return "∞ MAN";
+                    var dist = (0.3 + (v / 100) * 3.2).toFixed(2);
+                    return dist + "m";
+                  },
+                },
+                {
+                  key: "ev",
+                  label: "EXPOSURE EV",
+                  min: -2.0,
+                  max: 2.0,
+                  step: 0.1,
+                  defaultVal: src.id === "camA" ? 0.0 : 0.1,
+                  mode: "bipolar",
+                  get: function () {
+                    return src.params.ev;
+                  },
+                  set: function (v) {
+                    src.params.ev = Math.round(clamp(v, -2.0, 2.0) * 10) / 10;
+                    src.params.autoMode = false;
+                  },
+                  format: function (v) {
+                    return (v > 0 ? "+" : "") + v.toFixed(1) + " EV";
+                  },
+                },
+                {
+                  key: "isoIdx",
+                  label: "ISO",
+                  min: 0,
+                  max: ISO_STEPS.length - 1,
+                  step: 1,
+                  defaultVal: src.id === "camA" ? 2 : 3,
+                  discrete: true,
+                  mode: "amber",
+                  get: function () {
+                    return src.params.isoIdx;
+                  },
+                  set: function (v) {
+                    src.params.isoIdx = Math.round(clamp(v, 0, ISO_STEPS.length - 1));
+                  },
+                  format: function (v) {
+                    return "ISO " + ISO_STEPS[Math.round(v)];
+                  },
+                },
+                {
+                  key: "kelvin",
+                  label: "KELVIN WB",
+                  min: 2800,
+                  max: 8000,
+                  step: 100,
+                  defaultVal: src.id === "camA" ? 5600 : 4800,
+                  mode: "kelvin",
+                  get: function () {
+                    return src.params.kelvin;
+                  },
+                  set: function (v) {
+                    src.params.kelvin = Math.round(clamp(v, 2800, 8000) / 100) * 100;
+                  },
+                  format: function (v) {
+                    return Math.round(v) + "K";
+                  },
+                },
+              ],
+              keys: [
+                {
+                  label: function () {
+                    return src.params.autoMode ? "AUTO" : "MANUAL";
+                  },
+                  activeClass: function () {
+                    return src.params.autoMode ? "active-cyan" : "active-amber";
+                  },
+                  onClick: function () {
+                    src.params.autoMode = !src.params.autoMode;
+                    if (src.params.autoMode) {
+                      src.params.focus = src.id === "camA" ? 68 : 72;
+                      src.params.ev = src.id === "camA" ? 0.0 : 0.1;
+                    }
+                  },
+                },
+                {
+                  label: function () {
+                    return "FLIP H";
+                  },
+                  activeClass: function () {
+                    return src.params.flipH ? "active-cyan" : "";
+                  },
+                  onClick: function () {
+                    src.params.flipH = !src.params.flipH;
+                  },
+                },
+                {
+                  label: function () {
+                    return "FLIP V";
+                  },
+                  activeClass: function () {
+                    return src.params.flipV ? "active-cyan" : "";
+                  },
+                  onClick: function () {
+                    src.params.flipV = !src.params.flipV;
+                  },
+                },
+                {
+                  label: function () {
+                    return src.params.rot === 0 ? "ROT 90°" : "ROT " + src.params.rot + "°";
+                  },
+                  activeClass: function () {
+                    return src.params.rot !== 0 ? "active-cyan" : "";
+                  },
+                  onClick: function () {
+                    src.params.rot = (src.params.rot + 90) % 360;
+                  },
+                },
+              ],
+            };
+          }
+
+          if (src.kind === "screen") {
+            return {
+              dials: [
+                {
+                  key: "fpsIdx",
+                  label: "FPS",
+                  min: 0,
+                  max: FPS_STEPS.length - 1,
+                  step: 1,
+                  defaultVal: 3,
+                  discrete: true,
+                  mode: "cyan",
+                  get: function () {
+                    return src.params.fpsIdx;
+                  },
+                  set: function (v) {
+                    src.params.fpsIdx = Math.round(clamp(v, 0, FPS_STEPS.length - 1));
+                  },
+                  format: function (v) {
+                    return FPS_STEPS[Math.round(v)] + " FPS";
+                  },
+                },
+                {
+                  key: "scale",
+                  label: "SCALE",
+                  min: 100,
+                  max: 200,
+                  step: 2,
+                  defaultVal: 100,
+                  mode: "cyan",
+                  get: function () {
+                    return src.params.scale;
+                  },
+                  set: function (v) {
+                    src.params.scale = Math.round(clamp(v, 100, 200));
+                  },
+                  format: function (v) {
+                    return Math.round(v) + "%";
+                  },
+                },
+                {
+                  key: "cursor",
+                  label: "CURSOR",
+                  min: 0,
+                  max: 100,
+                  step: 2,
+                  defaultVal: 65,
+                  mode: "cyan",
+                  get: function () {
+                    return src.params.cursor;
+                  },
+                  set: function (v) {
+                    src.params.cursor = Math.round(clamp(v, 0, 100));
+                  },
+                  format: function (v) {
+                    return v === 0 ? "RAW" : Math.round(v) + "% HALO";
+                  },
+                },
+                {
+                  key: "audioMix",
+                  label: "AUDIO MIX",
+                  min: 0,
+                  max: 100,
+                  step: 2,
+                  defaultVal: 80,
+                  mode: "emerald",
+                  get: function () {
+                    return src.params.audioMix;
+                  },
+                  set: function (v) {
+                    src.params.audioMix = Math.round(clamp(v, 0, 100));
+                  },
+                  format: function (v) {
+                    return Math.round(v) + "%";
+                  },
+                },
+              ],
+              keys: [
+                {
+                  label: function () {
+                    return "SPLIT AUD";
+                  },
+                  activeClass: function () {
+                    return src.params.splitAud ? "active-emerald" : "";
+                  },
+                  onClick: function () {
+                    src.params.splitAud = !src.params.splitAud;
+                  },
+                },
+                {
+                  label: function () {
+                    return "DETAIL";
+                  },
+                  activeClass: function () {
+                    return src.params.detail ? "active-cyan" : "";
+                  },
+                  onClick: function () {
+                    src.params.detail = !src.params.detail;
+                  },
+                },
+                {
+                  label: function () {
+                    return "FLIP H";
+                  },
+                  activeClass: function () {
+                    return src.params.flipH ? "active-cyan" : "";
+                  },
+                  onClick: function () {
+                    src.params.flipH = !src.params.flipH;
+                  },
+                },
+                {
+                  label: function () {
+                    return src.params.rot === 0 ? "ROT 90°" : "ROT " + src.params.rot + "°";
+                  },
+                  activeClass: function () {
+                    return src.params.rot !== 0 ? "active-cyan" : "";
+                  },
+                  onClick: function () {
+                    src.params.rot = (src.params.rot + 90) % 360;
+                  },
+                },
+              ],
+            };
+          }
+
+          // Audio Source (MIC 1, MIC 2, SYS OUT)
+          return {
+            dials: [
+              {
+                key: "gain",
+                label: "GAIN dB",
+                min: -24,
+                max: 18,
+                step: 0.5,
+                defaultVal: src.id === "mic1" ? 2.0 : src.id === "mic2" ? -3.0 : 0.0,
+                mode: "gain",
+                get: function () {
+                  return src.params.gain;
+                },
+                set: function (v) {
+                  src.params.gain = Math.round(clamp(v, -24, 18) * 2) / 2;
+                },
+                format: function (v) {
+                  return (v > 0 ? "+" : "") + v.toFixed(1) + " dB";
+                },
+              },
+              {
+                key: "hpfGate",
+                label: "HPF / GATE",
+                min: 0,
+                max: 240,
+                step: 5,
+                defaultVal: src.id === "mic1" ? 80 : src.id === "mic2" ? 100 : 0,
+                mode: "cyan",
+                get: function () {
+                  return src.params.hpfGate;
+                },
+                set: function (v) {
+                  src.params.hpfGate = Math.round(clamp(v, 0, 240) / 5) * 5;
+                },
+                format: function (v) {
+                  return v <= 0 ? "OFF" : Math.round(v) + " Hz";
+                },
+              },
+              {
+                key: "monitor",
+                label: "MONITOR",
+                min: 0,
+                max: 100,
+                step: 2,
+                defaultVal: src.id === "sysOut" ? 90 : src.id === "mic1" ? 75 : 35,
+                mode: "emerald",
+                get: function () {
+                  return src.params.monitor;
+                },
+                set: function (v) {
+                  src.params.monitor = Math.round(clamp(v, 0, 100));
+                },
+                format: function (v) {
+                  return Math.round(v) + "%";
+                },
+              },
+              {
+                key: "formatIdx",
+                label: "FORMAT",
+                min: 0,
+                max: AUDIO_FORMATS.length - 1,
+                step: 1,
+                defaultVal: 0,
+                discrete: true,
+                mode: "cyan",
+                get: function () {
+                  return src.params.formatIdx;
+                },
+                set: function (v) {
+                  src.params.formatIdx = Math.round(clamp(v, 0, AUDIO_FORMATS.length - 1));
+                  var fmt = AUDIO_FORMATS[src.params.formatIdx];
+                  src.codec = fmt.label;
+                  src.filename = src.id === "mic1" ? "mic-1." + fmt.ext : src.id === "mic2" ? "mic-2." + fmt.ext : "sys-out." + fmt.ext;
+                },
+                format: function (v) {
+                  return AUDIO_FORMATS[Math.round(v)].label;
+                },
+              },
+            ],
+            keys: [
+              {
+                label: function () {
+                  return "NR";
+                },
+                activeClass: function () {
+                  return src.params.nr ? "active-cyan" : "";
+                },
+                onClick: function () {
+                  src.params.nr = !src.params.nr;
+                },
+              },
+              {
+                label: function () {
+                  return "AEC";
+                },
+                activeClass: function () {
+                  return src.params.aec ? "active-cyan" : "";
+                },
+                onClick: function () {
+                  src.params.aec = !src.params.aec;
+                },
+              },
+              {
+                label: function () {
+                  return "AGC";
+                },
+                activeClass: function () {
+                  return src.params.agc ? "active-emerald" : "";
+                },
+                onClick: function () {
+                  src.params.agc = !src.params.agc;
+                },
+              },
+              {
+                label: function () {
+                  return src.muted ? "MUTED" : "MUTE";
+                },
+                activeClass: function () {
+                  return src.muted ? "active-red" : "";
+                },
+                onClick: function () {
+                  toggleMute(src.id);
+                },
+              },
+            ],
+          };
+        }
+
+        /* Create 4 reusable SVG rotary encoder DOM instances */
+        var TICK_COUNT = 25;
+        var dialSlots = [];
+        var fnKeyNodes = [];
+
+        function buildEncoderBankShell() {
+          els.dialsRow.innerHTML = "";
+          els.fnKeysRow.innerHTML = "";
+          dialSlots = [];
+          fnKeyNodes = [];
+
+          for (var i = 0; i < 4; i++) {
+            var unit = document.createElement("div");
+            unit.className = "dial-unit";
+
+            // Build 25 LED ring ticks around 270 deg (-135 to +135)
+            var ticksSvg = "";
+            for (var t = 0; t < TICK_COUNT; t++) {
+              var frac = t / (TICK_COUNT - 1);
+              var deg = -135 + frac * 270;
+              var rad = ((deg - 90) * Math.PI) / 180;
+              var r1 = 48.5;
+              var r2 = t % 6 === 0 ? 56.5 : 54.5;
+              var x1 = (60 + Math.cos(rad) * r1).toFixed(2);
+              var y1 = (60 + Math.sin(rad) * r1).toFixed(2);
+              var x2 = (60 + Math.cos(rad) * r2).toFixed(2);
+              var y2 = (60 + Math.sin(rad) * r2).toFixed(2);
+              ticksSvg +=
+                '<line class="dial-tick" data-ti="' +
+                t +
+                '" x1="' +
+                x1 +
+                '" y1="' +
+                y1 +
+                '" x2="' +
+                x2 +
+                '" y2="' +
+                y2 +
+                '" stroke="#282B33" stroke-width="2.4" stroke-linecap="round"/>';
+            }
+
+            // Knurled grip micro-notches on machined metal cap
+            var knurlSvg = "";
+            for (var k = 0; k < 24; k++) {
+              var kRad = (k * 15 * Math.PI) / 180;
+              var kx1 = (60 + Math.cos(kRad) * 34.5).toFixed(2);
+              var ky1 = (60 + Math.sin(kRad) * 34.5).toFixed(2);
+              var kx2 = (60 + Math.cos(kRad) * 37.5).toFixed(2);
+              var ky2 = (60 + Math.sin(kRad) * 37.5).toFixed(2);
+              knurlSvg += '<line x1="' + kx1 + '" y1="' + ky1 + '" x2="' + kx2 + '" y2="' + ky2 + '" stroke="rgba(255,255,255,0.09)" stroke-width="1"/>';
+            }
+
+            var gradId = "knobGrad" + i;
+            var capId = "capGrad" + i;
+
+            unit.innerHTML =
+              '<div class="dial-svg-wrap" data-dial-idx="' +
+              i +
+              '">' +
+              '<svg class="dial-svg" viewBox="0 0 120 120" aria-hidden="true">' +
+              "<defs>" +
+              '<radialGradient id="' +
+              gradId +
+              '" cx="38%" cy="30%" r="72%">' +
+              '<stop offset="0%" stop-color="#3A3E48"/>' +
+              '<stop offset="58%" stop-color="#22252C"/>' +
+              '<stop offset="100%" stop-color="#14161B"/>' +
+              "</radialGradient>" +
+              '<radialGradient id="' +
+              capId +
+              '" cx="42%" cy="34%" r="68%">' +
+              '<stop offset="0%" stop-color="#2E323B"/>' +
+              '<stop offset="100%" stop-color="#1B1D22"/>' +
+              "</radialGradient>" +
+              "</defs>" +
+              /* Recessed well shadow ring */
+              '<circle cx="60" cy="60" r="44" fill="#0E1014" stroke="rgba(255,255,255,0.05)" stroke-width="1"/>' +
+              /* LED ticks ring */
+              '<g class="dial-ticks">' +
+              ticksSvg +
+              "</g>" +
+              /* Rotating Machined Knob */
+              '<g class="dial-knob-group">' +
+              '<circle cx="60" cy="61.5" r="39" fill="rgba(0,0,0,0.62)"/>' +
+              '<circle cx="60" cy="60" r="38.5" fill="url(#' +
+              gradId +
+              ')" stroke="#0C0D10" stroke-width="1.4"/>' +
+              knurlSvg +
+              '<circle cx="60" cy="60" r="32" fill="url(#' +
+              capId +
+              ')" stroke="rgba(255,255,255,0.09)" stroke-width="1"/>' +
+              '<circle cx="60" cy="60" r="24" fill="none" stroke="rgba(0,0,0,0.35)" stroke-width="0.9"/>' +
+              /* Glowing precision indicator needle */
+              '<line class="dial-pointer" x1="60" y1="30" x2="60" y2="43" stroke="#32ADE6" stroke-width="3" stroke-linecap="round"/>' +
+              "</g>" +
+              "</svg>" +
+              "</div>" +
+              '<div class="dial-oled">—</div>' +
+              '<div class="dial-label">—</div>';
+
+            els.dialsRow.appendChild(unit);
+
+            var slot = {
+              index: i,
+              unit: unit,
+              wrap: unit.querySelector(".dial-svg-wrap"),
+              knob: unit.querySelector(".dial-knob-group"),
+              pointer: unit.querySelector(".dial-pointer"),
+              ticks: Array.prototype.slice.call(unit.querySelectorAll(".dial-tick")),
+              oled: unit.querySelector(".dial-oled"),
+              label: unit.querySelector(".dial-label"),
+            };
+            attachDialInteractions(slot);
+            dialSlots.push(slot);
+
+            // Matching Hardware Function Key directly underneath
+            var fnBtn = document.createElement("button");
+            fnBtn.type = "button";
+            fnBtn.className = "hw-fn-key";
+            fnBtn.innerHTML = '<span class="fn-led-bar"></span><span class="fn-key-text">—</span>';
+            (function (idx) {
+              fnBtn.addEventListener("click", function () {
+                var defs = getEncoderDefs(state.sources[state.selectedId]);
+                defs.keys[idx].onClick();
+                syncAllUI();
+              });
+            })(i);
+            els.fnKeysRow.appendChild(fnBtn);
+            fnKeyNodes.push(fnBtn);
+          }
+        }
+
+        function attachDialInteractions(slot) {
+          var dragging = false;
+          var startY = 0;
+          var startNorm = 0;
+
+          slot.wrap.addEventListener("pointerdown", function (e) {
+            if (e.button !== 0) return;
+            e.preventDefault();
+            slot.wrap.setPointerCapture(e.pointerId);
+            dragging = true;
+            startY = e.clientY;
+            var def = getEncoderDefs(state.sources[state.selectedId]).dials[slot.index];
+            var cur = def.get();
+            startNorm = (cur - def.min) / (def.max - def.min);
+            slot.unit.classList.add("dragging");
+          });
+
+          slot.wrap.addEventListener("pointermove", function (e) {
+            if (!dragging) return;
+            var def = getEncoderDefs(state.sources[state.selectedId]).dials[slot.index];
+            var sensitivity = e.shiftKey ? 420 : def.discrete ? 135 : 175;
+            var delta = (startY - e.clientY) / sensitivity;
+            var nextNorm = clamp(startNorm + delta, 0, 1);
+            var nextVal = def.min + nextNorm * (def.max - def.min);
+            def.set(nextVal);
+            renderEncoderBank();
+            updateDynamicReadouts();
+          });
+
+          function endDrag(e) {
+            if (!dragging) return;
+            dragging = false;
+            slot.unit.classList.remove("dragging");
+            try {
+              slot.wrap.releasePointerCapture(e.pointerId);
+            } catch (_) {}
+          }
+          slot.wrap.addEventListener("pointerup", endDrag);
+          slot.wrap.addEventListener("pointercancel", endDrag);
+
+          // Smooth mouse-wheel turning
+          slot.wrap.addEventListener(
+            "wheel",
+            function (e) {
+              e.preventDefault();
+              var def = getEncoderDefs(state.sources[state.selectedId]).dials[slot.index];
+              var dir = e.deltaY < 0 ? 1 : -1;
+              var step = e.shiftKey ? def.step * 0.5 : def.step;
+              if (def.discrete) step = 1;
+              def.set(def.get() + dir * step);
+              renderEncoderBank();
+              updateDynamicReadouts();
+            },
+            { passive: false },
+          );
+
+          // Double-click resets that single dial to smart default
+          slot.wrap.addEventListener("dblclick", function () {
+            var def = getEncoderDefs(state.sources[state.selectedId]).dials[slot.index];
+            def.set(def.defaultVal);
+            renderEncoderBank();
+            updateDynamicReadouts();
+            showToast(def.label + " RESET → " + def.format(def.get()));
+          });
+        }
+
+        function getTickColor(mode, frac, norm) {
+          if (mode === "kelvin") {
+            if (frac < 0.35) return "#FFAE42";
+            if (frac < 0.65) return "#ECEEF2";
+            return "#5CC8FF";
+          }
+          if (mode === "gain") {
+            if (frac > 0.82) return "#FF3B30";
+            if (frac > 0.62) return "#FFCC00";
+            return "#30D158";
+          }
+          if (mode === "emerald") return "#30D158";
+          if (mode === "amber") return frac > 0.72 ? "#FFCC00" : "#32ADE6";
+          return "#32ADE6";
+        }
+
+        function renderEncoderBank() {
+          var src = state.sources[state.selectedId];
+          var defs = getEncoderDefs(src);
+          els.encoderTargetTag.textContent = src.name + " · " + src.sub;
+
+          for (var i = 0; i < 4; i++) {
+            var def = defs.dials[i];
+            var slot = dialSlots[i];
+            var val = def.get();
+            var norm = clamp((val - def.min) / (def.max - def.min), 0, 1);
+            var angle = -135 + norm * 270;
+
+            slot.knob.setAttribute("transform", "rotate(" + angle.toFixed(1) + " 60 60)");
+            slot.oled.textContent = def.format(val);
+            slot.label.textContent = def.label;
+
+            var pointerColor = getTickColor(def.mode, norm, norm);
+            slot.pointer.setAttribute("stroke", pointerColor);
+
+            var centerIdx = Math.floor((TICK_COUNT - 1) / 2);
+            var activeIdx = Math.round(norm * (TICK_COUNT - 1));
+
+            for (var t = 0; t < TICK_COUNT; t++) {
+              var tickEl = slot.ticks[t];
+              var lit = false;
+              if (def.mode === "bipolar") {
+                if (activeIdx >= centerIdx) {
+                  lit = t >= centerIdx && t <= activeIdx;
+                } else {
+                  lit = t <= centerIdx && t >= activeIdx;
+                }
+              } else {
+                lit = t <= activeIdx;
+              }
+              if (lit) {
+                var col = getTickColor(def.mode, t / (TICK_COUNT - 1), norm);
+                tickEl.setAttribute("stroke", col);
+              } else {
+                tickEl.setAttribute("stroke", "#262A32");
+              }
+            }
+
+            // Render matching hardware function key
+            var kDef = defs.keys[i];
+            var kBtn = fnKeyNodes[i];
+            kBtn.className = "hw-fn-key " + kDef.activeClass();
+            kBtn.querySelector(".fn-key-text").textContent = kDef.label();
+          }
+        }
+
+        /* =========================================================
+     4. CORE ACTIONS (SELECT, ARM, MUTE, REC, PAUSE, SNAP)
+     ========================================================= */
+        function selectSource(id) {
+          if (!state.sources[id]) return;
+          state.selectedId = id;
+          if (state.sources[id].kind !== "audio") {
+            state.lastVideoId = id;
+          }
+          syncAllUI();
+        }
+
+        function toggleArm(id) {
+          var src = state.sources[id];
+          if (!src) return;
+          src.armed = !src.armed;
+          syncAllUI();
+        }
+
+        function toggleMute(id) {
+          var src = state.sources[id];
+          if (!src || src.kind !== "audio") return;
+          src.muted = !src.muted;
+          syncAllUI();
+        }
+
+        function resetSelectedSource() {
+          var fresh = createDefaultSources()[state.selectedId];
+          state.sources[state.selectedId].params = fresh.params;
+          state.sources[state.selectedId].codec = fresh.codec;
+          state.sources[state.selectedId].filename = fresh.filename;
+          if (state.sources[state.selectedId].kind === "audio") {
+            state.sources[state.selectedId].muted = false;
+          }
+          syncAllUI();
+          showToast(state.sources[state.selectedId].name + " RESTORED TO SMART DEFAULTS");
+        }
+
+        function toggleArmAll() {
+          var armedCount = countArmed();
+          var targetArm = armedCount < SOURCE_ORDER.length;
+          SOURCE_ORDER.forEach(function (id) {
+            state.sources[id].armed = targetArm;
+          });
+          syncAllUI();
+          showToast(targetArm ? "ALL 6 PARALLEL SOURCES ARMED" : "ALL SOURCES DISARMED");
+        }
+
+        function countArmed() {
+          var n = 0;
+          SOURCE_ORDER.forEach(function (id) {
+            if (state.sources[id].armed) n++;
+          });
+          return n;
+        }
+
+        function toggleRecParallel() {
+          if (state.transport === "standby") {
+            var armedCount = countArmed();
+            if (armedCount === 0) {
+              els.armAllBtn.classList.add("warn-flash");
+              setTimeout(function () {
+                els.armAllBtn.classList.remove("warn-flash");
+              }, 550);
+              showToast("ARM AT LEAST ONE SOURCE TO RECORD");
+              return;
+            }
+            // Start fresh parallel recording
+            state.transport = "recording";
+            state.recElapsedMs = 0;
+            SOURCE_ORDER.forEach(function (id) {
+              state.sources[id].recordedMb = 0;
+            });
+            els.stemReadoutStrip.classList.remove("open");
+            syncAllUI();
+            showToast("PARALLEL REC STARTED · " + armedCount + " INDEPENDENT STEMS");
+          } else {
+            // Stop recording and commit stems
+            finalizeTake();
+          }
+        }
+
+        function togglePause() {
+          if (state.transport === "recording") {
+            state.transport = "paused";
+            syncAllUI();
+            showToast("RECORDING PAUSED");
+          } else if (state.transport === "paused") {
+            state.transport = "recording";
+            syncAllUI();
+            showToast("RECORDING RESUMED");
+          }
+        }
+
+        function finalizeTake() {
+          state.takeNumber += 1;
+          var tc = formatSMPTE(state.recElapsedMs);
+          var files = [];
+          var totalMb = 0;
+
+          SOURCE_ORDER.forEach(function (id) {
+            var s = state.sources[id];
+            if (s.armed || s.recordedMb > 0.01) {
+              var mb = Math.max(0.12, s.recordedMb);
+              totalMb += mb;
+              files.push({
+                id: s.id,
+                name: s.filename,
+                codec: s.codec,
+                kind: s.kind,
+                mb: mb,
+              });
+            }
+          });
+
+          state.lastTake = {
+            number: state.takeNumber,
+            tc: tc,
+            totalMb: totalMb,
+            files: files,
+          };
+
+          state.transport = "standby";
+          syncAllUI();
+          renderStemReadout();
+          els.stemReadoutStrip.classList.add("open");
+          showToast("TAKE #" + pad2(state.takeNumber) + " SAVED · " + files.length + " PARALLEL STEMS");
+        }
+
+        function snapStill() {
+          var targetId = state.sources[state.selectedId].kind !== "audio" ? state.selectedId : state.lastVideoId;
+          var canvas = document.getElementById("canvas-" + targetId);
+          if (!canvas) return;
+
+          // Trigger optical shutter strobe
+          var flashEl = document.getElementById("flash-" + targetId);
+          flashEl.classList.remove("flash");
+          void flashEl.offsetWidth;
+          flashEl.classList.add("flash");
+
+          els.snapStillBtn.classList.add("snap-flash");
+          setTimeout(function () {
+            els.snapStillBtn.classList.remove("snap-flash");
+          }, 220);
+
+          var idx = state.stills.length + 1;
+          var src = state.sources[targetId];
+          var fileBase = src.id === "camA" ? "cam-a" : src.id === "camB" ? "cam-b" : "screen";
+          var filename = fileBase + "-still-" + pad3(idx) + ".png";
+          var dataUrl = canvas.toDataURL("image/png");
+
+          state.stills.unshift({
+            filename: filename,
+            sourceName: src.name,
+            tc: formatSMPTE(state.recElapsedMs),
+            dataUrl: dataUrl,
+          });
+
+          // Tile confirmation chip
+          var toastEl = document.getElementById("toast-" + targetId);
+          toastEl.textContent = "STILL · " + filename.toUpperCase();
+          toastEl.classList.add("show");
+          clearTimeout(toastEl._t);
+          toastEl._t = setTimeout(function () {
+            toastEl.classList.remove("show");
+          }, 1400);
+
+          updateStillPill();
+          if (els.stemReadoutStrip.classList.contains("open")) {
+            renderStemReadout();
+          }
+        }
+
+        function updateStillPill() {
+          var count = state.stills.length;
+          if (count === 0) {
+            els.stillPill.classList.add("empty");
+            els.stillPill.innerHTML = '<span id="stillPillLabel">0 STILLS</span>';
+            return;
+          }
+          var latest = state.stills[0];
+          els.stillPill.classList.remove("empty");
+          els.stillPill.innerHTML =
+            '<img src="' + latest.dataUrl + '" alt="Latest still">' + "<span>" + count + (count === 1 ? " STILL" : " STILLS") + "</span>";
+        }
+
+        function renderStemReadout() {
+          var take = state.lastTake;
+          if (take) {
+            els.takeTitle.textContent = "TAKE #" + pad2(take.number) + " · " + take.files.length + " PARALLEL STEMS RECORDED";
+            els.takeMeta.textContent = take.tc + " · " + take.totalMb.toFixed(1) + " MB TOTAL";
+            els.stemFileList.innerHTML = "";
+            take.files.forEach(function (f) {
+              var chip = document.createElement("div");
+              chip.className = "stem-file-chip" + (f.kind === "audio" ? " audio-chip" : "");
+              chip.innerHTML =
+                "<span>" +
+                f.name +
+                "</span>" +
+                '<span class="stem-file-size">' +
+                f.mb.toFixed(2) +
+                " MB</span>" +
+                '<span class="stem-file-codec">' +
+                f.codec +
+                "</span>";
+              chip.title = "Select " + f.name + " source";
+              chip.addEventListener("click", function () {
+                selectSource(f.id);
+                showToast("SELECTED " + f.name.toUpperCase() + " (" + f.mb.toFixed(2) + " MB)");
+              });
+              els.stemFileList.appendChild(chip);
+            });
+          } else {
+            els.takeTitle.textContent = "CAPTURED STILL FRAMES";
+            els.takeMeta.textContent = state.stills.length + " PNG FILES";
+            els.stemFileList.innerHTML =
+              '<span style="font-family:var(--font-mono);font-size:10px;color:var(--silver);">Press SPACE or REC PARALLEL to record independent media stems.</span>';
+          }
+
+          if (state.stills.length > 0) {
+            els.stemStillsRail.style.display = "flex";
+            els.stemStillsRail.innerHTML = "";
+            state.stills.slice(0, 6).forEach(function (st, idx) {
+              var item = document.createElement("div");
+              item.className = "stem-still-thumb";
+              item.title = st.filename + " (" + st.tc + ")";
+              item.innerHTML = '<img src="' + st.dataUrl + '" alt="' + st.filename + '"><span>' + st.sourceName + "</span>";
+              item.addEventListener("click", function () {
+                openLightbox(idx);
+              });
+              els.stemStillsRail.appendChild(item);
+            });
+          } else {
+            els.stemStillsRail.style.display = "none";
+          }
+        }
+
+        function openLightbox(idx) {
+          if (state.stills.length === 0) return;
+          state.activeLightboxIdx = clamp(idx, 0, state.stills.length - 1);
+          var st = state.stills[state.activeLightboxIdx];
+          els.lightboxTitle.textContent = st.filename.toUpperCase() + " · " + st.sourceName + " · TC " + st.tc;
+          els.lightboxImg.src = st.dataUrl;
+          els.lightboxDownload.href = st.dataUrl;
+          els.lightboxDownload.download = st.filename;
+
+          els.lightboxThumbs.innerHTML = "";
+          state.stills.forEach(function (item, i) {
+            var th = document.createElement("div");
+            th.className = "stem-still-thumb";
+            if (i === state.activeLightboxIdx) th.style.borderColor = "#32ADE6";
+            th.innerHTML = '<img src="' + item.dataUrl + '" alt="' + item.filename + '"><span>' + (state.stills.length - i) + "</span>";
+            th.addEventListener("click", function () {
+              openLightbox(i);
+            });
+            els.lightboxThumbs.appendChild(th);
+          });
+
+          els.stillLightbox.classList.add("open");
+        }
+
+        /* =========================================================
+     5. UI SYNCHRONIZATION
+     ========================================================= */
+        function syncAllUI() {
+          els.shell.setAttribute("data-transport", state.transport);
+          els.transportPill.textContent = state.transport === "recording" ? "ON AIR · REC" : state.transport === "paused" ? "PAUSED" : "STANDBY";
+
+          // Multiviewer tiles
+          ["screen", "camA", "camB"].forEach(function (id) {
+            var tile = document.getElementById("tile-" + id);
+            tile.setAttribute("data-state", getSourceDisplayState(state.sources[id]));
+            tile.classList.toggle("selected", state.selectedId === id);
+          });
+
+          // Top stem badges & Source Matrix Pads
+          SOURCE_ORDER.forEach(function (id) {
+            var src = state.sources[id];
+            var dispState = getSourceDisplayState(src);
+
+            var badge = badgeNodes[id];
+            badge.className =
+              "stem-badge" + (dispState !== "disarmed" ? " " + dispState : "") + (src.muted ? " muted" : "") + (state.selectedId === id ? " selected" : "");
+
+            var pad = padNodes[id];
+            pad.setAttribute("data-state", dispState);
+            pad.classList.toggle("selected", state.selectedId === id);
+
+            if (src.kind === "audio") {
+              var mBtn = padMuteNodes[id];
+              mBtn.classList.toggle("muted", !!src.muted);
+              mBtn.textContent = src.muted ? "MUTED" : "MUTE";
+            }
+          });
+
+          // Master Transport buttons
+          var armedCount = countArmed();
+          var isRec = state.transport !== "standby";
+          els.recParallelBtn.classList.toggle("is-recording", state.transport === "recording");
+          els.recParallelBtn.classList.toggle("is-paused", state.transport === "paused");
+          els.recBtnTitle.textContent = isRec ? "STOP REC" : "REC PARALLEL";
+
+          document.getElementById("mvLabel-mic1").classList.toggle("is-muted", !!state.sources.mic1.muted);
+          document.getElementById("mvLabel-mic2").classList.toggle("is-muted", !!state.sources.mic2.muted);
+          document.getElementById("mvLabel-sys").classList.toggle("is-muted", !!state.sources.sysOut.muted);
+          els.recBtnSub.textContent = isRec
+            ? state.transport === "paused"
+              ? "PAUSED · CLICK TO COMMIT"
+              : armedCount + " STEMS WRITING · [SPACE]"
+            : armedCount + " STEMS ARMED · [SPACE]";
+
+          els.pauseBtn.disabled = !isRec;
+          els.pauseBtn.classList.toggle("is-paused", state.transport === "paused");
+          els.pauseBtnLabel.textContent = state.transport === "paused" ? "▶ RESUME" : "❚❚ PAUSE";
+
+          var snapTarget = state.sources[state.selectedId].kind !== "audio" ? state.sources[state.selectedId].name : state.sources[state.lastVideoId].name;
+          els.snapBtnHint.textContent = snapTarget + " · [P]";
+
+          els.armAllBtn.classList.toggle("all-armed", armedCount === SOURCE_ORDER.length);
+          els.armCountHint.textContent = armedCount + "/6";
+
+          var hasTakeOrStills = !!state.lastTake || state.stills.length > 0;
+          els.stemsToggleBtn.disabled = !hasTakeOrStills;
+          els.stemsToggleBtn.classList.toggle("has-take", hasTakeOrStills);
+          els.stemsBtnCount.textContent = state.lastTake ? "T#" + pad2(state.lastTake.number) : state.stills.length ? state.stills.length + " IMG" : "—";
+
+          renderEncoderBank();
+          updateDynamicReadouts();
+        }
+
+        function updateDynamicReadouts() {
+          var rate = getTotalArmedMbPerMin();
+          els.diskRateVal.textContent = rate.toFixed(1) + " MB/min";
+
+          if (state.transport !== "standby") {
+            var totalSessMb = 0;
+            SOURCE_ORDER.forEach(function (id) {
+              totalSessMb += state.sources[id].recordedMb;
+            });
+            els.sessionMbVal.style.display = "inline";
+            els.sessionMbVal.textContent = "· " + totalSessMb.toFixed(1) + " MB";
+          } else {
+            els.sessionMbVal.style.display = "none";
+          }
+
+          // Video pad readouts & Multiviewer lower-third live tags
+          ["camA", "camB", "screen"].forEach(function (id) {
+            var s = state.sources[id];
+            var mbm = getSourceMbPerMin(s);
+            if (state.transport !== "standby" && s.armed) {
+              padReadoutNodes[id].textContent = s.recordedMb.toFixed(1) + " MB";
+            } else {
+              padReadoutNodes[id].textContent = mbm.toFixed(1) + " MB/m";
+            }
+            if (id === "screen") {
+              var fps = FPS_STEPS[s.params.fpsIdx];
+              padFormatNodes[id].textContent = "1440p" + fps;
+              document.getElementById("spec-screen").textContent = "1440p" + fps + " · " + (s.params.detail ? "4:4:4" : "VP9");
+              var tags = [s.params.scale + "%"];
+              if (s.params.splitAud) tags.push("SPLIT");
+              if (s.params.flipH) tags.push("H-FLIP");
+              if (s.params.rot) tags.push(s.params.rot + "°");
+              document.getElementById("params-screen").textContent = tags.join(" · ");
+            } else {
+              var iso = ISO_STEPS[s.params.isoIdx];
+              var evStr = (s.params.ev > 0 ? "+" : "") + s.params.ev.toFixed(1);
+              var cTags = ["EV " + evStr, "ISO " + iso, s.params.kelvin + "K"];
+              if (s.params.flipH) cTags.push("H");
+              if (s.params.flipV) cTags.push("V");
+              if (s.params.rot) cTags.push(s.params.rot + "°");
+              document.getElementById("params-" + id).textContent = cTags.join(" · ");
+            }
+          });
+        }
+
+        /* =========================================================
+     6. PROCEDURAL AUDIO METERING ENGINE (ZERO getUserMedia)
+     ========================================================= */
+        var audioState = {
+          mic1: { db: -60, smooth: -60, peak: -60, peakHold: 0 },
+          mic2: { db: -60, smooth: -60, peak: -60, peakHold: 0 },
+          sysL: { db: -60, smooth: -60, peak: -60, peakHold: 0 },
+          sysR: { db: -60, smooth: -60, peak: -60, peakHold: 0 },
+          busMic: { smooth: -60, peak: -60, peakHold: 0 },
+          busSys: { smooth: -60, peak: -60, peakHold: 0 },
+          speechEnv: 0,
+        };
+
+        function dbToNorm(db) {
+          return clamp((db + 54) / 54, 0, 1);
+        }
+
+        function updateAudioEngine(tSec, dtSec) {
+          // Organic presenter speech envelope for MIC 1
+          var phraseGate = Math.sin(tSec * 0.72) + 0.45 * Math.sin(tSec * 1.63 + 1.1);
+          var speaking = phraseGate > -0.15;
+          var syllables = 0.5 + 0.5 * Math.sin(tSec * 13.5 + Math.sin(tSec * 4.1) * 2.2);
+          var accent = 0.5 + 0.5 * Math.sin(tSec * 5.7 + 0.6);
+          var mic1RawDb = speaking ? -24 + syllables * 12.5 + accent * 4.8 + (Math.random() - 0.5) * 2.2 : -49 + Math.random() * 2.8;
+          audioState.speechEnv = speaking ? 0.35 + syllables * 0.65 : 0.04;
+
+          // Overhead room/desk mic (mostly quiet floor + occasional crisp tactile taps)
+          var tapPulse = Math.pow(Math.max(0, Math.sin(tSec * 1.9 + 0.4)), 22);
+          var mic2RawDb = -46 + tapPulse * 27 + Math.random() * 2.6;
+
+          // Program System Audio stereo bed (smooth synth/UI swell with L/R stereo width)
+          var beat = 0.5 + 0.5 * Math.sin(tSec * 3.8);
+          var swell = 0.5 + 0.5 * Math.sin(tSec * 0.85 + 2.0);
+          var sysBase = -21 + beat * 8.5 + swell * 5.2;
+          var sysLRawDb = sysBase + Math.sin(tSec * 6.2) * 2.4 + (Math.random() - 0.5) * 1.4;
+          var sysRRawDb = sysBase + Math.cos(tSec * 5.9 + 0.5) * 2.4 + (Math.random() - 0.5) * 1.4;
+
+          function processChannel(rawDb, src) {
+            if (src.muted) return -60;
+            var db = rawDb;
+            // NR & HPF/Gate reduce low noise floor
+            if (src.params.nr && db < -36) db -= 8.5;
+            if (src.params.hpfGate > 0) {
+              var gateThresh = -46 + (src.params.hpfGate / 240) * 16;
+              if (db < gateThresh) db = -57 + (db - gateThresh) * 0.15;
+            }
+            // Gain dB
+            db += src.params.gain;
+            // AGC soft leveling toward -12 dB
+            if (src.params.agc && db > -34) {
+              db = -12 + (db + 12) * 0.42;
+            }
+            return clamp(db, -60, 0.5);
+          }
+
+          var m1 = processChannel(mic1RawDb, state.sources.mic1);
+          var m2 = processChannel(mic2RawDb, state.sources.mic2);
+          var mixScale = state.sources.screen.params.audioMix / 100;
+          var mixOffset = mixScale < 0.01 ? -60 : 20 * Math.log10(Math.max(0.05, mixScale));
+          var sL = processChannel(sysLRawDb, state.sources.sysOut) + mixOffset * 0.35;
+          var sR = processChannel(sysRRawDb, state.sources.sysOut) + mixOffset * 0.35;
+
+          stepMeterBallistics(audioState.mic1, m1, dtSec);
+          stepMeterBallistics(audioState.mic2, m2, dtSec);
+          stepMeterBallistics(audioState.sysL, sL, dtSec);
+          stepMeterBallistics(audioState.sysR, sR, dtSec);
+
+          var busMicTarget = Math.max(m1, m2);
+          var busSysTarget = Math.max(sL, sR);
+          stepMeterBallistics(audioState.busMic, busMicTarget, dtSec);
+          stepMeterBallistics(audioState.busSys, busSysTarget, dtSec);
+
+          // Update Multiviewer Right-Margin Embedded Audio Meters
+          setEdgeBar("mvMeter-mic1", "mvPeak-mic1", audioState.mic1);
+          setEdgeBar("mvMeter-mic2", "mvPeak-mic2", audioState.mic2);
+          setEdgeBar("mvMeter-sys-l", "mvPeak-sys-l", audioState.sysL);
+          setEdgeBar("mvMeter-sys-r", "mvPeak-sys-r", audioState.sysR);
+
+          // Update Pad Mini-Meters (10 LEDs)
+          setPadMiniMeter("mic1", audioState.mic1.smooth);
+          setPadMiniMeter("mic2", audioState.mic2.smooth);
+          setPadMiniMeter("sysOut", Math.max(audioState.sysL.smooth, audioState.sysR.smooth));
+
+          // Update Dual 24-Segment Master Bus Bargraphs
+          setBus24Meter(busMicSegs, els.busDbMic, audioState.busMic);
+          setBus24Meter(busSysSegs, els.busDbSys, audioState.busSys);
+        }
+
+        function stepMeterBallistics(m, targetDb, dtSec) {
+          m.db = targetDb;
+          // Fast attack, smooth broadcast PPM release
+          if (targetDb > m.smooth) {
+            m.smooth += (targetDb - m.smooth) * Math.min(1, dtSec * 28);
+          } else {
+            m.smooth += (targetDb - m.smooth) * Math.min(1, dtSec * 7.5);
+          }
+          if (m.smooth >= m.peak) {
+            m.peak = m.smooth;
+            m.peakHold = 1.15;
+          } else if (m.peakHold > 0) {
+            m.peakHold -= dtSec;
+          } else {
+            m.peak = Math.max(m.smooth, m.peak - dtSec * 20);
+          }
+        }
+
+        function setEdgeBar(fillId, peakId, m) {
+          var fill = document.getElementById(fillId);
+          var pk = document.getElementById(peakId);
+          fill.style.height = (dbToNorm(m.smooth) * 100).toFixed(1) + "%";
+          var pkPct = dbToNorm(m.peak) * 100;
+          pk.style.bottom = clamp(pkPct, 0, 97).toFixed(1) + "%";
+          pk.style.opacity = pkPct > 3 ? "0.88" : "0";
+        }
+
+        function setPadMiniMeter(id, smoothDb) {
+          var segs = padMeterSegs[id];
+          var litCount = Math.round(dbToNorm(smoothDb) * 10);
+          for (var i = 0; i < 10; i++) {
+            var c = "pad-m-seg";
+            if (i < litCount) {
+              c += i >= 8 ? " lit-r" : i >= 6 ? " lit-a" : " lit-g";
+            }
+            if (segs[i].className !== c) segs[i].className = c;
+          }
+        }
+
+        function setBus24Meter(segs, dbEl, m) {
+          var litCount = Math.round(dbToNorm(m.smooth) * 24);
+          var peakIdx = Math.min(23, Math.round(dbToNorm(m.peak) * 24) - 1);
+          for (var i = 0; i < 24; i++) {
+            var cls = "led-seg-24";
+            if (i === peakIdx && peakIdx > 0 && peakIdx >= litCount) {
+              cls += " peak-hold";
+            } else if (i < litCount) {
+              cls += i >= 21 ? " lit-r" : i >= 16 ? " lit-a" : " lit-g";
+            }
+            if (segs[i].className !== cls) segs[i].className = cls;
+          }
+          dbEl.textContent = m.smooth <= -53 ? "-∞" : m.smooth.toFixed(1);
+        }
+
+        /* =========================================================
+     7. PROCEDURAL BROADCAST VIDEO FEEDS (<canvas>)
+     ========================================================= */
+        var canvases = {
+          screen: document.getElementById("canvas-screen"),
+          camA: document.getElementById("canvas-camA"),
+          camB: document.getElementById("canvas-camB"),
+        };
+        var ctxs = {
+          screen: canvases.screen.getContext("2d"),
+          camA: canvases.camA.getContext("2d"),
+          camB: canvases.camB.getContext("2d"),
+        };
+
+        // Pre-rendered grain tile for realistic ISO noise without CPU spikes
+        var grainCanvas = document.createElement("canvas");
+        grainCanvas.width = 128;
+        grainCanvas.height = 128;
+        var grainCtx = grainCanvas.getContext("2d");
+        (function buildGrainTile() {
+          var img = grainCtx.createImageData(128, 128);
+          for (var i = 0; i < img.data.length; i += 4) {
+            var v = Math.random() > 0.5 ? 255 : 0;
+            img.data[i] = v;
+            img.data[i + 1] = v;
+            img.data[i + 2] = v;
+            img.data[i + 3] = Math.floor(Math.random() * 115);
+          }
+          grainCtx.putImageData(img, 0, 0);
+        })();
+
+        function resizeCanvases() {
+          var dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+          ["screen", "camA", "camB"].forEach(function (id) {
+            var c = canvases[id];
+            var rect = c.parentElement.getBoundingClientRect();
+            var w = Math.max(160, Math.round(rect.width * dpr));
+            var h = Math.max(90, Math.round(rect.height * dpr));
+            if (c.width !== w || c.height !== h) {
+              c.width = w;
+              c.height = h;
+            }
+          });
+        }
+
+        function applyGeoTransform(ctx, w, h, flipH, flipV, rotDeg) {
+          ctx.translate(w / 2, h / 2);
+          if (rotDeg) {
+            ctx.rotate((rotDeg * Math.PI) / 180);
+            if (rotDeg === 90 || rotDeg === 270) {
+              var s = Math.min(w / h, h / w);
+              ctx.scale(s, s);
+            }
+          }
+          ctx.scale(flipH ? -1 : 1, flipV ? -1 : 1);
+          ctx.translate(-w / 2, -h / 2);
+        }
+
+        function applyCameraOpticsPost(ctx, w, h, src, nowMs) {
+          // Kelvin WB color temperature wash
+          var kNorm = (src.params.kelvin - 5400) / 2600; // -1 warm .. +1 cool
+          if (Math.abs(kNorm) > 0.03) {
+            ctx.save();
+            ctx.globalCompositeOperation = "color";
+            if (kNorm < 0) {
+              ctx.fillStyle = "rgba(255, 148, 56, " + (Math.abs(kNorm) * 0.28).toFixed(3) + ")";
+            } else {
+              ctx.fillStyle = "rgba(72, 174, 255, " + (kNorm * 0.26).toFixed(3) + ")";
+            }
+            ctx.fillRect(0, 0, w, h);
+            ctx.restore();
+          }
+
+          // ISO realistic animated film/sensor grain
+          var isoAlpha = src.params.isoIdx <= 1 ? 0.02 : (src.params.isoIdx - 1) * 0.045;
+          if (isoAlpha > 0.02) {
+            ctx.save();
+            ctx.globalAlpha = isoAlpha;
+            var ox = -Math.floor(Math.random() * 64);
+            var oy = -Math.floor(Math.random() * 64);
+            for (var gx = ox; gx < w; gx += 128) {
+              for (var gy = oy; gy < h; gy += 128) {
+                ctx.drawImage(grainCanvas, gx, gy);
+              }
+            }
+            ctx.restore();
+          }
+
+          // Subtle broadcast lens vignette
+          var vig = ctx.createRadialGradient(w * 0.5, h * 0.5, Math.min(w, h) * 0.28, w * 0.5, h * 0.5, Math.max(w, h) * 0.72);
+          vig.addColorStop(0, "rgba(0,0,0,0)");
+          vig.addColorStop(1, "rgba(0,0,0,0.42)");
+          ctx.fillStyle = vig;
+          ctx.fillRect(0, 0, w, h);
+
+          // Subtle broadcast safe center crosshair (very low opacity)
+          ctx.strokeStyle = "rgba(255,255,255,0.08)";
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(w * 0.5 - 10, h * 0.5);
+          ctx.lineTo(w * 0.5 + 10, h * 0.5);
+          ctx.moveTo(w * 0.5, h * 0.5 - 10);
+          ctx.lineTo(w * 0.5, h * 0.5 + 10);
+          ctx.stroke();
+
+          // Brief focus-peaking reticle indicator when actively racking focus
+          if (nowMs < (state.focusPeakingUntil[src.id] || 0)) {
+            var sweet = src.id === "camA" ? 68 : 72;
+            var err = Math.abs(src.params.focus - sweet);
+            var sharp = err < 6;
+            ctx.save();
+            ctx.strokeStyle = sharp ? "rgba(48, 209, 88, 0.85)" : "rgba(50, 173, 230, 0.75)";
+            ctx.lineWidth = 1.5;
+            var rw = w * 0.26,
+              rh = h * 0.34;
+            ctx.setLineDash([6, 4]);
+            ctx.strokeRect((w - rw) / 2, (h - rh) / 2, rw, rh);
+            ctx.setLineDash([]);
+            ctx.font = "600 " + Math.round(h * 0.042) + "px ui-monospace, monospace";
+            ctx.fillStyle = sharp ? "#30D158" : "#32ADE6";
+            ctx.fillText(sharp ? "FOCUS LOCK" : "PEAK " + Math.round(100 - err) + "%", (w - rw) / 2 + 6, (h - rh) / 2 - 6);
+            ctx.restore();
+          }
+        }
+
+        /* ---- FEED 1: SCR · DESKTOP (Interactive Studio IDE + Live Demo Preview) ---- */
+        var lastScreenDrawMs = 0;
+        var codeLines = [
+          { kw: "const", text: " session = await MultiRecorder.compose({" },
+          { kw: "  video:", text: ' [camA("1080p60"), camB("overhead"), desktop("1440p")],' },
+          { kw: "  audio:", text: ' [mic("sm7b"), mic("desk"), systemBus("stereo")],' },
+          { kw: "  sync:", text: '  "smpte-sample-accurate",' },
+          { kw: "  stems:", text: ' "parallel-independent-files"' },
+          { kw: "});", text: "" },
+          { kw: "await", text: " session.armAll({ preRollMs: 250 });" },
+          { kw: "session.", text: 'on("frame", (f) => multiview.blit(f));' },
+          { kw: "session.", text: 'on("still", (png) => reel.push(png));' },
+          { kw: "export", text: " default session.startParallel();" },
+        ];
+
+        function drawScreenFeed(tSec, nowMs) {
+          var src = state.sources.screen;
+          var fps = FPS_STEPS[src.params.fpsIdx];
+          var interval = 1000 / fps;
+          if (nowMs - lastScreenDrawMs < interval * 0.92) return;
+          lastScreenDrawMs = nowMs;
+
+          var c = canvases.screen;
+          var ctx = ctxs.screen;
+          var w = c.width,
+            h = c.height;
+
+          ctx.save();
+          ctx.fillStyle = "#0D1016";
+          ctx.fillRect(0, 0, w, h);
+
+          applyGeoTransform(ctx, w, h, src.params.flipH, false, src.params.rot);
+
+          // Compute smooth animated presenter cursor
+          var cxNorm = 0.52 + 0.24 * Math.sin(tSec * 0.55) + 0.08 * Math.cos(tSec * 1.3);
+          var cyNorm = 0.48 + 0.19 * Math.cos(tSec * 0.47) + 0.06 * Math.sin(tSec * 1.1);
+          var scale = src.params.scale / 100;
+
+          // Punch-in zoom centered subtly toward cursor
+          if (scale > 1.005) {
+            var anchorX = w * (0.5 + (cxNorm - 0.5) * 0.45);
+            var anchorY = h * (0.5 + (cyNorm - 0.5) * 0.45);
+            ctx.translate(anchorX, anchorY);
+            ctx.scale(scale, scale);
+            ctx.translate(-anchorX, -anchorY);
+          }
+
+          // Desktop subtle mesh backdrop
+          var bgGrad = ctx.createLinearGradient(0, 0, w, h);
+          bgGrad.addColorStop(0, "#12161F");
+          bgGrad.addColorStop(1, "#0B0E14");
+          ctx.fillStyle = bgGrad;
+          ctx.fillRect(0, 0, w, h);
+
+          // Top OS Menu Bar
+          var barH = Math.max(18, Math.round(h * 0.044));
+          ctx.fillStyle = "#181C26";
+          ctx.fillRect(0, 0, w, barH);
+          ctx.fillStyle = "rgba(255,255,255,0.08)";
+          ctx.fillRect(0, barH - 1, w, 1);
+
+          ctx.font = "600 " + Math.round(barH * 0.48) + "px -apple-system, sans-serif";
+          ctx.fillStyle = "#C9D0DC";
+          ctx.fillText("●  StudioOS   Workspace   Recorder   Stems   Window", 12, barH * 0.67);
+          ctx.fillStyle = "#7E8799";
+          ctx.fillText("CPU 14%   NVMe 2.4 GB/s   " + fps + "Hz", w - Math.round(w * 0.25), barH * 0.67);
+
+          // Main App Window frame inside desktop
+          var padX = Math.round(w * 0.035);
+          var padY = barH + Math.round(h * 0.035);
+          var winW = w - padX * 2;
+          var winH = h - padY - Math.round(h * 0.075);
+
+          ctx.fillStyle = "#141821";
+          ctx.strokeStyle = src.params.detail ? "rgba(92, 198, 255, 0.22)" : "rgba(255,255,255,0.09)";
+          ctx.lineWidth = 1.5;
+          roundRect(ctx, padX, padY, winW, winH, 8);
+          ctx.fill();
+          ctx.stroke();
+
+          // Window Titlebar
+          var tbH = Math.round(winH * 0.075);
+          ctx.fillStyle = "#1B202C";
+          roundRectTop(ctx, padX, padY, winW, tbH, 8);
+          ctx.fill();
+          // Window traffic lights
+          ["#FF5F56", "#FFBD2E", "#27C93F"].forEach(function (col, idx) {
+            ctx.fillStyle = col;
+            ctx.beginPath();
+            ctx.arc(padX + 16 + idx * 14, padY + tbH * 0.5, 4, 0, Math.PI * 2);
+            ctx.fill();
+          });
+          ctx.fillStyle = "#8F98AA";
+          ctx.font = "500 " + Math.round(tbH * 0.42) + "px ui-monospace, monospace";
+          ctx.fillText("pipeline-engine.ts — multi-stem-demo", padX + 68, padY + tbH * 0.63);
+
+          // Split IDE Left (Code) / Right (Live Graph & Telemetry)
+          var bodyY = padY + tbH;
+          var bodyH = winH - tbH;
+          var splitX = padX + Math.round(winW * 0.53);
+
+          // Subtle divider
+          ctx.fillStyle = "rgba(255,255,255,0.07)";
+          ctx.fillRect(splitX, bodyY, 1.5, bodyH);
+
+          // Code Editor Content
+          var lineH = Math.max(15, Math.round(bodyH * 0.068));
+          var fontSize = Math.max(10, Math.round(lineH * 0.56));
+          ctx.font = "500 " + fontSize + "px ui-monospace, monospace";
+          var activeLine = Math.floor(tSec * 0.7) % codeLines.length;
+
+          for (var li = 0; li < codeLines.length; li++) {
+            var ly = bodyY + 18 + li * lineH;
+            if (ly > bodyY + bodyH - 54) break;
+            if (li === activeLine) {
+              ctx.fillStyle = "rgba(50, 173, 230, 0.11)";
+              ctx.fillRect(padX + 2, ly - lineH * 0.72, splitX - padX - 4, lineH);
+            }
+            ctx.fillStyle = "#4B5364";
+            ctx.fillText(pad2(li + 1), padX + 12, ly);
+            ctx.fillStyle = "#5CC8FF";
+            ctx.fillText(codeLines[li].kw, padX + 36, ly);
+            var kwW = ctx.measureText(codeLines[li].kw).width;
+            ctx.fillStyle = src.params.detail ? "#ECEEF4" : "#BFC6D4";
+            ctx.fillText(codeLines[li].text, padX + 36 + kwW, ly);
+          }
+
+          // Bottom Terminal inside Left Pane
+          var termH = Math.round(bodyH * 0.25);
+          var termY = bodyY + bodyH - termH;
+          ctx.fillStyle = "#0F1219";
+          ctx.fillRect(padX + 1, termY, splitX - padX - 1, termH - 1);
+          ctx.fillStyle = "rgba(255,255,255,0.06)";
+          ctx.fillRect(padX + 1, termY, splitX - padX - 1, 1);
+          ctx.font = "500 " + Math.max(9, Math.round(fontSize * 0.88)) + "px ui-monospace, monospace";
+          ctx.fillStyle = "#30D158";
+          ctx.fillText("✓ parallel-muxer ready · 6 tracks clock-locked @ 48.0kHz", padX + 12, termY + 20);
+          ctx.fillStyle = "#8E94A0";
+          ctx.fillText("▸ ring-buffer headroom: 99.4% · dropped frames: 0", padX + 12, termY + 37);
+          ctx.fillStyle = "#32ADE6";
+          var spin = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴"][Math.floor(tSec * 8) % 6];
+          ctx.fillText(
+            spin + " streaming preview frames @ " + fps + " fps" + (state.transport === "recording" ? " [WRITING STEMS]" : ""),
+            padX + 12,
+            termY + 54,
+          );
+
+          // Right Pane: Live Composable Preview & Audio Oscilloscope
+          var rPad = 16;
+          var rx = splitX + rPad;
+          var rw = padX + winW - rx - rPad;
+          var ry = bodyY + 16;
+
+          // Preview Card 1: Live Spectrum / Waveform Graph
+          var graphH = Math.round(bodyH * 0.44);
+          ctx.fillStyle = "#0E1118";
+          ctx.strokeStyle = "rgba(255,255,255,0.08)";
+          roundRect(ctx, rx, ry, rw, graphH, 6);
+          ctx.fill();
+          ctx.stroke();
+
+          // Subtle grid inside graph
+          ctx.strokeStyle = "rgba(255,255,255,0.04)";
+          ctx.lineWidth = 1;
+          for (var g = 1; g < 4; g++) {
+            var gy = ry + (graphH / 4) * g;
+            ctx.beginPath();
+            ctx.moveTo(rx + 6, gy);
+            ctx.lineTo(rx + rw - 6, gy);
+            ctx.stroke();
+          }
+
+          // Animated Dual Waveform (Sys Audio + Mic)
+          ctx.beginPath();
+          ctx.strokeStyle = "#32ADE6";
+          ctx.lineWidth = 2;
+          for (var px = 0; px <= rw - 16; px += 4) {
+            var normX = px / (rw - 16);
+            var env = Math.sin(normX * Math.PI);
+            var amp = (0.14 + 0.25 * dbToNorm(audioState.sysL.smooth)) * graphH * env;
+            var wy = ry + graphH * 0.5 + Math.sin(normX * 16 - tSec * 7.5) * amp + Math.cos(normX * 29 + tSec * 4) * amp * 0.35;
+            if (px === 0) ctx.moveTo(rx + 8 + px, wy);
+            else ctx.lineTo(rx + 8 + px, wy);
+          }
+          ctx.stroke();
+
+          ctx.beginPath();
+          ctx.strokeStyle = "#30D158";
+          ctx.lineWidth = 1.6;
+          for (var px2 = 0; px2 <= rw - 16; px2 += 4) {
+            var normX2 = px2 / (rw - 16);
+            var env2 = Math.sin(normX2 * Math.PI);
+            var amp2 = (0.08 + 0.24 * audioState.speechEnv) * graphH * env2;
+            var wy2 = ry + graphH * 0.5 + Math.cos(normX2 * 22 + tSec * 9.5) * amp2;
+            if (px2 === 0) ctx.moveTo(rx + 8 + px2, wy2);
+            else ctx.lineTo(rx + 8 + px2, wy2);
+          }
+          ctx.stroke();
+
+          ctx.fillStyle = "#8E94A0";
+          ctx.font = "600 " + Math.max(9, Math.round(fontSize * 0.85)) + "px ui-monospace, monospace";
+          ctx.fillText("LIVE TELEMETRY · SYNC BUS", rx + 10, ry + 16);
+
+          // Right Pane Bottom: Composable Track Bars
+          var tracksY = ry + graphH + 14;
+          var trackNames = ["CAM_A", "CAM_B", "SCREEN", "MIC_1", "SYS_OUT"];
+          var barRowH = Math.min(24, Math.floor((bodyH - graphH - 38) / trackNames.length));
+          for (var ti = 0; ti < trackNames.length; ti++) {
+            var ty = tracksY + ti * (barRowH + 5);
+            if (ty + barRowH > bodyY + bodyH - 8) break;
+            ctx.fillStyle = "#191E29";
+            roundRect(ctx, rx, ty, rw, barRowH, 3);
+            ctx.fill();
+            var fillW = rw * (0.45 + 0.42 * (0.5 + 0.5 * Math.sin(tSec * 1.4 + ti * 1.3)));
+            ctx.fillStyle = ti < 3 ? "rgba(50, 173, 230, 0.28)" : "rgba(48, 209, 88, 0.28)";
+            roundRect(ctx, rx, ty, fillW, barRowH, 3);
+            ctx.fill();
+            ctx.fillStyle = "#D7DCE6";
+            ctx.font = "600 " + Math.max(8, Math.round(barRowH * 0.46)) + "px ui-monospace, monospace";
+            ctx.fillText(trackNames[ti], rx + 8, ty + barRowH * 0.68);
+          }
+
+          // Animated Presenter Mouse Cursor + Halo (driven by CURSOR dial!)
+          var curX = w * cxNorm;
+          var curY = h * cyNorm;
+          var haloStrength = src.params.cursor / 100;
+          if (haloStrength > 0.02) {
+            var haloR = 14 + haloStrength * 22;
+            var hGrad = ctx.createRadialGradient(curX, curY, 2, curX, curY, haloR);
+            hGrad.addColorStop(0, "rgba(50, 173, 230, " + (0.38 * haloStrength).toFixed(2) + ")");
+            hGrad.addColorStop(1, "rgba(50, 173, 230, 0)");
+            ctx.fillStyle = hGrad;
+            ctx.beginPath();
+            ctx.arc(curX, curY, haloR, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Periodic click ripple
+            var clickPhase = (tSec * 0.55) % 1;
+            if (clickPhase < 0.28) {
+              var rp = clickPhase / 0.28;
+              ctx.strokeStyle = "rgba(50, 173, 230, " + ((1 - rp) * 0.85 * haloStrength).toFixed(2) + ")";
+              ctx.lineWidth = 2;
+              ctx.beginPath();
+              ctx.arc(curX, curY, 8 + rp * 26 * haloStrength, 0, Math.PI * 2);
+              ctx.stroke();
+            }
+          }
+
+          // Crisp Cursor Arrow
+          ctx.save();
+          ctx.translate(curX, curY);
+          ctx.fillStyle = "#FFFFFF";
+          ctx.strokeStyle = "#0A0B0E";
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(0, 16);
+          ctx.lineTo(4.5, 12.2);
+          ctx.lineTo(8.5, 18.5);
+          ctx.lineTo(11, 17);
+          ctx.lineTo(7, 10.8);
+          ctx.lineTo(12.2, 10.5);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+
+          ctx.restore();
+        }
+
+        /* ---- FEED 2: CAM A · FACE (Studio Talking-Head Presenter Shot) ---- */
+        function drawCamAFeed(tSec, nowMs) {
+          var src = state.sources.camA;
+          var c = canvases.camA;
+          var ctx = ctxs.camA;
+          var w = c.width,
+            h = c.height;
+
+          var blurPx = Math.abs(src.params.focus - 68) * 0.14;
+          var bright = clamp(1 + src.params.ev * 0.34 + (src.params.isoIdx - 2) * 0.045, 0.28, 2.05);
+          var contrast = clamp(1.04 - Math.max(0, src.params.isoIdx - 3) * 0.03 + src.params.ev * 0.04, 0.85, 1.25);
+
+          ctx.save();
+          ctx.fillStyle = "#0D0E12";
+          ctx.fillRect(0, 0, w, h);
+
+          ctx.save();
+          applyGeoTransform(ctx, w, h, src.params.flipH, src.params.flipV, src.params.rot);
+          ctx.filter =
+            "brightness(" + bright.toFixed(2) + ") contrast(" + contrast.toFixed(2) + ")" + (blurPx > 0.35 ? " blur(" + blurPx.toFixed(1) + "px)" : "");
+
+          // Studio Room Background Gradient
+          var roomGrad = ctx.createLinearGradient(0, 0, w, h);
+          roomGrad.addColorStop(0, "#1B202C");
+          roomGrad.addColorStop(0.55, "#13161E");
+          roomGrad.addColorStop(1, "#1A1822");
+          ctx.fillStyle = roomGrad;
+          ctx.fillRect(0, 0, w, h);
+
+          // Acoustic Slatted Studio Wall Panels (back)
+          ctx.fillStyle = "rgba(255,255,255,0.025)";
+          var slatW = w * 0.032;
+          for (var sx = w * 0.06; sx < w * 0.94; sx += slatW * 1.9) {
+            ctx.fillRect(sx, h * 0.06, slatW, h * 0.72);
+          }
+
+          // Practical Studio RGB Tube Light (Right Back — Cyan/Blue Accent)
+          var tubeX = w * 0.84;
+          var tubeGlow = ctx.createRadialGradient(tubeX, h * 0.36, 2, tubeX, h * 0.36, w * 0.24);
+          tubeGlow.addColorStop(0, "rgba(50, 173, 230, 0.42)");
+          tubeGlow.addColorStop(1, "rgba(50, 173, 230, 0)");
+          ctx.fillStyle = tubeGlow;
+          ctx.fillRect(0, 0, w, h);
+          ctx.fillStyle = "#7CD8FF";
+          roundRect(ctx, tubeX - 2, h * 0.14, 4, h * 0.44, 2);
+          ctx.fill();
+
+          // Warm Practical Key Lamp Glow (Left)
+          var keyGlow = ctx.createRadialGradient(w * 0.18, h * 0.26, 4, w * 0.18, h * 0.26, w * 0.38);
+          keyGlow.addColorStop(0, "rgba(255, 176, 98, 0.28)");
+          keyGlow.addColorStop(1, "rgba(255, 176, 98, 0)");
+          ctx.fillStyle = keyGlow;
+          ctx.fillRect(0, 0, w, h);
+
+          // Soft-focus studio bokeh lights
+          var bokehs = [
+            { x: 0.16, y: 0.28, r: 0.045, col: "rgba(255, 196, 128, 0.16)" },
+            { x: 0.24, y: 0.46, r: 0.028, col: "rgba(255, 170, 95, 0.12)" },
+            { x: 0.75, y: 0.24, r: 0.036, col: "rgba(82, 196, 255, 0.18)" },
+            { x: 0.79, y: 0.56, r: 0.024, col: "rgba(50, 173, 230, 0.14)" },
+          ];
+          bokehs.forEach(function (b, idx) {
+            var bx = w * b.x + Math.sin(tSec * 0.4 + idx) * 3;
+            var by = h * b.y + Math.cos(tSec * 0.35 + idx) * 2;
+            ctx.fillStyle = b.col;
+            ctx.beginPath();
+            ctx.arc(bx, by, h * b.r, 0, Math.PI * 2);
+            ctx.fill();
+          });
+
+          // Presenter Natural Breathing & Subtle Head Motion
+          var breath = Math.sin(tSec * 1.45) * h * 0.008;
+          var nod = Math.sin(tSec * 2.1) * h * 0.006 * (0.4 + audioState.speechEnv);
+          var sway = Math.sin(tSec * 0.65) * w * 0.008;
+          var px = w * 0.49 + sway;
+          var py = h * 0.46 + breath;
+
+          // Shoulders & Studio Jacket
+          var torsoGrad = ctx.createLinearGradient(px - w * 0.22, py + h * 0.16, px + w * 0.22, h);
+          torsoGrad.addColorStop(0, "#303645");
+          torsoGrad.addColorStop(0.55, "#20242F");
+          torsoGrad.addColorStop(1, "#19222E");
+          ctx.fillStyle = torsoGrad;
+          ctx.beginPath();
+          ctx.moveTo(px - w * 0.26, h + 10);
+          ctx.quadraticCurveTo(px - w * 0.22, py + h * 0.21, px - w * 0.075, py + h * 0.18);
+          ctx.lineTo(px + w * 0.075, py + h * 0.18);
+          ctx.quadraticCurveTo(px + w * 0.22, py + h * 0.21, px + w * 0.26, h + 10);
+          ctx.closePath();
+          ctx.fill();
+
+          // Subtle Cyan Rim Highlight on Right Shoulder
+          ctx.strokeStyle = "rgba(92, 204, 255, 0.45)";
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.moveTo(px + w * 0.08, py + h * 0.185);
+          ctx.quadraticCurveTo(px + w * 0.21, py + h * 0.215, px + w * 0.25, h * 0.92);
+          ctx.stroke();
+
+          // Warm Key Rim on Left Shoulder
+          ctx.strokeStyle = "rgba(255, 198, 138, 0.28)";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(px - w * 0.08, py + h * 0.185);
+          ctx.quadraticCurveTo(px - w * 0.21, py + h * 0.215, px - w * 0.25, h * 0.92);
+          ctx.stroke();
+
+          // Neck
+          ctx.fillStyle = "#B8866B";
+          ctx.fillRect(px - w * 0.032, py + h * 0.09 + nod, w * 0.064, h * 0.12);
+
+          // Head (Warm key left, cool fill right)
+          var headR = h * 0.165;
+          var hy = py - h * 0.035 + nod;
+          var skinGrad = ctx.createLinearGradient(px - headR, hy - headR * 0.4, px + headR, hy + headR * 0.4);
+          skinGrad.addColorStop(0, "#DFAC8E");
+          skinGrad.addColorStop(0.58, "#C89275");
+          skinGrad.addColorStop(1, "#8D7276");
+          ctx.fillStyle = skinGrad;
+          ctx.beginPath();
+          ctx.ellipse(px, hy, headR * 0.84, headR * 1.04, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Hair Silhouette
+          ctx.fillStyle = "#1C1E26";
+          ctx.beginPath();
+          ctx.ellipse(px, hy - headR * 0.34, headR * 0.89, headR * 0.78, -0.05, Math.PI * 0.92, Math.PI * 2.08);
+          ctx.fill();
+
+          // Studio Glasses Catching Monitor Glow
+          var glassY = hy - headR * 0.06;
+          var gw = headR * 0.46;
+          var gh = headR * 0.28;
+          ctx.strokeStyle = "#1E212B";
+          ctx.lineWidth = Math.max(1.5, h * 0.008);
+          ctx.fillStyle = "rgba(130, 212, 255, 0.15)";
+          roundRect(ctx, px - gw - headR * 0.09, glassY - gh * 0.5, gw, gh, 4);
+          ctx.fill();
+          ctx.stroke();
+          roundRect(ctx, px + headR * 0.09, glassY - gh * 0.5, gw, gh, 4);
+          ctx.fill();
+          ctx.stroke();
+          // Bridge
+          ctx.beginPath();
+          ctx.moveTo(px - headR * 0.09, glassY);
+          ctx.lineTo(px + headR * 0.09, glassY);
+          ctx.stroke();
+
+          // Subtle Speaking Mouth Cue synced to MIC 1
+          var mouthOpen = audioState.speechEnv * headR * 0.11;
+          ctx.fillStyle = "#6E463C";
+          ctx.beginPath();
+          ctx.ellipse(px, hy + headR * 0.46, headR * 0.2, Math.max(1.4, mouthOpen), 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Broadcast Boom Mic (SM7B) in Foreground Bottom-Left
+          ctx.save();
+          ctx.strokeStyle = "#121318";
+          ctx.lineWidth = Math.max(6, h * 0.032);
+          ctx.beginPath();
+          ctx.moveTo(w * 0.02, h * 1.04);
+          ctx.lineTo(w * 0.27, h * 0.72);
+          ctx.stroke();
+          ctx.translate(w * 0.295, h * 0.685);
+          ctx.rotate(-0.62);
+          ctx.fillStyle = "#1C1E24";
+          ctx.strokeStyle = "rgba(255,255,255,0.12)";
+          ctx.lineWidth = 1.2;
+          roundRect(ctx, -h * 0.055, -h * 0.11, h * 0.11, h * 0.22, h * 0.045);
+          ctx.fill();
+          ctx.stroke();
+          // Mic active LED ring
+          ctx.fillStyle = state.sources.mic1.muted ? "#FF3B30" : "#30D158";
+          ctx.fillRect(-h * 0.045, h * 0.035, h * 0.09, 2.5);
+          ctx.restore();
+
+          ctx.restore(); // end optics filter + geo
+          applyCameraOpticsPost(ctx, w, h, src, nowMs);
+          ctx.restore();
+        }
+
+        /* ---- FEED 3: CAM B · OVERHEAD (Top-Down Hardware Rig Desk Shot) ---- */
+        function drawCamBFeed(tSec, nowMs) {
+          var src = state.sources.camB;
+          var c = canvases.camB;
+          var ctx = ctxs.camB;
+          var w = c.width,
+            h = c.height;
+
+          var blurPx = Math.abs(src.params.focus - 72) * 0.14;
+          var bright = clamp(1 + src.params.ev * 0.34 + (src.params.isoIdx - 3) * 0.045, 0.28, 2.05);
+
+          ctx.save();
+          ctx.fillStyle = "#0D0E12";
+          ctx.fillRect(0, 0, w, h);
+
+          ctx.save();
+          applyGeoTransform(ctx, w, h, src.params.flipH, src.params.flipV, src.params.rot);
+          ctx.filter = "brightness(" + bright.toFixed(2) + ")" + (blurPx > 0.35 ? " blur(" + blurPx.toFixed(1) + "px)" : "");
+
+          // Matte Dark Architect Cutting Mat
+          ctx.fillStyle = "#181C21";
+          ctx.fillRect(0, 0, w, h);
+
+          // Overhead Softbox Light Pool
+          var deskLight = ctx.createRadialGradient(w * 0.48, h * 0.46, 10, w * 0.48, h * 0.46, w * 0.65);
+          deskLight.addColorStop(0, "rgba(255, 250, 240, 0.09)");
+          deskLight.addColorStop(1, "rgba(0, 0, 0, 0.32)");
+          ctx.fillStyle = deskLight;
+          ctx.fillRect(0, 0, w, h);
+
+          // Cutting Mat Precision Grid
+          var step = Math.max(18, Math.round(h * 0.11));
+          ctx.strokeStyle = "rgba(140, 175, 195, 0.11)";
+          ctx.lineWidth = 1;
+          for (var gx = step; gx < w; gx += step) {
+            ctx.beginPath();
+            ctx.moveTo(gx, 0);
+            ctx.lineTo(gx, h);
+            ctx.stroke();
+          }
+          for (var gy = step; gy < h; gy += step) {
+            ctx.beginPath();
+            ctx.moveTo(0, gy);
+            ctx.lineTo(w, gy);
+            ctx.stroke();
+          }
+
+          // Braided USB-C Cable Routing from Top Edge into Hardware Rig
+          ctx.strokeStyle = "#2B303A";
+          ctx.lineWidth = Math.max(4, h * 0.024);
+          ctx.lineCap = "round";
+          ctx.beginPath();
+          ctx.moveTo(w * 0.44, -8);
+          ctx.bezierCurveTo(w * 0.44, h * 0.14, w * 0.47, h * 0.18, w * 0.47, h * 0.25);
+          ctx.stroke();
+
+          // Hardware Prototype Enclosure Centered on Mat
+          var devW = w * 0.56;
+          var devH = h * 0.54;
+          var devX = (w - devW) * 0.48;
+          var devY = (h - devH) * 0.52;
+
+          // Drop Shadow
+          ctx.fillStyle = "rgba(0,0,0,0.52)";
+          roundRect(ctx, devX + 5, devY + 7, devW, devH, 10);
+          ctx.fill();
+
+          // Machined Anodized Deck Body
+          var devGrad = ctx.createLinearGradient(devX, devY, devX, devY + devH);
+          devGrad.addColorStop(0, "#2D313B");
+          devGrad.addColorStop(1, "#1E2128");
+          ctx.fillStyle = devGrad;
+          ctx.strokeStyle = "rgba(255,255,255,0.14)";
+          ctx.lineWidth = 1.4;
+          roundRect(ctx, devX, devY, devW, devH, 9);
+          ctx.fill();
+          ctx.stroke();
+
+          // Mini OLED Waveform Screen on the Physical Prototype
+          var oledX = devX + devW * 0.06;
+          var oledY = devY + devH * 0.12;
+          var oledW = devW * 0.54;
+          var oledH = devH * 0.34;
+          ctx.fillStyle = "#090C10";
+          roundRect(ctx, oledX, oledY, oledW, oledH, 4);
+          ctx.fill();
+
+          // Live Wave inside Prototype OLED
+          ctx.strokeStyle = "#32ADE6";
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          for (var ox = 4; ox < oledW - 4; ox += 3) {
+            var on = ox / oledW;
+            var oy = oledY + oledH * 0.5 + Math.sin(on * 18 + tSec * 6.5) * (oledH * 0.28);
+            if (ox === 4) ctx.moveTo(oledX + ox, oy);
+            else ctx.lineTo(oledX + ox, oy);
+          }
+          ctx.stroke();
+
+          // 4 Illuminated Tactile Pads on Prototype Bottom Left
+          var pGap = devW * 0.025;
+          var pSize = (oledW - pGap * 3) / 4;
+          var pY = devY + devH * 0.56;
+          var activePadIdx = Math.floor(tSec * 1.1) % 4;
+          for (var pi = 0; pi < 4; pi++) {
+            var ppx = oledX + pi * (pSize + pGap);
+            ctx.fillStyle = pi === activePadIdx ? "#30D158" : "#262A34";
+            roundRect(ctx, ppx, pY, pSize, devH * 0.29, 3);
+            ctx.fill();
+            if (pi === activePadIdx) {
+              ctx.fillStyle = "rgba(48,209,88,0.28)";
+              ctx.beginPath();
+              ctx.arc(ppx + pSize / 2, pY + devH * 0.145, pSize * 0.68, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+
+          // 2 Machined Knobs on Prototype Right
+          var knobX = devX + devW * 0.78;
+          [0.32, 0.7].forEach(function (kyFrac, idx) {
+            var ky = devY + devH * kyFrac;
+            var kr = Math.min(devW, devH) * 0.145;
+            ctx.fillStyle = "#14161B";
+            ctx.beginPath();
+            ctx.arc(knobX + 2, ky + 2, kr + 2, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = "#383D49";
+            ctx.strokeStyle = "rgba(255,255,255,0.16)";
+            ctx.lineWidth = 1.2;
+            ctx.beginPath();
+            ctx.arc(knobX, ky, kr, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            var ang = idx === 0 ? Math.sin(tSec * 0.9) * 1.6 : Math.cos(tSec * 0.7) * 1.4;
+            ctx.strokeStyle = idx === 0 ? "#32ADE6" : "#FFCC00";
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(knobX, ky);
+            ctx.lineTo(knobX + Math.cos(ang) * (kr * 0.78), ky + Math.sin(ang) * (kr * 0.78));
+            ctx.stroke();
+          });
+
+          // Stylus resting cleanly to right of prototype
+          ctx.save();
+          ctx.translate(w * 0.86, h * 0.54);
+          ctx.rotate(0.14);
+          ctx.fillStyle = "#353944";
+          roundRect(ctx, -4, -h * 0.28, 8, h * 0.56, 4);
+          ctx.fill();
+          ctx.fillStyle = "#8E94A0";
+          ctx.fillRect(-2, -h * 0.31, 4, h * 0.04);
+          ctx.restore();
+
+          // Subtle Animated Overhead Pointer Sweeping In Periodically
+          var sweep = Math.max(0, Math.sin(tSec * 0.85));
+          if (sweep > 0.05) {
+            var handX = devX + devW * (0.28 + sweep * 0.34);
+            var handY = h + (1 - sweep) * h * 0.35 - h * 0.24;
+            ctx.fillStyle = "rgba(214, 166, 138, 0.88)";
+            ctx.beginPath();
+            ctx.ellipse(handX, handY + h * 0.12, h * 0.06, h * 0.15, -0.25, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          ctx.restore();
+          applyCameraOpticsPost(ctx, w, h, src, nowMs);
+          ctx.restore();
+        }
+
+        /* =========================================================
+     8. MAIN ANIMATION LOOP & TIMECODE
+     ========================================================= */
+        var lastFrameMs = performance.now();
+        var lastReadoutSyncMs = 0;
+
+        function tick(nowMs) {
+          var dtMs = Math.min(64, nowMs - lastFrameMs);
+          lastFrameMs = nowMs;
+          var dtSec = dtMs / 1000;
+          var tSec = nowMs / 1000;
+
+          // Advance SMPTE Timecode & Parallel File Sizes when recording
+          if (state.transport === "recording") {
+            state.recElapsedMs += dtMs;
+            var dtMin = dtMs / 60000;
+            SOURCE_ORDER.forEach(function (id) {
+              var s = state.sources[id];
+              if (s.armed) {
+                s.recordedMb += getSourceMbPerMin(s) * dtMin;
+              }
+            });
+            els.smpteTc.textContent = formatSMPTE(state.recElapsedMs);
+            if (nowMs - lastReadoutSyncMs > 180) {
+              lastReadoutSyncMs = nowMs;
+              updateDynamicReadouts();
+            }
+          } else if (state.transport === "standby") {
+            els.smpteTc.textContent = "00:00:00:00";
+          }
+
+          // Update procedural audio meters
+          updateAudioEngine(tSec, dtSec);
+
+          // Draw procedural broadcast video feeds
+          drawScreenFeed(tSec, nowMs);
+          drawCamAFeed(tSec, nowMs);
+          drawCamBFeed(tSec, nowMs);
+
+          requestAnimationFrame(tick);
+        }
+
+        /* =========================================================
+     9. EVENT BINDINGS & KEYBOARD SHORTCUTS
+     ========================================================= */
+        function bindEvents() {
+          // Multiviewer tile clicks select target for encoder bank
+          ["screen", "camA", "camB"].forEach(function (id) {
+            document.getElementById("tile-" + id).addEventListener("click", function () {
+              selectSource(id);
+            });
+          });
+
+          els.resetSourceBtn.addEventListener("click", resetSelectedSource);
+          els.recParallelBtn.addEventListener("click", toggleRecParallel);
+          els.pauseBtn.addEventListener("click", togglePause);
+          els.snapStillBtn.addEventListener("click", snapStill);
+          els.armAllBtn.addEventListener("click", toggleArmAll);
+
+          els.stemsToggleBtn.addEventListener("click", function () {
+            if (els.stemReadoutStrip.classList.contains("open")) {
+              els.stemReadoutStrip.classList.remove("open");
+            } else {
+              renderStemReadout();
+              els.stemReadoutStrip.classList.add("open");
+            }
+          });
+
+          els.closeStemsBtn.addEventListener("click", function () {
+            els.stemReadoutStrip.classList.remove("open");
+          });
+
+          els.copyManifestBtn.addEventListener("click", function () {
+            var take = state.lastTake;
+            var lines = [];
+            if (take) {
+              lines.push("TAKE #" + pad2(take.number) + " · TC " + take.tc + " · " + take.totalMb.toFixed(2) + " MB");
+              take.files.forEach(function (f) {
+                lines.push("  - " + f.name + " (" + f.mb.toFixed(2) + " MB · " + f.codec + ")");
+              });
+            }
+            state.stills.forEach(function (st) {
+              lines.push("  - " + st.filename + " (STILL · TC " + st.tc + ")");
+            });
+            var text = lines.join("\n");
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              navigator.clipboard.writeText(text).catch(function () {});
+            }
+            showToast("STEM MANIFEST COPIED TO CLIPBOARD");
+          });
+
+          els.stillPill.addEventListener("click", function () {
+            if (state.stills.length > 0) openLightbox(0);
+          });
+          els.lightboxClose.addEventListener("click", function () {
+            els.stillLightbox.classList.remove("open");
+          });
+          els.stillLightbox.addEventListener("click", function (e) {
+            if (e.target === els.stillLightbox) els.stillLightbox.classList.remove("open");
+          });
+
+          // Global Hardware Console Hotkeys
+          window.addEventListener("keydown", function (e) {
+            if (e.metaKey || e.ctrlKey || e.altKey) return;
+            var tag = e.target && e.target.tagName;
+            if (tag === "INPUT" || tag === "TEXTAREA") return;
+
+            if (e.code === "Escape") {
+              if (els.stillLightbox.classList.contains("open")) {
+                els.stillLightbox.classList.remove("open");
+              } else if (els.stemReadoutStrip.classList.contains("open")) {
+                els.stemReadoutStrip.classList.remove("open");
+              }
+              return;
+            }
+
+            if (e.code === "Space") {
+              e.preventDefault();
+              if (document.activeElement && document.activeElement.tagName === "BUTTON") {
+                document.activeElement.blur();
+              }
+              if (e.shiftKey && state.transport !== "standby") {
+                togglePause();
+              } else {
+                toggleRecParallel();
+              }
+              return;
+            }
+
+            var key = e.key.toLowerCase();
+            if (key === "p") {
+              e.preventDefault();
+              snapStill();
+            } else if (key === "k" && state.transport !== "standby") {
+              togglePause();
+            } else if (key === "a") {
+              toggleArm(state.selectedId);
+            } else if (key === "m") {
+              var cur = state.sources[state.selectedId];
+              if (cur.kind === "audio") {
+                toggleMute(cur.id);
+              } else {
+                var paired = cur.id === "screen" ? "sysOut" : cur.id === "camA" ? "mic1" : "mic2";
+                toggleMute(paired);
+              }
+            } else if (key >= "1" && key <= "6") {
+              var idx = parseInt(key, 10) - 1;
+              selectSource(SOURCE_ORDER[idx]);
+            }
+          });
+
+          window.addEventListener("resize", resizeCanvases);
+        }
+
+        /* =========================================================
+     10. HELPERS
+     ========================================================= */
+        function clamp(v, lo, hi) {
+          return Math.max(lo, Math.min(hi, v));
+        }
+        function pad2(n) {
+          return n < 10 ? "0" + n : "" + n;
+        }
+        function pad3(n) {
+          return n < 10 ? "00" + n : n < 100 ? "0" + n : "" + n;
+        }
+
+        function formatSMPTE(ms) {
+          var totalFrames = Math.floor((ms / 1000) * 30);
+          var ff = totalFrames % 30;
+          var totalSec = Math.floor(totalFrames / 30);
+          var ss = totalSec % 60;
+          var mm = Math.floor(totalSec / 60) % 60;
+          var hh = Math.floor(totalSec / 3600);
+          return pad2(hh) + ":" + pad2(mm) + ":" + pad2(ss) + ":" + pad2(ff);
+        }
+
+        function roundRect(ctx, x, y, w, h, r) {
+          ctx.beginPath();
+          ctx.moveTo(x + r, y);
+          ctx.arcTo(x + w, y, x + w, y + h, r);
+          ctx.arcTo(x + w, y + h, x, y + h, r);
+          ctx.arcTo(x, y + h, x, y, r);
+          ctx.arcTo(x, y, x + w, y, r);
+          ctx.closePath();
+        }
+
+        function roundRectTop(ctx, x, y, w, h, r) {
+          ctx.beginPath();
+          ctx.moveTo(x + r, y);
+          ctx.arcTo(x + w, y, x + w, y + h, r);
+          ctx.lineTo(x + w, y + h);
+          ctx.lineTo(x, y + h);
+          ctx.lineTo(x, y + r);
+          ctx.arcTo(x, y, x + w, y, r);
+          ctx.closePath();
+        }
+
+        /* =========================================================
+     11. BOOT CONSOLE
+     ========================================================= */
+        buildBusMeters();
+        buildStemBadges();
+        buildPadMatrix();
+        buildEncoderBankShell();
+        bindEvents();
+        resizeCanvases();
+        syncAllUI();
+        requestAnimationFrame(tick);
+      })();
+    </script>
+  </body>
+</html>
