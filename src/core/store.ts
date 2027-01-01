@@ -1,11 +1,11 @@
-import { BehaviorSubject, combineLatest, distinctUntilChanged, map, type Observable } from "rxjs";
+import { BehaviorSubject, distinctUntilChanged, map, type Observable } from "rxjs";
 import type {
   CapturedPhoto,
+  DeviceOption,
   DirectoryHandleLike,
   EnvironmentCapabilities,
-  RecPreviewMode,
   RecordedTake,
-  RecordingConfig,
+  RecordingDefaults,
   SourceEntry,
   SourceState,
   TransportState,
@@ -25,8 +25,7 @@ export interface RecorderStore {
   readonly sources$: BehaviorSubject<readonly SourceEntry[]>;
   readonly expandedIds$: BehaviorSubject<readonly string[]>;
   readonly allowMultipleExpanded$: BehaviorSubject<boolean>;
-  readonly recPreviewMode$: BehaviorSubject<RecPreviewMode>;
-  readonly recordingConfig$: BehaviorSubject<RecordingConfig>;
+  readonly recordingDefaults: RecordingDefaults;
   readonly outputFolder$: BehaviorSubject<DirectoryHandleLike | null>;
   readonly transport$: BehaviorSubject<TransportState>;
   readonly takes$: BehaviorSubject<readonly RecordedTake[]>;
@@ -36,7 +35,7 @@ export interface RecorderStore {
   // Derived observables
   readonly armedCount$: Observable<number>;
   readonly cameraCount$: Observable<number>;
-  readonly previewSuspended$: Observable<boolean>;
+  readonly isRecordingOrPaused$: Observable<boolean>;
 
   // Actions
   addSource(entry: SourceEntry, options?: { readonly expand?: boolean }): void;
@@ -46,8 +45,6 @@ export interface RecorderStore {
   toggleExpand(id: string, multiOverride?: boolean): void;
   collapseAll(): void;
   setAllowMultipleExpanded(allow: boolean): void;
-  setRecPreviewMode(mode: RecPreviewMode): void;
-  updateRecordingConfig(patch: Partial<RecordingConfig>): void;
   setOutputFolder(folder: DirectoryHandleLike | null): void;
   setTransport(patch: Partial<TransportState>): void;
   addTake(take: RecordedTake): void;
@@ -59,7 +56,7 @@ export interface RecorderStore {
   setBanner(banner: StatusBanner | null): void;
 }
 
-export function createDefaultRecordingConfig(capabilities: EnvironmentCapabilities): RecordingConfig {
+export function createRecordingDefaults(capabilities: EnvironmentCapabilities): RecordingDefaults {
   return {
     videoMimeType: capabilities.videoMimeTypes[0] ?? "",
     videoBitsPerSecond: 12_000_000,
@@ -68,6 +65,29 @@ export function createDefaultRecordingConfig(capabilities: EnvironmentCapabiliti
     audioBitsPerSecond: 192_000,
     timesliceMs: 1000,
   };
+}
+
+/**
+ * Picks the first available device that is not already opened by an active source of the same kind,
+ * falling back to undefined (browser default) if all devices are already open or none enumerated yet.
+ */
+export function pickNextUnopenedDeviceId(
+  availableDevices: readonly DeviceOption[],
+  activeSources: readonly SourceEntry[],
+  kind: "camera" | "mic",
+): string | undefined {
+  const usedIds = new Set<string>();
+  for (const entry of activeSources) {
+    const state = entry.state$.value;
+    if (state.ended) continue;
+    if (kind === "camera" && state.kind === "camera" && state.deviceId) {
+      usedIds.add(state.deviceId);
+    } else if (kind === "mic" && state.kind === "mic" && state.deviceId) {
+      usedIds.add(state.deviceId);
+    }
+  }
+  const unused = availableDevices.find((d) => d.deviceId && !usedIds.has(d.deviceId));
+  return unused?.deviceId;
 }
 
 export const INITIAL_TRANSPORT_STATE: TransportState = {
@@ -80,12 +100,11 @@ export const INITIAL_TRANSPORT_STATE: TransportState = {
 
 export function createRecorderStore(deps: RecorderStoreDeps): RecorderStore {
   const revokeUrl = deps.revokeObjectUrl ?? ((url: string) => URL.revokeObjectURL(url));
+  const recordingDefaults = createRecordingDefaults(deps.capabilities);
 
   const sources$ = new BehaviorSubject<readonly SourceEntry[]>([]);
   const expandedIds$ = new BehaviorSubject<readonly string[]>([]);
   const allowMultipleExpanded$ = new BehaviorSubject<boolean>(false);
-  const recPreviewMode$ = new BehaviorSubject<RecPreviewMode>("live");
-  const recordingConfig$ = new BehaviorSubject<RecordingConfig>(createDefaultRecordingConfig(deps.capabilities));
   const outputFolder$ = new BehaviorSubject<DirectoryHandleLike | null>(null);
   const transport$ = new BehaviorSubject<TransportState>(INITIAL_TRANSPORT_STATE);
   const takes$ = new BehaviorSubject<readonly RecordedTake[]>([]);
@@ -102,8 +121,8 @@ export function createRecorderStore(deps: RecorderStoreDeps): RecorderStore {
     distinctUntilChanged(),
   );
 
-  const previewSuspended$ = combineLatest([recPreviewMode$, transport$]).pipe(
-    map(([mode, transport]) => mode === "off" && (transport.status === "recording" || transport.status === "paused")),
+  const isRecordingOrPaused$ = transport$.pipe(
+    map((t) => t.status === "recording" || t.status === "paused"),
     distinctUntilChanged(),
   );
 
@@ -147,7 +166,6 @@ export function createRecorderStore(deps: RecorderStoreDeps): RecorderStore {
     const next = updater(prev);
     if (next !== prev) {
       entry.state$.next(next);
-      // Re-emit sources list only when armed/ended changes so armedCount$ updates reactively
       if (next.armed !== prev.armed || next.ended !== prev.ended) {
         sources$.next([...sources$.value]);
       }
@@ -182,14 +200,6 @@ export function createRecorderStore(deps: RecorderStoreDeps): RecorderStore {
     if (!allow && expandedIds$.value.length > 1) {
       expandedIds$.next([expandedIds$.value[expandedIds$.value.length - 1]]);
     }
-  };
-
-  const setRecPreviewMode = (mode: RecPreviewMode): void => {
-    recPreviewMode$.next(mode);
-  };
-
-  const updateRecordingConfig = (patch: Partial<RecordingConfig>): void => {
-    recordingConfig$.next({ ...recordingConfig$.value, ...patch });
   };
 
   const setOutputFolder = (folder: DirectoryHandleLike | null): void => {
@@ -248,8 +258,7 @@ export function createRecorderStore(deps: RecorderStoreDeps): RecorderStore {
     sources$,
     expandedIds$,
     allowMultipleExpanded$,
-    recPreviewMode$,
-    recordingConfig$,
+    recordingDefaults,
     outputFolder$,
     transport$,
     takes$,
@@ -257,7 +266,7 @@ export function createRecorderStore(deps: RecorderStoreDeps): RecorderStore {
     banner$,
     armedCount$,
     cameraCount$,
-    previewSuspended$,
+    isRecordingOrPaused$,
     addSource,
     removeSource,
     moveSource,
@@ -265,8 +274,6 @@ export function createRecorderStore(deps: RecorderStoreDeps): RecorderStore {
     toggleExpand,
     collapseAll,
     setAllowMultipleExpanded,
-    setRecPreviewMode,
-    updateRecordingConfig,
     setOutputFolder,
     setTransport,
     addTake,

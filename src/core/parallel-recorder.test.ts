@@ -8,17 +8,9 @@ import {
   type StemRecorderFactory,
   type StemRecorderInstance,
 } from "./parallel-recorder";
+import { DEFAULT_SCREEN_CAPTURE_OPTIONS } from "./screen-options";
 import { IDENTITY_TRANSFORM } from "./transform";
-import type { AudioSourceState, CameraSourceState, DirectoryHandleLike, RecordingConfig, ScreenSourceState, SourceEntry, SourceState } from "./types";
-
-const BASE_CONFIG: RecordingConfig = {
-  videoMimeType: "video/webm;codecs=vp9,opus",
-  videoBitsPerSecond: 12_000_000,
-  audioEngine: "wav-16",
-  audioMimeType: "audio/webm;codecs=opus",
-  audioBitsPerSecond: 192_000,
-  timesliceMs: 500,
-};
+import type { AudioSourceState, CameraSourceState, DirectoryHandleLike, ScreenSourceState, SourceEntry, SourceState } from "./types";
 
 function makeFakeStream(options?: { audioTracks?: number; videoTracks?: number }): MediaStream {
   const audioTracks = Array.from({ length: options?.audioTracks ?? 0 }, (_, i) => ({ id: `a${i}` }));
@@ -42,11 +34,14 @@ function makeCamera(id: string, label: string, overrides?: Partial<CameraSourceS
     rawCapabilities: null,
     rawSettings: null,
     deviceId: id,
+    requestPtz: false,
     width: 1920,
     height: 1080,
     frameRate: 60,
     droppedFrames: 0,
-    formatPresetId: "1080p60",
+    pausePreviewOnRec: false,
+    videoMimeType: "video/webm;codecs=vp9,opus",
+    videoBitsPerSecond: 12_000_000,
     transform: IDENTITY_TRANSFORM,
     transformMode: "raw",
     controls: {},
@@ -59,7 +54,7 @@ function makeCamera(id: string, label: string, overrides?: Partial<CameraSourceS
     lastSnapAt: null,
     ...overrides,
   };
-  return { id, kind: "camera", state$: new BehaviorSubject<SourceState>(state), stream: makeFakeStream({ videoTracks: 1 }) };
+  return { id, kind: "camera", state$: new BehaviorSubject<SourceState>(state), stream$: new BehaviorSubject(makeFakeStream({ videoTracks: 1 })) };
 }
 
 function makeScreen(id: string, label: string, overrides?: Partial<ScreenSourceState>, audioTracks = 1): SourceEntry {
@@ -78,8 +73,15 @@ function makeScreen(id: string, label: string, overrides?: Partial<ScreenSourceS
     height: 1440,
     frameRate: 60,
     droppedFrames: 0,
+    pausePreviewOnRec: false,
+    captureOptions: DEFAULT_SCREEN_CAPTURE_OPTIONS,
+    videoMimeType: "video/webm;codecs=vp9,opus",
+    videoBitsPerSecond: 8_000_000,
     hasAudioTrack: audioTracks > 0,
     audioMode: "split",
+    audioEngine: "wav-16",
+    audioMimeType: "audio/webm;codecs=opus",
+    audioBitsPerSecond: 192_000,
     contentHint: "text",
     transform: IDENTITY_TRANSFORM,
     transformMode: "raw",
@@ -87,10 +89,15 @@ function makeScreen(id: string, label: string, overrides?: Partial<ScreenSourceS
     canControlZoom: false,
     ...overrides,
   };
-  return { id, kind: "screen", state$: new BehaviorSubject<SourceState>(state), stream: makeFakeStream({ videoTracks: 1, audioTracks }) };
+  return {
+    id,
+    kind: "screen",
+    state$: new BehaviorSubject<SourceState>(state),
+    stream$: new BehaviorSubject(makeFakeStream({ videoTracks: 1, audioTracks })),
+  };
 }
 
-function makeMic(id: string, label: string, armed = true): SourceEntry {
+function makeMic(id: string, label: string, armed = true, overrides?: Partial<AudioSourceState>): SourceEntry {
   const state: AudioSourceState = {
     id,
     kind: "mic",
@@ -109,6 +116,9 @@ function makeMic(id: string, label: string, armed = true): SourceEntry {
     recordProcessedGain: false,
     monitorEnabled: false,
     monitorSinkId: "",
+    audioEngine: "wav-16",
+    audioMimeType: "audio/webm;codecs=opus",
+    audioBitsPerSecond: 192_000,
     dsp: {
       echoCancellation: "true",
       noiseSuppression: true,
@@ -120,41 +130,55 @@ function makeMic(id: string, label: string, armed = true): SourceEntry {
     clipCount: 0,
     peakDb: -96,
     rmsDb: -96,
+    ...overrides,
   };
-  return { id, kind: "mic", state$: new BehaviorSubject<SourceState>(state), stream: makeFakeStream({ audioTracks: 1 }) };
+  return { id, kind: "mic", state$: new BehaviorSubject<SourceState>(state), stream$: new BehaviorSubject(makeFakeStream({ audioTracks: 1 })) };
 }
 
 describe("planParallelStemJobs", () => {
-  it("plans separate parallel stems for cameras, split-audio screens, and mics, skipping disarmed/ended sources", () => {
-    const cam1 = makeCamera("c1", "Face Cam", { transform: { flipH: true, flipV: false, rotation: 90 } });
-    const cam2 = makeCamera("c2", "Face Cam"); // duplicate label -> deduplicated filename
-    const screenSplit = makeScreen("s1", "IDE Window", { audioMode: "split" }, 1);
+  it("respects heterogeneous per-source codecs, bitrates, and audio engines in a single parallel session", () => {
+    const cam1 = makeCamera("c1", "Face Cam", {
+      videoMimeType: "video/webm;codecs=vp9,opus",
+      videoBitsPerSecond: 20_000_000,
+      transform: { flipH: true, flipV: false, rotation: 90 },
+    });
+    const cam2 = makeCamera("c2", "Face Cam", {
+      videoMimeType: "video/mp4;codecs=avc1.640028,mp4a.40.2",
+      videoBitsPerSecond: 8_000_000,
+    });
+    const screenSplit = makeScreen("s1", "IDE Window", { audioMode: "split", audioEngine: "wav-32f" }, 1);
     const micDisarmed = makeMic("m1", "Disarmed Mic", false);
-    const micArmed = makeMic("m2", "Desk Mic", true);
+    const micOpus = makeMic("m2", "Desk Mic", true, {
+      audioEngine: "media-recorder",
+      audioMimeType: "audio/webm;codecs=opus",
+      audioBitsPerSecond: 256_000,
+    });
 
-    const jobs = planParallelStemJobs([cam1, cam2, screenSplit, micDisarmed, micArmed], BASE_CONFIG, "20270101-120000", () => true);
+    const jobs = planParallelStemJobs([cam1, cam2, screenSplit, micDisarmed, micOpus], "20270101-120000", () => true);
 
     expect(jobs).toHaveLength(5);
     expect(jobs.map((j) => j.filename)).toEqual([
       "20270101-120000_face-cam.webm",
-      "20270101-120000_face-cam-2.webm",
+      "20270101-120000_face-cam.mp4",
       "20270101-120000_ide-window-video.webm",
       "20270101-120000_ide-window-audio.wav",
-      "20270101-120000_desk-mic.wav",
+      "20270101-120000_desk-mic.webm",
     ]);
 
+    expect(jobs[0].bitsPerSecond).toBe(20_000_000);
     expect(jobs[0].ffmpegFilter).toBe("hflip,transpose=1");
-    expect(jobs[0].mimeType).toBe("video/webm;codecs=vp9");
-    expect(jobs[2].trackKind).toBe("video");
-    expect(jobs[3].trackKind).toBe("audio");
-    expect(jobs[3].engine).toBe("wav-16");
+    expect(jobs[1].bitsPerSecond).toBe(8_000_000);
+    expect(jobs[1].mimeType).toBe("video/mp4;codecs=avc1.640028");
+    expect(jobs[3].engine).toBe("wav-32f");
+    expect(jobs[4].engine).toBe("media-recorder");
+    expect(jobs[4].bitsPerSecond).toBe(256_000);
   });
 
   it("plans muxed or video-only screen stems according to audioMode", () => {
     const muxed = makeScreen("s1", "Tab", { audioMode: "muxed" }, 1);
     const videoOnly = makeScreen("s2", "Monitor", { audioMode: "video-only" }, 1);
 
-    const jobs = planParallelStemJobs([muxed, videoOnly], BASE_CONFIG, "sess", () => true);
+    const jobs = planParallelStemJobs([muxed, videoOnly], "sess", () => true);
     expect(jobs).toHaveLength(2);
     expect(jobs[0].trackKind).toBe("muxed");
     expect(jobs[0].mimeType).toBe("video/webm;codecs=vp9,opus");
@@ -219,14 +243,13 @@ describe("createParallelRecorder", () => {
     const screen = makeScreen("s1", "Browser", { audioMode: "split" }, 1);
     const mic = makeMic("m1", "Mic 1");
 
-    const started = await controller.start([cam, screen, mic], BASE_CONFIG, null);
+    const started = await controller.start([cam, screen, mic], { timesliceMs: 500, folder: null });
     expect(started.stemCount).toBe(4);
     expect(controller.isActive()).toBe(true);
 
     clock += 3000;
     expect(controller.getElapsedMs()).toBe(3000);
 
-    // Pause for 2 seconds -> elapsed time should freeze at 3000ms
     controller.pause();
     expect(instances.every((i) => i.state === "paused")).toBe(true);
     clock += 2000;
@@ -236,7 +259,6 @@ describe("createParallelRecorder", () => {
     clock += 1000;
     expect(controller.getElapsedMs()).toBe(4000);
 
-    // Screen sharing stops early via browser native "Stop sharing" -> finalizes BOTH screen stems without aborting cam/mic
     await controller.finishSourceEarly("s1");
     expect(instances.filter((i) => i.job.sourceId === "s1").every((i) => i.stopped)).toBe(true);
     expect(instances.filter((i) => i.job.sourceId !== "s1").every((i) => !i.stopped)).toBe(true);
@@ -285,12 +307,12 @@ describe("createParallelRecorder", () => {
       isMimeSupported: () => true,
     });
 
-    await controller.start([makeCamera("c1", "Cam"), makeMic("m1", "Mic")], BASE_CONFIG, fakeFolder);
+    await controller.start([makeCamera("c1", "Cam"), makeMic("m1", "Mic")], { timesliceMs: 500, folder: fakeFolder });
     const take = await controller.stop();
 
     expect(take?.outputFolderName).toBe("demo-takes");
     expect(take?.stems.every((s) => s.savedToDisk)).toBe(true);
-    expect(writtenFiles.size).toBe(3); // cam.webm + mic.wav + session-manifest.json
+    expect(writtenFiles.size).toBe(3);
     for (const file of writtenFiles.values()) {
       expect(file.closed).toBe(true);
       expect(file.chunks.length).toBeGreaterThan(0);
@@ -300,6 +322,6 @@ describe("createParallelRecorder", () => {
   it("rejects starting when no armed sources exist", async () => {
     const { factory } = createFakeFactory();
     const controller = createParallelRecorder({ factory });
-    await expect(controller.start([makeMic("m1", "Muted", false)], BASE_CONFIG, null)).rejects.toThrow(/No armed sources/);
+    await expect(controller.start([makeMic("m1", "Muted", false)], { timesliceMs: 500, folder: null })).rejects.toThrow(/No armed sources/);
   });
 });

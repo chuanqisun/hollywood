@@ -67,6 +67,11 @@
     }
   }
 
+  .disclosure {
+    width: 10px;
+    flex-shrink: 0;
+  }
+
   .kind-tag {
     font-size: 11px;
     flex-shrink: 0;

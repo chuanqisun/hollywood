@@ -10,7 +10,6 @@ export type ScreenAudioMode = "split" | "muxed" | "video-only";
 export type VideoContentHint = "" | "detail" | "text" | "motion";
 export type AudioRecordEngine = "wav-16" | "wav-32f" | "media-recorder";
 export type EchoCancellationMode = "false" | "true" | "remote-only" | "all";
-export type RecPreviewMode = "live" | "off";
 export type PhotoFormat = "image/png" | "image/jpeg" | "image/webp";
 export type PhotoCaptureEngine = "auto" | "takePhoto" | "grabFrame" | "canvas";
 
@@ -100,12 +99,11 @@ export interface SystemAudioOptionsInput {
   readonly restrictOwnAudio: boolean;
 }
 
-export interface VideoFormatPreset {
+export interface DimensionPreset {
   readonly id: string;
   readonly label: string;
-  readonly width?: number;
-  readonly height?: number;
-  readonly frameRate?: number;
+  readonly width: number;
+  readonly height: number;
 }
 
 export interface AudioMeterReading {
@@ -131,11 +129,14 @@ export interface SourceBaseState {
 export interface CameraSourceState extends SourceBaseState {
   readonly kind: "camera";
   readonly deviceId: string;
+  readonly requestPtz: boolean;
   readonly width: number;
   readonly height: number;
   readonly frameRate: number;
   readonly droppedFrames: number;
-  readonly formatPresetId: string;
+  readonly pausePreviewOnRec: boolean;
+  readonly videoMimeType: string;
+  readonly videoBitsPerSecond: number;
   readonly transform: VideoTransform;
   readonly transformMode: TransformRecordMode;
   readonly controls: CameraControlValues;
@@ -155,8 +156,15 @@ export interface ScreenSourceState extends SourceBaseState {
   readonly height: number;
   readonly frameRate: number;
   readonly droppedFrames: number;
+  readonly pausePreviewOnRec: boolean;
+  readonly captureOptions: ScreenCaptureOptionsInput;
+  readonly videoMimeType: string;
+  readonly videoBitsPerSecond: number;
   readonly hasAudioTrack: boolean;
   readonly audioMode: ScreenAudioMode;
+  readonly audioEngine: AudioRecordEngine;
+  readonly audioMimeType: string;
+  readonly audioBitsPerSecond: number;
   readonly contentHint: VideoContentHint;
   readonly transform: VideoTransform;
   readonly transformMode: TransformRecordMode;
@@ -174,7 +182,11 @@ export interface AudioSourceState extends SourceBaseState {
   readonly recordProcessedGain: boolean;
   readonly monitorEnabled: boolean;
   readonly monitorSinkId: string;
+  readonly audioEngine: AudioRecordEngine;
+  readonly audioMimeType: string;
+  readonly audioBitsPerSecond: number;
   readonly dsp: MicDspSettings;
+  readonly systemAudioOptions?: SystemAudioOptionsInput;
   readonly clipCount: number;
   readonly peakDb: number;
   readonly rmsDb: number;
@@ -196,12 +208,12 @@ export interface SourceEntry {
   readonly id: string;
   readonly kind: SourceKind;
   readonly state$: BehaviorSubject<SourceState>;
-  readonly stream: MediaStream;
-  readonly originalStream?: MediaStream;
-  readonly controller?: CaptureControllerLike | null;
+  readonly stream$: BehaviorSubject<MediaStream>;
+  originalStream?: MediaStream;
+  controller?: CaptureControllerLike | null;
 }
 
-export interface RecordingConfig {
+export interface RecordingDefaults {
   readonly videoMimeType: string;
   readonly videoBitsPerSecond: number;
   readonly audioEngine: AudioRecordEngine;

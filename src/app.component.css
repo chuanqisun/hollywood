@@ -37,28 +37,9 @@
   }
 
   .app-footer {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-sm);
     padding: var(--space-xs) var(--space-md);
     border-top: 1px solid var(--hairline);
     font-size: 12px;
-
-    details {
-      summary {
-        cursor: pointer;
-        color: var(--muted);
-      }
-    }
-  }
-
-  .exp-links {
-    display: inline-flex;
-    flex-wrap: wrap;
-    gap: var(--space-sm);
-    padding-top: var(--space-xs);
   }
 
   .muted {

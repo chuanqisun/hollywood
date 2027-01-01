@@ -75,7 +75,7 @@ function resolveAudioRecordStream(entry: SourceEntry, job: PlannedStemJob, audio
     const branch = audioEngine.getBranch(entry.id);
     if (branch) return branch.processedStream;
   }
-  const tracks = entry.stream.getAudioTracks();
+  const tracks = entry.stream$.value.getAudioTracks();
   return new MediaStream(tracks);
 }
 
@@ -90,13 +90,14 @@ function resolveMediaRecorderStream(
   }
 
   const state = entry.state$.value;
+  const sourceStream = entry.stream$.value;
   const needsBaked = job.transformMode === "baked" && (state.kind === "camera" || state.kind === "screen");
   let videoTrack: MediaStreamTrack | undefined;
 
   if (needsBaked) {
     const fps = state.frameRate || 30;
     const handle = createBakedCanvasStream(
-      entry.stream,
+      sourceStream,
       (): VideoTransform => {
         const cur = entry.state$.value;
         return cur.kind === "camera" || cur.kind === "screen" ? cur.transform : { flipH: false, flipV: false, rotation: 0 };
@@ -106,13 +107,13 @@ function resolveMediaRecorderStream(
     onBakedCreated(handle);
     videoTrack = handle.stream.getVideoTracks()[0];
   } else {
-    videoTrack = entry.stream.getVideoTracks()[0];
+    videoTrack = sourceStream.getVideoTracks()[0];
   }
 
   const tracks: MediaStreamTrack[] = [];
   if (videoTrack) tracks.push(videoTrack);
   if (job.trackKind === "muxed") {
-    tracks.push(...entry.stream.getAudioTracks());
+    tracks.push(...sourceStream.getAudioTracks());
   }
   return new MediaStream(tracks);
 }

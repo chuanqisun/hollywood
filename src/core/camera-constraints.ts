@@ -1,13 +1,15 @@
-import type { CameraControlValues, PhotoCapabilitiesSummary, PhotoSettingsInput, RangeSpec, VideoFormatPreset } from "./types";
+import type { CameraControlValues, DimensionPreset, PhotoCapabilitiesSummary, PhotoSettingsInput, RangeSpec } from "./types";
 
 export type CameraControlKey = keyof CameraControlValues;
 
 export interface CameraControlDescriptor {
   readonly key: CameraControlKey;
   readonly label: string;
+  readonly tooltip?: string;
   readonly group: "focus" | "exposure" | "color" | "optics";
   readonly kind: "enum" | "range" | "boolean";
   readonly unit?: string;
+  readonly unitTooltip?: string;
   readonly requiresManualModeKey?: "focusMode" | "exposureMode" | "whiteBalanceMode";
 }
 
@@ -18,25 +20,64 @@ export interface ParsedCameraControl {
   readonly range?: RangeSpec;
 }
 
-export const VIDEO_FORMAT_PRESETS: readonly VideoFormatPreset[] = [
-  { id: "auto", label: "Auto" },
-  { id: "2160p30", label: "4K 30fps", width: 3840, height: 2160, frameRate: 30 },
-  { id: "1440p30", label: "1440p 30fps", width: 2560, height: 1440, frameRate: 30 },
-  { id: "1080p60", label: "1080p 60fps", width: 1920, height: 1080, frameRate: 60 },
-  { id: "1080p30", label: "1080p 30fps", width: 1920, height: 1080, frameRate: 30 },
-  { id: "720p60", label: "720p 60fps", width: 1280, height: 720, frameRate: 60 },
-  { id: "720p30", label: "720p 30fps", width: 1280, height: 720, frameRate: 30 },
+export interface CameraDimensionRanges {
+  readonly width?: RangeSpec;
+  readonly height?: RangeSpec;
+  readonly frameRate?: RangeSpec;
+}
+
+export const STANDARD_CAMERA_DIMENSIONS: readonly DimensionPreset[] = [
+  { id: "3840x2160", label: "3840×2160 (4K)", width: 3840, height: 2160 },
+  { id: "2560x1440", label: "2560×1440 (1440p)", width: 2560, height: 1440 },
+  { id: "1920x1080", label: "1920×1080 (1080p)", width: 1920, height: 1080 },
+  { id: "1280x720", label: "1280×720 (720p)", width: 1280, height: 720 },
+  { id: "960x540", label: "960×540 (540p)", width: 960, height: 540 },
+  { id: "800x600", label: "800×600 (4:3)", width: 800, height: 600 },
+  { id: "640x480", label: "640×480 (480p)", width: 640, height: 480 },
+  { id: "640x360", label: "640×360 (360p)", width: 640, height: 360 },
 ];
+
+export const STANDARD_CAMERA_FPS: readonly number[] = [60, 30, 24, 15];
 
 export const CAMERA_CONTROL_DESCRIPTORS: readonly CameraControlDescriptor[] = [
   { key: "focusMode", label: "Focus Mode", group: "focus", kind: "enum" },
-  { key: "focusDistance", label: "Focus Distance", group: "focus", kind: "range", unit: "m", requiresManualModeKey: "focusMode" },
+  { key: "focusDistance", label: "Focus Distance", group: "focus", kind: "range", unit: "m", unitTooltip: "Meters", requiresManualModeKey: "focusMode" },
   { key: "exposureMode", label: "Exposure Mode", group: "exposure", kind: "enum" },
-  { key: "exposureTime", label: "Exposure Time", group: "exposure", kind: "range", unit: "100µs", requiresManualModeKey: "exposureMode" },
-  { key: "exposureCompensation", label: "Exposure EV", group: "exposure", kind: "range", unit: "EV" },
-  { key: "iso", label: "ISO", group: "exposure", kind: "range" },
+  {
+    key: "exposureTime",
+    label: "Exposure Time",
+    group: "exposure",
+    kind: "range",
+    unit: "100µs",
+    unitTooltip: "100-microsecond units (100 = 1/100s)",
+    requiresManualModeKey: "exposureMode",
+  },
+  {
+    key: "exposureCompensation",
+    label: "Exposure EV",
+    tooltip: "Exposure Value: brightness offset in stops",
+    group: "exposure",
+    kind: "range",
+    unit: "EV",
+    unitTooltip: "Exposure Value (stops)",
+  },
+  {
+    key: "iso",
+    label: "ISO",
+    tooltip: "International Organization for Standardization light sensitivity",
+    group: "exposure",
+    kind: "range",
+  },
   { key: "whiteBalanceMode", label: "White Balance", group: "color", kind: "enum" },
-  { key: "colorTemperature", label: "Color Temp", group: "color", kind: "range", unit: "K", requiresManualModeKey: "whiteBalanceMode" },
+  {
+    key: "colorTemperature",
+    label: "Color Temp",
+    group: "color",
+    kind: "range",
+    unit: "K",
+    unitTooltip: "Kelvin color temperature",
+    requiresManualModeKey: "whiteBalanceMode",
+  },
   { key: "brightness", label: "Brightness", group: "color", kind: "range" },
   { key: "contrast", label: "Contrast", group: "color", kind: "range" },
   { key: "saturation", label: "Saturation", group: "color", kind: "range" },
@@ -44,11 +85,100 @@ export const CAMERA_CONTROL_DESCRIPTORS: readonly CameraControlDescriptor[] = [
   { key: "zoom", label: "Zoom", group: "optics", kind: "range", unit: "×" },
   { key: "pan", label: "Pan", group: "optics", kind: "range" },
   { key: "tilt", label: "Tilt", group: "optics", kind: "range" },
-  { key: "torch", label: "Torch", group: "optics", kind: "boolean" },
+  { key: "torch", label: "Torch", tooltip: "Continuous camera LED light", group: "optics", kind: "boolean" },
   { key: "backgroundBlur", label: "Background Blur", group: "optics", kind: "boolean" },
   { key: "eyeGazeCorrection", label: "Eye Gaze", group: "optics", kind: "boolean" },
   { key: "faceFraming", label: "Face Framing", group: "optics", kind: "boolean" },
 ];
+
+export function parseCameraDimensionRanges(raw: Record<string, unknown> | null): CameraDimensionRanges {
+  if (!raw) return {};
+  return {
+    width: parseRangeSpec(raw.width),
+    height: parseRangeSpec(raw.height),
+    frameRate: parseRangeSpec(raw.frameRate),
+  };
+}
+
+export function getSupportedCameraDimensions(raw: Record<string, unknown> | null): readonly DimensionPreset[] {
+  const ranges = parseCameraDimensionRanges(raw);
+  if (!ranges.width || !ranges.height) {
+    return STANDARD_CAMERA_DIMENSIONS;
+  }
+  const filtered = STANDARD_CAMERA_DIMENSIONS.filter(
+    (preset) =>
+      preset.width >= ranges.width!.min && preset.width <= ranges.width!.max && preset.height >= ranges.height!.min && preset.height <= ranges.height!.max,
+  );
+  // Include sensor native maximum if not already represented
+  const maxW = Math.round(ranges.width.max);
+  const maxH = Math.round(ranges.height.max);
+  const hasMax = filtered.some((p) => p.width === maxW && p.height === maxH);
+  if (!hasMax && maxW >= 160 && maxH >= 120) {
+    return [{ id: `${maxW}x${maxH}`, label: `${maxW}×${maxH} (Max)`, width: maxW, height: maxH }, ...filtered];
+  }
+  return filtered.length > 0 ? filtered : STANDARD_CAMERA_DIMENSIONS;
+}
+
+export function getSupportedCameraFps(raw: Record<string, unknown> | null): readonly number[] {
+  const ranges = parseCameraDimensionRanges(raw);
+  if (!ranges.frameRate) return STANDARD_CAMERA_FPS;
+  const filtered = STANDARD_CAMERA_FPS.filter((fps) => fps >= ranges.frameRate!.min && fps <= Math.ceil(ranges.frameRate!.max));
+  return filtered.length > 0 ? filtered : STANDARD_CAMERA_FPS;
+}
+
+export function buildCameraDimensionConstraints(options: {
+  readonly width?: number;
+  readonly height?: number;
+  readonly frameRate?: number;
+  readonly exact?: boolean;
+}): MediaTrackConstraints {
+  const out: MediaTrackConstraints = {};
+  if (typeof options.width === "number" && options.width > 0) {
+    out.width = options.exact ? { exact: Math.round(options.width) } : { ideal: Math.round(options.width) };
+  }
+  if (typeof options.height === "number" && options.height > 0) {
+    out.height = options.exact ? { exact: Math.round(options.height) } : { ideal: Math.round(options.height) };
+  }
+  if (typeof options.frameRate === "number" && options.frameRate > 0) {
+    out.frameRate = { ideal: Math.round(options.frameRate) };
+  }
+  return out;
+}
+
+export function doesTrackMatchDimensions(settings: Record<string, unknown> | null, targetWidth?: number, targetHeight?: number): boolean {
+  if (!settings) return false;
+  if (targetWidth && settings.width !== targetWidth) return false;
+  if (targetHeight && settings.height !== targetHeight) return false;
+  return true;
+}
+
+export function buildCameraStreamConstraints(options: {
+  readonly deviceId?: string;
+  readonly width?: number;
+  readonly height?: number;
+  readonly frameRate?: number;
+  readonly exactDimensions?: boolean;
+  readonly requestPtz: boolean;
+}): MediaStreamConstraints {
+  const video: Record<string, unknown> = {
+    ...buildCameraDimensionConstraints({
+      width: options.width,
+      height: options.height,
+      frameRate: options.frameRate,
+      exact: options.exactDimensions,
+    }),
+  };
+  if (options.deviceId) video.deviceId = { exact: options.deviceId };
+  if (options.requestPtz) {
+    video.pan = true;
+    video.tilt = true;
+    video.zoom = true;
+  }
+  return {
+    video: Object.keys(video).length > 0 ? (video as MediaTrackConstraints) : true,
+    audio: false,
+  };
+}
 
 export function parseCameraCapabilities(raw: Record<string, unknown> | null): readonly ParsedCameraControl[] {
   return CAMERA_CONTROL_DESCRIPTORS.map((descriptor) => {
@@ -133,38 +263,6 @@ export function buildResetCameraConstraints(rawCapabilities: Record<string, unkn
   }
   if (rawCapabilities.torch === true) reset.torch = false;
   return reset;
-}
-
-export function buildCameraStreamConstraints(options: {
-  readonly deviceId?: string;
-  readonly presetId: string;
-  readonly requestPtz: boolean;
-}): MediaStreamConstraints {
-  const preset = VIDEO_FORMAT_PRESETS.find((p) => p.id === options.presetId);
-  const video: Record<string, unknown> = {};
-  if (options.deviceId) video.deviceId = { exact: options.deviceId };
-  if (preset?.width) video.width = { ideal: preset.width };
-  if (preset?.height) video.height = { ideal: preset.height };
-  if (preset?.frameRate) video.frameRate = { ideal: preset.frameRate };
-  if (options.requestPtz) {
-    video.pan = true;
-    video.tilt = true;
-    video.zoom = true;
-  }
-  return {
-    video: Object.keys(video).length > 0 ? (video as MediaTrackConstraints) : true,
-    audio: false,
-  };
-}
-
-export function buildLiveFormatConstraints(presetId: string): MediaTrackConstraints {
-  const preset = VIDEO_FORMAT_PRESETS.find((p) => p.id === presetId);
-  if (!preset || preset.id === "auto") return {};
-  return {
-    ...(preset.width ? { width: { ideal: preset.width } } : {}),
-    ...(preset.height ? { height: { ideal: preset.height } } : {}),
-    ...(preset.frameRate ? { frameRate: { ideal: preset.frameRate } } : {}),
-  };
 }
 
 export function parsePhotoCapabilities(raw: Record<string, unknown> | null): PhotoCapabilitiesSummary | null {

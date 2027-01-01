@@ -51,6 +51,10 @@
     }
   }
 
+  .dim-input {
+    width: 72px;
+  }
+
   .control-section {
     display: flex;
     flex-direction: column;

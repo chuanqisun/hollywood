@@ -45,7 +45,13 @@ export const OutputsPanel = component((props: OutputsPanelProps) => {
                         ${take.outputFolderName ? `· saved to ${take.outputFolderName}` : ""}
                       </span>
                       <div class="take-actions">
-                        <button type="button" @click=${() => props.onDownloadManifest(take.manifestJson, take.sessionId)}>Manifest JSON</button>
+                        <button
+                          type="button"
+                          title="Download JavaScript Object Notation session metadata manifest"
+                          @click=${() => props.onDownloadManifest(take.manifestJson, take.sessionId)}
+                        >
+                          Manifest <abbr title="JavaScript Object Notation">JSON</abbr>
+                        </button>
                         <button type="button" @click=${() => props.onDeleteTake(take.sessionId)}>Delete</button>
                       </div>
                     </div>
@@ -58,7 +64,14 @@ export const OutputsPanel = component((props: OutputsPanelProps) => {
                               <span class="mono">${stem.filename}</span>
                               <span class="mono muted">
                                 ${stem.trackKind} · ${formatBytes(stem.sizeBytes)} · ${stem.mimeType}
-                                ${stem.ffmpegFilter ? `· ffmpeg -vf "${stem.ffmpegFilter}"` : ""}
+                                ${
+                                  stem.ffmpegFilter
+                                    ? html` ·
+                                        <span title="FFmpeg video filter command for applying preview flip/rotation in post-processing"
+                                          >ffmpeg -vf "${stem.ffmpegFilter}"</span
+                                        >`
+                                    : nothing
+                                }
                               </span>
                             </div>
 

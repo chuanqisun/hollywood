@@ -1,8 +1,17 @@
 import { BehaviorSubject, firstValueFrom } from "rxjs";
 import { describe, expect, it, vi } from "vitest";
-import { createRecorderStore } from "./store";
+import { createRecorderStore, pickNextUnopenedDeviceId } from "./store";
 import { IDENTITY_TRANSFORM } from "./transform";
-import type { AudioSourceState, CameraSourceState, CapturedPhoto, EnvironmentCapabilities, RecordedTake, SourceEntry, SourceState } from "./types";
+import type {
+  AudioSourceState,
+  CameraSourceState,
+  CapturedPhoto,
+  DeviceOption,
+  EnvironmentCapabilities,
+  RecordedTake,
+  SourceEntry,
+  SourceState,
+} from "./types";
 
 const MOCK_CAPS: EnvironmentCapabilities = {
   getUserMedia: true,
@@ -26,7 +35,7 @@ function makeFakeStream(): MediaStream {
   } as unknown as MediaStream;
 }
 
-function makeCameraEntry(id: string, armed = true): SourceEntry {
+function makeCameraEntry(id: string, armed = true, deviceId = `dev-${id}`): SourceEntry {
   const state: CameraSourceState = {
     id,
     kind: "camera",
@@ -37,12 +46,15 @@ function makeCameraEntry(id: string, armed = true): SourceEntry {
     error: null,
     rawCapabilities: null,
     rawSettings: null,
-    deviceId: `dev-${id}`,
+    deviceId,
+    requestPtz: false,
     width: 1920,
     height: 1080,
     frameRate: 60,
     droppedFrames: 0,
-    formatPresetId: "1080p60",
+    pausePreviewOnRec: false,
+    videoMimeType: "video/webm;codecs=vp9,opus",
+    videoBitsPerSecond: 12_000_000,
     transform: IDENTITY_TRANSFORM,
     transformMode: "raw",
     controls: {},
@@ -54,10 +66,10 @@ function makeCameraEntry(id: string, armed = true): SourceEntry {
     photoEngine: "auto",
     lastSnapAt: null,
   };
-  return { id, kind: "camera", state$: new BehaviorSubject<SourceState>(state), stream: makeFakeStream() };
+  return { id, kind: "camera", state$: new BehaviorSubject<SourceState>(state), stream$: new BehaviorSubject(makeFakeStream()) };
 }
 
-function makeMicEntry(id: string, armed = true): SourceEntry {
+function makeMicEntry(id: string, armed = true, deviceId = `mic-${id}`): SourceEntry {
   const state: AudioSourceState = {
     id,
     kind: "mic",
@@ -68,7 +80,7 @@ function makeMicEntry(id: string, armed = true): SourceEntry {
     error: null,
     rawCapabilities: null,
     rawSettings: null,
-    deviceId: `mic-${id}`,
+    deviceId,
     sampleRate: 48000,
     channelCount: 1,
     muted: false,
@@ -76,6 +88,9 @@ function makeMicEntry(id: string, armed = true): SourceEntry {
     recordProcessedGain: false,
     monitorEnabled: false,
     monitorSinkId: "",
+    audioEngine: "wav-16",
+    audioMimeType: "audio/webm;codecs=opus",
+    audioBitsPerSecond: 192_000,
     dsp: {
       echoCancellation: "true",
       noiseSuppression: true,
@@ -88,7 +103,7 @@ function makeMicEntry(id: string, armed = true): SourceEntry {
     peakDb: -96,
     rmsDb: -96,
   };
-  return { id, kind: "mic", state$: new BehaviorSubject<SourceState>(state), stream: makeFakeStream() };
+  return { id, kind: "mic", state$: new BehaviorSubject<SourceState>(state), stream$: new BehaviorSubject(makeFakeStream()) };
 }
 
 describe("createRecorderStore", () => {
@@ -103,19 +118,15 @@ describe("createRecorderStore", () => {
     store.toggleExpand("a");
     expect(store.expandedIds$.value).toEqual(["a"]);
 
-    // Default single-accordion replaces previous expanded item
     store.toggleExpand("b");
     expect(store.expandedIds$.value).toEqual(["b"]);
 
-    // Shift+click (multiOverride = true) opens alongside existing
     store.toggleExpand("c", true);
     expect(store.expandedIds$.value).toEqual(["b", "c"]);
 
-    // Toggling an already expanded item collapses just that item
     store.toggleExpand("b");
     expect(store.expandedIds$.value).toEqual(["c"]);
 
-    // Turning off allowMultiple collapses down to last expanded item
     store.setAllowMultipleExpanded(true);
     store.toggleExpand("a");
     expect(store.expandedIds$.value).toEqual(["c", "a"]);
@@ -138,7 +149,6 @@ describe("createRecorderStore", () => {
     store.moveSource("c", -1);
     expect(store.sources$.value.map((s) => s.id)).toEqual(["a", "c", "b"]);
 
-    // Boundary move is a no-op
     store.moveSource("a", -1);
     expect(store.sources$.value.map((s) => s.id)).toEqual(["a", "c", "b"]);
 
@@ -148,13 +158,23 @@ describe("createRecorderStore", () => {
     expect(store.sources$.value.map((s) => s.id)).toEqual(["c", "b"]);
   });
 
-  it("tracks armedCount$ and cameraCount$ reactively when sources arm/disarm or end", async () => {
+  it("tracks armedCount$, cameraCount$, and isRecordingOrPaused$ reactively", async () => {
     const store = createRecorderStore({ capabilities: MOCK_CAPS });
     store.addSource(makeCameraEntry("cam1", true));
     store.addSource(makeMicEntry("mic1", false));
 
     expect(await firstValueFrom(store.armedCount$)).toBe(1);
     expect(await firstValueFrom(store.cameraCount$)).toBe(1);
+    expect(await firstValueFrom(store.isRecordingOrPaused$)).toBe(false);
+
+    store.setTransport({ status: "recording" });
+    expect(await firstValueFrom(store.isRecordingOrPaused$)).toBe(true);
+
+    store.setTransport({ status: "paused" });
+    expect(await firstValueFrom(store.isRecordingOrPaused$)).toBe(true);
+
+    store.setTransport({ status: "idle" });
+    expect(await firstValueFrom(store.isRecordingOrPaused$)).toBe(false);
 
     store.updateSourceState("mic1", (s) => ({ ...s, armed: true }));
     expect(await firstValueFrom(store.armedCount$)).toBe(2);
@@ -164,26 +184,17 @@ describe("createRecorderStore", () => {
     expect(await firstValueFrom(store.cameraCount$)).toBe(0);
   });
 
-  it("suspends preview only when recPreviewMode is 'off' AND recording/paused", async () => {
-    const store = createRecorderStore({ capabilities: MOCK_CAPS });
+  it("picks the next unopened camera or mic device automatically", () => {
+    const devices: DeviceOption[] = [
+      { deviceId: "cam-1", groupId: "g1", kind: "videoinput", label: "Brio" },
+      { deviceId: "cam-2", groupId: "g2", kind: "videoinput", label: "Integrated" },
+    ];
+    const openCam1 = makeCameraEntry("a", true, "cam-1");
+    const openCam2 = makeCameraEntry("b", true, "cam-2");
 
-    expect(await firstValueFrom(store.previewSuspended$)).toBe(false);
-
-    store.setRecPreviewMode("off");
-    expect(await firstValueFrom(store.previewSuspended$)).toBe(false);
-
-    store.setTransport({ status: "recording" });
-    expect(await firstValueFrom(store.previewSuspended$)).toBe(true);
-
-    store.setTransport({ status: "paused" });
-    expect(await firstValueFrom(store.previewSuspended$)).toBe(true);
-
-    store.setRecPreviewMode("live");
-    expect(await firstValueFrom(store.previewSuspended$)).toBe(false);
-
-    store.setRecPreviewMode("off");
-    store.setTransport({ status: "idle" });
-    expect(await firstValueFrom(store.previewSuspended$)).toBe(false);
+    expect(pickNextUnopenedDeviceId(devices, [], "camera")).toBe("cam-1");
+    expect(pickNextUnopenedDeviceId(devices, [openCam1], "camera")).toBe("cam-2");
+    expect(pickNextUnopenedDeviceId(devices, [openCam1, openCam2], "camera")).toBeUndefined();
   });
 
   it("revokes object URLs when removing or clearing takes and photos", () => {

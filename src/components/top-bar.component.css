@@ -20,17 +20,12 @@
     gap: var(--space-sm);
   }
 
-  .bar-secondary {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-md);
+  .global-settings {
     font-size: 13px;
 
-    details {
-      summary {
-        cursor: pointer;
-        color: var(--muted);
-      }
+    summary {
+      cursor: pointer;
+      color: var(--muted);
     }
   }
 
@@ -40,12 +35,6 @@
     align-items: center;
     gap: var(--space-sm) var(--space-md);
     padding-top: var(--space-xs);
-
-    label {
-      display: inline-flex;
-      align-items: center;
-      gap: var(--space-xs);
-    }
   }
 
   .inline-check {
@@ -58,10 +47,7 @@
     color: var(--muted);
   }
 
-  .is-recording {
-    color: var(--rec-color);
-  }
-
+  .is-recording,
   .is-recording-btn {
     color: var(--rec-color);
   }

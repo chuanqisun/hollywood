@@ -7,7 +7,6 @@ import type {
   DirectoryWritableLike,
   RecordedStem,
   RecordedTake,
-  RecordingConfig,
   SourceEntry,
   SourceKind,
   TransformRecordMode,
@@ -73,8 +72,7 @@ export interface ParallelRecorderDeps {
 export interface ParallelRecorderController {
   start(
     entries: readonly SourceEntry[],
-    config: RecordingConfig,
-    folder: DirectoryHandleLike | null,
+    options: { readonly timesliceMs: number; readonly folder: DirectoryHandleLike | null },
   ): Promise<{ readonly sessionId: string; readonly stemCount: number }>;
   pause(): void;
   resume(): void;
@@ -98,7 +96,6 @@ interface ActiveJobRuntime {
 
 export function planParallelStemJobs(
   entries: readonly SourceEntry[],
-  config: RecordingConfig,
   sessionId: string,
   isMimeSupported?: (mime: string) => boolean,
 ): readonly PlannedStemJob[] {
@@ -122,7 +119,7 @@ export function planParallelStemJobs(
     if (!state.armed || state.ended) continue;
 
     if (state.kind === "camera") {
-      const videoMime = stripAudioCodecFromMime(config.videoMimeType, isMimeSupported);
+      const videoMime = stripAudioCodecFromMime(state.videoMimeType, isMimeSupported);
       const ffmpegFilter = state.transformMode === "raw" ? buildFfmpegFilter(state.transform) : null;
       jobs.push({
         id: `${sessionId}-${state.id}-video`,
@@ -133,7 +130,7 @@ export function planParallelStemJobs(
         engine: "media-recorder",
         filename: uniqueFilename(state.label, "video", videoMime),
         mimeType: videoMime || "video/webm",
-        bitsPerSecond: config.videoBitsPerSecond,
+        bitsPerSecond: state.videoBitsPerSecond,
         transform: state.transform,
         transformMode: state.transformMode,
         ffmpegFilter,
@@ -144,11 +141,11 @@ export function planParallelStemJobs(
     }
 
     if (state.kind === "screen") {
-      const hasAudio = state.hasAudioTrack && entry.stream.getAudioTracks().length > 0;
+      const hasAudio = state.hasAudioTrack && entry.stream$.value.getAudioTracks().length > 0;
       const ffmpegFilter = state.transformMode === "raw" ? buildFfmpegFilter(state.transform) : null;
 
       if (hasAudio && state.audioMode === "muxed") {
-        const mime = config.videoMimeType || "video/webm";
+        const mime = state.videoMimeType || "video/webm";
         jobs.push({
           id: `${sessionId}-${state.id}-muxed`,
           sourceId: state.id,
@@ -158,7 +155,7 @@ export function planParallelStemJobs(
           engine: "media-recorder",
           filename: uniqueFilename(state.label, "muxed", mime),
           mimeType: mime,
-          bitsPerSecond: config.videoBitsPerSecond,
+          bitsPerSecond: state.videoBitsPerSecond,
           transform: state.transform,
           transformMode: state.transformMode,
           ffmpegFilter,
@@ -166,7 +163,7 @@ export function planParallelStemJobs(
           height: state.height || undefined,
         });
       } else {
-        const videoMime = stripAudioCodecFromMime(config.videoMimeType, isMimeSupported);
+        const videoMime = stripAudioCodecFromMime(state.videoMimeType, isMimeSupported);
         jobs.push({
           id: `${sessionId}-${state.id}-video`,
           sourceId: state.id,
@@ -176,7 +173,7 @@ export function planParallelStemJobs(
           engine: "media-recorder",
           filename: uniqueFilename(state.label, "video", videoMime, hasAudio && state.audioMode === "split" ? "video" : undefined),
           mimeType: videoMime || "video/webm",
-          bitsPerSecond: config.videoBitsPerSecond,
+          bitsPerSecond: state.videoBitsPerSecond,
           transform: state.transform,
           transformMode: state.transformMode,
           ffmpegFilter,
@@ -185,8 +182,8 @@ export function planParallelStemJobs(
         });
 
         if (hasAudio && state.audioMode === "split") {
-          const audioEngine: AudioRecordEngine = config.audioEngine;
-          const audioMime = audioEngine === "media-recorder" ? config.audioMimeType || "audio/webm" : "audio/wav";
+          const audioEngine: AudioRecordEngine = state.audioEngine;
+          const audioMime = audioEngine === "media-recorder" ? state.audioMimeType || "audio/webm" : "audio/wav";
           jobs.push({
             id: `${sessionId}-${state.id}-audio`,
             sourceId: state.id,
@@ -196,16 +193,16 @@ export function planParallelStemJobs(
             engine: audioEngine,
             filename: uniqueFilename(state.label, "audio", audioMime, "audio"),
             mimeType: audioMime,
-            bitsPerSecond: config.audioBitsPerSecond,
+            bitsPerSecond: state.audioBitsPerSecond,
           });
         }
       }
       continue;
     }
 
-    // Audio sources: mic or system-audio
-    const audioEngine: AudioRecordEngine = config.audioEngine;
-    const audioMime = audioEngine === "media-recorder" ? config.audioMimeType || "audio/webm" : "audio/wav";
+    // Audio sources: mic or system-audio (uses each source's own audioEngine / codec / bitrate)
+    const audioEngine: AudioRecordEngine = state.audioEngine;
+    const audioMime = audioEngine === "media-recorder" ? state.audioMimeType || "audio/webm" : "audio/wav";
     jobs.push({
       id: `${sessionId}-${state.id}-audio`,
       sourceId: state.id,
@@ -215,7 +212,7 @@ export function planParallelStemJobs(
       engine: audioEngine,
       filename: uniqueFilename(state.label, "audio", audioMime),
       mimeType: audioMime,
-      bitsPerSecond: config.audioBitsPerSecond,
+      bitsPerSecond: state.audioBitsPerSecond,
       sampleRate: state.sampleRate || undefined,
       channelCount: state.channelCount || undefined,
       recordProcessedGain: state.recordProcessedGain,
@@ -263,7 +260,6 @@ export function createParallelRecorder(deps: ParallelRecorderDeps): ParallelReco
     const finish = await rt.recorder.stop();
     const durationMs = Math.max(0, getElapsedMs());
 
-    // For WAV engines (which emit one complete Blob on stop), write that final blob if streaming to folder
     if (rt.writable) {
       if (finish.blob && rt.job.engine !== "media-recorder") {
         rt.writeChain = rt.writeChain.then(() => rt.writable!.write(finish.blob!));
@@ -309,8 +305,7 @@ export function createParallelRecorder(deps: ParallelRecorderDeps): ParallelReco
 
   const start = async (
     entries: readonly SourceEntry[],
-    config: RecordingConfig,
-    folder: DirectoryHandleLike | null,
+    options: { readonly timesliceMs: number; readonly folder: DirectoryHandleLike | null },
   ): Promise<{ readonly sessionId: string; readonly stemCount: number }> => {
     if (activeJobs.length > 0) {
       throw new Error("Recording session already active.");
@@ -318,7 +313,7 @@ export function createParallelRecorder(deps: ParallelRecorderDeps): ParallelReco
 
     const startTime = now();
     const sessionId = createSessionStamp(new Date(startTime));
-    const planned = planParallelStemJobs(entries, config, sessionId, deps.isMimeSupported);
+    const planned = planParallelStemJobs(entries, sessionId, deps.isMimeSupported);
     if (planned.length === 0) {
       throw new Error("No armed sources available to record.");
     }
@@ -332,8 +327,8 @@ export function createParallelRecorder(deps: ParallelRecorderDeps): ParallelReco
         if (!entry) continue;
 
         let writable: DirectoryWritableLike | null = null;
-        if (folder) {
-          const handle = await folder.getFileHandle(job.filename, { create: true });
+        if (options.folder) {
+          const handle = await options.folder.getFileHandle(job.filename, { create: true });
           writable = await handle.createWritable();
         }
 
@@ -370,7 +365,6 @@ export function createParallelRecorder(deps: ParallelRecorderDeps): ParallelReco
         runtimes.push(rt);
       }
     } catch (err) {
-      // Clean up any partially created writables or recorders
       for (const rt of runtimes) {
         try {
           if (rt.recorder) await rt.recorder.stop();
@@ -388,15 +382,14 @@ export function createParallelRecorder(deps: ParallelRecorderDeps): ParallelReco
 
     activeJobs = runtimes;
     activeSessionId = sessionId;
-    activeFolder = folder;
+    activeFolder = options.folder;
     startedAtMs = startTime;
     startedAtIso = new Date(startTime).toISOString();
     pausedAtMs = null;
     accumulatedPausedMs = 0;
 
-    // Trigger all recorders together in parallel
     for (const rt of activeJobs) {
-      rt.recorder.start(config.timesliceMs);
+      rt.recorder.start(options.timesliceMs);
     }
 
     emitProgress();
@@ -456,7 +449,7 @@ export function createParallelRecorder(deps: ParallelRecorderDeps): ParallelReco
         await writable.write(manifestJson);
         await writable.close();
       } catch {
-        // Non-fatal: user still gets in-app manifest download
+        // Non-fatal
       }
     }
 
