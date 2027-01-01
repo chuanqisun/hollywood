@@ -56,6 +56,11 @@ import "./style.css";
 import "./app.component.css";
 import { component, observe, withEffect } from "./ui-kit";
 
+// Conditionally load Invoker Commands polyfill only in browsers lacking native commandfor/command support
+if (typeof HTMLButtonElement !== "undefined" && !("commandForElement" in HTMLButtonElement.prototype)) {
+  void import("invokers-polyfill");
+}
+
 const AppComponent = component(() => {
   const capabilities = probeEnvironmentCapabilities();
   const store = createRecorderStore({ capabilities });
@@ -63,7 +68,7 @@ const AppComponent = component(() => {
   const recorderFactory = createBrowserStemRecorderFactory(audioEngine);
 
   const devices$ = new BehaviorSubject<DeviceInventory>({ cameras: [], mics: [], speakers: [] });
-  const footerDrawer$ = new BehaviorSubject<"none" | "notifications" | "help">("none");
+  const notificationsOpen$ = new BehaviorSubject<boolean>(false);
   const vaultKind$ = new BehaviorSubject<"opfs" | "memory">("opfs");
   const exportingStatus$ = new BehaviorSubject<string | null>(null);
   const vaultPromise = createBrowserVaultStorage();
@@ -76,8 +81,8 @@ const AppComponent = component(() => {
     map((f) => f?.name ?? null),
     distinctUntilChanged(),
   );
-  const toggleFooterDrawer = (panel: "notifications" | "help"): void => {
-    footerDrawer$.next(footerDrawer$.value === panel ? "none" : panel);
+  const toggleNotificationsDrawer = (): void => {
+    notificationsOpen$.next(!notificationsOpen$.value);
   };
 
   const refreshStorageEstimate = async (): Promise<void> => {
@@ -587,9 +592,10 @@ const AppComponent = component(() => {
   const keyboardEffect$ = fromEvent<KeyboardEvent>(window, "keydown").pipe(
     tap((event) => {
       if (isEditableTarget(event.target)) return;
+      if (document.querySelector("dialog[open]")) return;
       if (event.key === "Escape") {
-        if (footerDrawer$.value !== "none") {
-          footerDrawer$.next("none");
+        if (notificationsOpen$.value) {
+          notificationsOpen$.next(false);
         } else {
           store.collapseAll();
         }
@@ -620,69 +626,45 @@ const AppComponent = component(() => {
     };
   });
 
-  const footerDrawerView$ = combineLatest([footerDrawer$, store.notifications$]).pipe(
-    map(([drawer, notifications]) => {
-      if (drawer === "none") return nothing;
-      if (drawer === "notifications") {
-        return html`
-          <div class="footer-drawer">
-            <div class="footer-drawer-head">
-              <strong>Notifications (${notifications.length})</strong>
-              <div class="footer-drawer-actions">
-                ${notifications.length > 0 ? html`<button type="button" @click=${() => store.clearNotifications()}>Clear</button>` : nothing}
-                <button type="button" title="Close notifications" @click=${() => footerDrawer$.next("none")}>×</button>
-              </div>
-            </div>
-            ${
-              notifications.length === 0
-                ? html`<p class="muted drawer-empty">No messages yet.</p>`
-                : html`
-                    <ul class="notification-list">
-                      ${notifications.map(
-                        (item) => html`
-                          <li class=${item.kind === "error" ? "is-error" : ""}>
-                            <span class="mono muted">${formatClockTime(item.timestampMs)}</span>
-                            <span>${item.text}</span>
-                          </li>
-                        `,
-                      )}
-                    </ul>
-                  `
-            }
-          </div>
-        `;
-      }
+  const footerDrawerView$ = combineLatest([notificationsOpen$, store.notifications$]).pipe(
+    map(([open, notifications]) => {
+      if (!open) return nothing;
       return html`
         <div class="footer-drawer">
           <div class="footer-drawer-head">
-            <strong>Keyboard &amp; Controls Help</strong>
-            <button type="button" title="Close help" @click=${() => footerDrawer$.next("none")}>×</button>
+            <strong>Notifications (${notifications.length})</strong>
+            <div class="footer-drawer-actions">
+              ${notifications.length > 0 ? html`<button type="button" @click=${() => store.clearNotifications()}>Clear</button>` : nothing}
+              <button type="button" title="Close notifications" @click=${() => notificationsOpen$.next(false)}>×</button>
+            </div>
           </div>
-          <ul class="help-list">
-            <li><kbd class="mono">Space</kbd><span>Start or stop parallel recording of all armed sources</span></li>
-            <li><kbd class="mono">P</kbd><span>Capture still photos from all active cameras</span></li>
-            <li><kbd class="mono">Esc</kbd><span>Close bottom panel, or collapse all expanded source rows</span></li>
-            <li><kbd class="mono">Shift + Click</kbd><span>Click a source row header to keep multiple sources expanded</span></li>
-            <li><kbd class="mono">Drag preview</kbd><span>Draw a focus &amp; exposure measuring area on a camera preview</span></li>
-            <li><kbd class="mono">Scroll / Shift+Scroll</kbd><span>Fine or 5× step adjustment on Focus &amp; Exposure vertical sliders</span></li>
-          </ul>
+          ${
+            notifications.length === 0
+              ? html`<p class="muted drawer-empty">No messages yet.</p>`
+              : html`
+                  <ul class="notification-list">
+                    ${notifications.map(
+                      (item) => html`
+                        <li class=${item.kind === "error" ? "is-error" : ""}>
+                          <span class="mono muted">${formatClockTime(item.timestampMs)}</span>
+                          <span>${item.text}</span>
+                        </li>
+                      `,
+                    )}
+                  </ul>
+                `
+          }
         </div>
       `;
     }),
   );
 
-  const footerLatestView$ = combineLatest([store.notifications$, footerDrawer$]).pipe(
-    map(([notifications, drawer]) => {
+  const footerLatestView$ = combineLatest([store.notifications$, notificationsOpen$]).pipe(
+    map(([notifications, expanded]) => {
       const latest = notifications[0] ?? null;
-      const expanded = drawer === "notifications";
       if (!latest) {
         return html`
-          <button
-            type="button"
-            class="footer-btn footer-status muted"
-            title="Click to expand notification history"
-            @click=${() => toggleFooterDrawer("notifications")}
-          >
+          <button type="button" class="footer-btn footer-status muted" title="Click to expand notification history" @click=${toggleNotificationsDrawer}>
             <span>${expanded ? "▾" : "▴"}</span>
             <span>Ready</span>
           </button>
@@ -693,7 +675,7 @@ const AppComponent = component(() => {
           type="button"
           class=${latest.kind === "error" ? "footer-btn footer-status is-error" : "footer-btn footer-status"}
           title=${`${latest.text} — click to ${expanded ? "collapse" : "expand"} message history (${notifications.length})`}
-          @click=${() => toggleFooterDrawer("notifications")}
+          @click=${toggleNotificationsDrawer}
         >
           <span class="muted">${expanded ? "▾" : "▴"}</span>
           <span class="status-text">${latest.text}</span>
@@ -925,17 +907,7 @@ const AppComponent = component(() => {
 
       <footer class="app-footer">
         ${observe(footerDrawerView$)}
-        <div class="footer-bar">
-          ${observe(footerLatestView$)}
-          <button
-            type="button"
-            class="footer-btn footer-help mono muted"
-            title="Show keyboard shortcuts and controls help"
-            @click=${() => toggleFooterDrawer("help")}
-          >
-            help
-          </button>
-        </div>
+        <div class="footer-bar">${observe(footerLatestView$)}</div>
       </footer>
     </div>
   `;

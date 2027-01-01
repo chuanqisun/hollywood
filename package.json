@@ -12,6 +12,8 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "idb-keyval": "^6.3.0",
+    "invokers-polyfill": "^1.0.5",
     "lit-html": "^3.3.3",
     "rxjs": "^7.8.2"
   },
