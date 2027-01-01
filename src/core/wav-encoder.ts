@@ -154,6 +154,113 @@ export function dbToNormalized(db: number, floorDb = -60): number {
   return (db - floorDb) / (0 - floorDb);
 }
 
+export type AudioLevelZone = "quiet" | "good" | "hot" | "clip";
+
+export function classifyAudioLevelZone(peakDb: number, clipped: boolean): AudioLevelZone {
+  if (clipped || peakDb >= -1) return "clip";
+  if (peakDb >= -6) return "hot";
+  if (peakDb >= -20) return "good";
+  return "quiet";
+}
+
+export interface RtaBandSpec {
+  readonly minHz: number;
+  readonly maxHz: number;
+  readonly centerHz: number;
+}
+
+/**
+ * Builds `bandCount` logarithmically spaced frequency bands covering `[minHz, maxHz]`.
+ */
+export function buildLogRtaBands(bandCount = 36, minHz = 30, maxHz = 20000): readonly RtaBandSpec[] {
+  const count = Math.max(1, Math.floor(bandCount));
+  const lo = Math.max(1, minHz);
+  const hi = Math.max(lo + 1, maxHz);
+  const ratio = hi / lo;
+  const bands: RtaBandSpec[] = [];
+
+  for (let i = 0; i < count; i += 1) {
+    const f0 = lo * Math.pow(ratio, i / count);
+    const f1 = lo * Math.pow(ratio, (i + 1) / count);
+    bands.push({
+      minHz: f0,
+      maxHz: f1,
+      centerHz: Math.sqrt(f0 * f1),
+    });
+  }
+  return bands;
+}
+
+/**
+ * Maps Web Audio `AnalyserNode.getFloatFrequencyData` bins (dB for `[0..sampleRate/2]`)
+ * into normalized `0..1` bar heights across log-spaced RTA bands.
+ * Reuses `out` when provided so the animation loop allocates zero garbage per frame.
+ */
+export function computeRtaBandLevels(
+  fftDb: Float32Array,
+  sampleRate: number,
+  bands: readonly RtaBandSpec[],
+  floorDb = -80,
+  ceilDb = 0,
+  out?: Float32Array,
+): Float32Array {
+  const result = out && out.length === bands.length ? out : new Float32Array(bands.length);
+  const binCount = fftDb.length;
+  const nyquist = sampleRate / 2;
+  const spanDb = Math.max(1, ceilDb - floorDb);
+
+  if (binCount === 0 || nyquist <= 0) {
+    result.fill(0);
+    return result;
+  }
+
+  for (let i = 0; i < bands.length; i += 1) {
+    const band = bands[i];
+    const lowPos = (band.minHz / nyquist) * binCount;
+    const highPos = (band.maxHz / nyquist) * binCount;
+    const startBin = Math.max(1, Math.ceil(lowPos));
+    const endBin = Math.min(binCount - 1, Math.floor(highPos));
+
+    let bandDb = -Infinity;
+    if (startBin <= endBin) {
+      for (let b = startBin; b <= endBin; b += 1) {
+        const v = fftDb[b];
+        if (Number.isFinite(v) && v > bandDb) bandDb = v;
+      }
+    } else {
+      const centerPos = Math.max(1, Math.min(binCount - 1, (band.centerHz / nyquist) * binCount));
+      const b0 = Math.floor(centerPos);
+      const b1 = Math.min(binCount - 1, b0 + 1);
+      const frac = centerPos - b0;
+      const v0 = Number.isFinite(fftDb[b0]) ? fftDb[b0] : floorDb;
+      const v1 = Number.isFinite(fftDb[b1]) ? fftDb[b1] : floorDb;
+      bandDb = v0 + (v1 - v0) * frac;
+    }
+
+    if (!Number.isFinite(bandDb) || bandDb <= floorDb) {
+      result[i] = 0;
+    } else if (bandDb >= ceilDb) {
+      result[i] = 1;
+    } else {
+      result[i] = (bandDb - floorDb) / spanDb;
+    }
+  }
+
+  return result;
+}
+
+/**
+ * Updates per-band peak-hold levels in place with gentle linear falloff.
+ */
+export function updateRtaPeaks(levels: Float32Array, peaks: Float32Array, decay = 0.012): void {
+  const len = Math.min(levels.length, peaks.length);
+  for (let i = 0; i < len; i += 1) {
+    const cur = levels[i];
+    const decayed = Math.max(0, peaks[i] - decay);
+    peaks[i] = cur > decayed ? cur : decayed;
+  }
+}
+
 function clampSample(sample: number): number {
   if (!Number.isFinite(sample)) return 0;
   if (sample > 1) return 1;

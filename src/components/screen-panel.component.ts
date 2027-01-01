@@ -1,10 +1,11 @@
 import { html, nothing } from "lit-html";
 import { createRef, ref } from "lit-html/directives/ref.js";
 import { combineLatest, distinctUntilChanged, map, Observable } from "rxjs";
-import { IDENTITY_TRANSFORM, buildCssTransform, buildFfmpegFilter, computePreviewFitScale, rotateTransform, toggleFlipH, toggleFlipV } from "../core/transform";
+import { buildCssTransform, computePreviewFitScale } from "../core/transform";
 import type { PhotoFormat, ScreenSourceState, SourceEntry, TransformRecordMode, VideoContentHint, VideoTransform } from "../core/types";
 import { createVideoBinding } from "../core/video-binding";
 import { component, observe, withEffect } from "../ui-kit";
+import { renderPreviewTransformBar } from "./preview-transform-bar";
 import "./screen-panel.component.css";
 
 const VIDEO_BITRATE_OPTIONS = [
@@ -49,9 +50,10 @@ export const ScreenPanel = component((props: ScreenPanelProps) => {
   const videoBinding = createVideoBinding(props.entry.stream$, previewPaused$);
   const attachVideoRef = (el: Element | undefined) => videoBinding.attach(el instanceof HTMLVideoElement ? el : null);
 
-  const transform$ = state$.pipe(
+  const transformBar$ = state$.pipe(
     map((s) => s.transform),
     distinctUntilChanged(),
+    map((transform) => renderPreviewTransformBar(transform, props.onSetTransform)),
   );
 
   const previewTransformStyle$ = state$.pipe(
@@ -63,26 +65,20 @@ export const ScreenPanel = component((props: ScreenPanelProps) => {
     distinctUntilChanged(),
   );
 
-  const ffmpegHint$ = state$.pipe(
-    map((s) => {
-      if (s.transformMode === "baked") return "Baked into recorded stream";
-      const ff = buildFfmpegFilter(s.transform);
-      return ff ? `Raw stream · post: ffmpeg -vf "${ff}"` : "Raw unmodified stream";
-    }),
-    distinctUntilChanged(),
-  );
-
   const zoomControls$ = state$.pipe(
     map((s) => ({ canControlZoom: s.canControlZoom, zoomLevel: s.zoomLevel })),
     distinctUntilChanged((a, b) => a.canControlZoom === b.canControlZoom && a.zoomLevel === b.zoomLevel),
     map(({ canControlZoom, zoomLevel }) =>
       canControlZoom
         ? html`
-            <div class="inline-row">
-              <span>Tab Zoom (${zoomLevel !== null ? `${zoomLevel}%` : "—"})</span>
-              <button type="button" @click=${() => props.onZoom("out")}>-</button>
-              <button type="button" @click=${() => props.onZoom("reset")}>Reset</button>
-              <button type="button" @click=${() => props.onZoom("in")}>+</button>
+            <div class="field-row">
+              <span class="field-label">Tab Zoom</span>
+              <div class="field-control">
+                <button type="button" @click=${() => props.onZoom("out")}>-</button>
+                <span class="mono muted">${zoomLevel !== null ? `${zoomLevel}%` : "—"}</span>
+                <button type="button" @click=${() => props.onZoom("in")}>+</button>
+                <button type="button" @click=${() => props.onZoom("reset")}>Reset</button>
+              </div>
             </div>
           `
         : nothing,
@@ -90,177 +86,162 @@ export const ScreenPanel = component((props: ScreenPanelProps) => {
   );
 
   const template = html`
-    <div class="screen-panel">
-      <div class="preview-col">
+    <div class="source-panel screen-panel">
+      <div class="panel-preview-col">
         <div class="preview-stage" ${ref(stageRef)}>
           <video ${ref(attachVideoRef)} autoplay playsinline muted ?hidden=${observe(previewPaused$)} style=${observe(previewTransformStyle$)}></video>
-          <div class="paused-note mono" ?hidden=${observe(previewPaused$.pipe(map((s) => !s)))}>Preview paused while recording (stream active)</div>
+          <div class="paused-note mono" ?hidden=${observe(previewPaused$.pipe(map((s) => !s)))}>Preview paused while recording</div>
+          ${observe(transformBar$)}
         </div>
-
-        <div class="inline-row">
-          <button
-            type="button"
-            title="Flip Horizontally"
-            @click=${() => props.onSetTransform(toggleFlipH((props.entry.state$.value as ScreenSourceState).transform))}
-          >
-            Flip H
-          </button>
-          <button
-            type="button"
-            title="Flip Vertically"
-            @click=${() => props.onSetTransform(toggleFlipV((props.entry.state$.value as ScreenSourceState).transform))}
-          >
-            Flip V
-          </button>
-          <button
-            type="button"
-            title="Rotate 90 degrees counter-clockwise"
-            @click=${() => props.onSetTransform(rotateTransform((props.entry.state$.value as ScreenSourceState).transform, -90))}
-          >
-            -90°
-          </button>
-          <button
-            type="button"
-            title="Rotate 90 degrees clockwise"
-            @click=${() => props.onSetTransform(rotateTransform((props.entry.state$.value as ScreenSourceState).transform, 90))}
-          >
-            +90°
-          </button>
-          <button
-            type="button"
-            ?disabled=${observe(transform$.pipe(map((t) => !t.flipH && !t.flipV && t.rotation === 0)))}
-            @click=${() => props.onSetTransform(IDENTITY_TRANSFORM)}
-          >
-            Reset
-          </button>
-          <button type="button" @click=${() => props.onSnapFrame(videoBinding.element$.value as HTMLVideoElement | null)}>Snap Frame</button>
-          <select
-            title="Still frame snapshot image format"
-            .value=${observe(
-              state$.pipe(
-                map((s) => s.photoFormat),
-                distinctUntilChanged(),
-              ),
-            )}
-            @change=${(e: Event) => props.onUpdateRecordingSettings({ photoFormat: (e.target as HTMLSelectElement).value as PhotoFormat })}
-          >
-            <option value="image/png" title="Portable Network Graphics (lossless — crisp text and UI)">PNG</option>
-            <option value="image/webp" title="Web Picture format (compact)">WebP</option>
-            <option value="image/jpeg" title="Joint Photographic Experts Group">JPEG</option>
-          </select>
-        </div>
-
-        <div class="mono muted note">${observe(ffmpegHint$)}</div>
       </div>
 
-      <div class="controls-col">
-        <div class="inline-row">
-          <label>
-            Name
-            <input
-              type="text"
-              .value=${observe(
-                state$.pipe(
-                  map((s) => s.label),
-                  distinctUntilChanged(),
-                ),
-              )}
-              @input=${(e: Event) => props.onRename((e.target as HTMLInputElement).value)}
-            />
-          </label>
-          <button type="button" @click=${props.onRecapture}>Change Screen / Re-pick</button>
+      <div class="panel-controls-col">
+        <div class="form-group">
+          <div class="field-row">
+            <span class="field-label">Name</span>
+            <div class="field-control">
+              <input
+                type="text"
+                .value=${observe(
+                  state$.pipe(
+                    map((s) => s.label),
+                    distinctUntilChanged(),
+                  ),
+                )}
+                @input=${(e: Event) => props.onRename((e.target as HTMLInputElement).value)}
+              />
+              <button type="button" @click=${props.onRecapture}>Change Screen</button>
+            </div>
+          </div>
+          ${observe(zoomControls$)}
         </div>
 
-        <div class="inline-row">
-          <label>
-            Content hint
-            <select
-              .value=${observe(
-                state$.pipe(
-                  map((s) => s.contentHint),
-                  distinctUntilChanged(),
-                ),
-              )}
-              @change=${(e: Event) => props.onSetContentHint((e.target as HTMLSelectElement).value as VideoContentHint)}
-            >
-              <option value="">Auto</option>
-              <option value="text">Text (crisp UI/code)</option>
-              <option value="detail">Detail</option>
-              <option value="motion">Motion (video/animation)</option>
-            </select>
-          </label>
+        <div class="form-group">
+          <div class="group-head">
+            <span>Recording</span>
+          </div>
 
-          <label>
-            Transform
-            <select
-              .value=${observe(
-                state$.pipe(
-                  map((s) => s.transformMode),
-                  distinctUntilChanged(),
-                ),
-              )}
-              @change=${(e: Event) => props.onSetTransformMode((e.target as HTMLSelectElement).value as TransformRecordMode)}
-            >
-              <option value="raw">Raw + metadata</option>
-              <option value="baked">Bake via canvas</option>
-            </select>
-          </label>
+          <div class="field-row">
+            <span class="field-label">Codec &amp; Rate</span>
+            <div class="field-control">
+              <select
+                aria-label="Video codec"
+                .value=${observe(
+                  state$.pipe(
+                    map((s) => s.videoMimeType),
+                    distinctUntilChanged(),
+                  ),
+                )}
+                @change=${(e: Event) => props.onUpdateRecordingSettings({ videoMimeType: (e.target as HTMLSelectElement).value })}
+              >
+                ${
+                  props.videoMimeTypes.length === 0
+                    ? html`<option value="">Browser default</option>`
+                    : props.videoMimeTypes.map((mime) => html`<option value=${mime}>${mime}</option>`)
+                }
+              </select>
+
+              <select
+                aria-label="Video bitrate"
+                .value=${observe(
+                  state$.pipe(
+                    map((s) => String(s.videoBitsPerSecond)),
+                    distinctUntilChanged(),
+                  ),
+                )}
+                @change=${(e: Event) => props.onUpdateRecordingSettings({ videoBitsPerSecond: Number((e.target as HTMLSelectElement).value) })}
+              >
+                ${VIDEO_BITRATE_OPTIONS.map((opt) => html`<option value=${String(opt.value)}>${opt.label}</option>`)}
+              </select>
+            </div>
+          </div>
+
+          <div class="field-row">
+            <span class="field-label">Optimization</span>
+            <div class="field-control">
+              <select
+                aria-label="Content hint"
+                title="Hints to the video encoder whether to prioritize crisp text and fine detail or smoother motion"
+                .value=${observe(
+                  state$.pipe(
+                    map((s) => s.contentHint),
+                    distinctUntilChanged(),
+                  ),
+                )}
+                @change=${(e: Event) => props.onSetContentHint((e.target as HTMLSelectElement).value as VideoContentHint)}
+              >
+                <option value="">Auto</option>
+                <option value="text">Text &amp; code</option>
+                <option value="detail">Fine detail</option>
+                <option value="motion">Smooth motion</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="field-row">
+            <span class="field-label">Transform</span>
+            <div class="field-control">
+              <select
+                aria-label="Transform handling"
+                title="How preview flip/rotate is recorded: Save in metadata records the raw stream at zero extra overhead and stores transform info in session metadata; Bake into video permanently renders flip/rotate into the video pixels"
+                .value=${observe(
+                  state$.pipe(
+                    map((s) => s.transformMode),
+                    distinctUntilChanged(),
+                  ),
+                )}
+                @change=${(e: Event) => props.onSetTransformMode((e.target as HTMLSelectElement).value as TransformRecordMode)}
+              >
+                <option value="raw">Save in metadata</option>
+                <option value="baked">Bake into video</option>
+              </select>
+
+              <label class="check-label" title="Pause this screen's preview playback during recording to minimize CPU/GPU overhead">
+                <input
+                  type="checkbox"
+                  .checked=${observe(
+                    state$.pipe(
+                      map((s) => s.pausePreviewOnRec),
+                      distinctUntilChanged(),
+                    ),
+                  )}
+                  @change=${(e: Event) => props.onUpdateRecordingSettings({ pausePreviewOnRec: (e.target as HTMLInputElement).checked })}
+                />
+                Pause preview while recording
+              </label>
+            </div>
+          </div>
         </div>
 
-        <div class="inline-row">
-          <label>
-            Codec
-            <select
-              .value=${observe(
-                state$.pipe(
-                  map((s) => s.videoMimeType),
-                  distinctUntilChanged(),
-                ),
-              )}
-              @change=${(e: Event) => props.onUpdateRecordingSettings({ videoMimeType: (e.target as HTMLSelectElement).value })}
-            >
-              ${
-                props.videoMimeTypes.length === 0
-                  ? html`<option value="">Browser default</option>`
-                  : props.videoMimeTypes.map((mime) => html`<option value=${mime}>${mime}</option>`)
-              }
-            </select>
-          </label>
+        <div class="form-group">
+          <div class="group-head">
+            <span>Snapshot</span>
+            <button type="button" @click=${() => props.onSnapFrame(videoBinding.element$.value as HTMLVideoElement | null)}>Snap Frame</button>
+          </div>
 
-          <label>
-            Bitrate (<abbr title="Megabits per second">Mbps</abbr>)
-            <select
-              .value=${observe(
-                state$.pipe(
-                  map((s) => String(s.videoBitsPerSecond)),
-                  distinctUntilChanged(),
-                ),
-              )}
-              @change=${(e: Event) => props.onUpdateRecordingSettings({ videoBitsPerSecond: Number((e.target as HTMLSelectElement).value) })}
-            >
-              ${VIDEO_BITRATE_OPTIONS.map((opt) => html`<option value=${String(opt.value)}>${opt.label}</option>`)}
-            </select>
-          </label>
-
-          <label title="Detach and pause this screen's preview playback during recording to minimize CPU/GPU overhead">
-            <input
-              type="checkbox"
-              .checked=${observe(
-                state$.pipe(
-                  map((s) => s.pausePreviewOnRec),
-                  distinctUntilChanged(),
-                ),
-              )}
-              @change=${(e: Event) => props.onUpdateRecordingSettings({ pausePreviewOnRec: (e.target as HTMLInputElement).checked })}
-            />
-            Pause preview on rec
-          </label>
+          <div class="field-row">
+            <span class="field-label">Format</span>
+            <div class="field-control">
+              <select
+                aria-label="Snapshot image format"
+                .value=${observe(
+                  state$.pipe(
+                    map((s) => s.photoFormat),
+                    distinctUntilChanged(),
+                  ),
+                )}
+                @change=${(e: Event) => props.onUpdateRecordingSettings({ photoFormat: (e.target as HTMLSelectElement).value as PhotoFormat })}
+              >
+                <option value="image/png">PNG (Lossless)</option>
+                <option value="image/webp">WebP</option>
+                <option value="image/jpeg">JPEG</option>
+              </select>
+            </div>
+          </div>
         </div>
-
-        ${observe(zoomControls$)}
 
         <details class="sub-details">
-          <summary>Raw Track Settings &amp; Capabilities</summary>
+          <summary>Technical Details</summary>
           <pre class="mono raw-json">
 ${observe(
   state$.pipe(

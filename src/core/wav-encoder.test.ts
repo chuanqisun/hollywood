@@ -1,13 +1,17 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildLogRtaBands,
   buildWavHeader,
+  classifyAudioLevelZone,
   computeAudioMeter,
+  computeRtaBandLevels,
   dbToNormalized,
   downsampleWaveformPeaks,
   encodeInterleavedPcmBlock,
   encodeWavPcm,
   estimateWavBytes,
   linearToDb,
+  updateRtaPeaks,
 } from "./wav-encoder";
 
 describe("wav-encoder & audio metering", () => {
@@ -73,5 +77,42 @@ describe("wav-encoder & audio metering", () => {
     const peaks = downsampleWaveformPeaks([0.1, 0.9, 0.2, 0.1, 0.05, 0.6, 0.0, 0.3], 4);
     expect(peaks).toEqual([0.9, 0.2, 0.6, 0.3]);
     expect(downsampleWaveformPeaks([0.2, 0.8], 4)).toEqual([0.2, 0.2, 0.8, 0.8]);
+
+    // Audio level zones
+    expect(classifyAudioLevelZone(-35, false)).toBe("quiet");
+    expect(classifyAudioLevelZone(-12, false)).toBe("good");
+    expect(classifyAudioLevelZone(-3, false)).toBe("hot");
+    expect(classifyAudioLevelZone(-0.5, false)).toBe("clip");
+    expect(classifyAudioLevelZone(-10, true)).toBe("clip");
+
+    // Realtime RTA log-spaced bands & FFT bin mapping
+    const bands = buildLogRtaBands(8, 30, 16000);
+    expect(bands).toHaveLength(8);
+    expect(bands[0].minHz).toBeCloseTo(30, 4);
+    expect(bands[bands.length - 1].maxHz).toBeCloseTo(16000, 2);
+    for (let i = 1; i < bands.length; i += 1) {
+      expect(bands[i].centerHz).toBeGreaterThan(bands[i - 1].centerHz);
+    }
+
+    // Inject a strong 1 kHz tone into a 1024-bin FFT at 48 kHz (bin ~43)
+    const fftDb = new Float32Array(1024).fill(-100);
+    const bin1k = Math.round((1000 / 24000) * 1024);
+    fftDb[bin1k] = -20;
+    const out = new Float32Array(bands.length);
+    const levels = computeRtaBandLevels(fftDb, 48000, bands, -80, 0, out);
+    expect(levels).toBe(out);
+    const band1kIdx = bands.findIndex((b) => b.minHz <= 1000 && b.maxHz >= 1000);
+    expect(band1kIdx).toBeGreaterThan(0);
+    expect(levels[band1kIdx]).toBeCloseTo(0.75, 2); // -20 dB on [-80, 0] scale
+    expect(levels[0]).toBe(0);
+    expect(levels[bands.length - 1]).toBe(0);
+
+    // Peak-hold rises immediately and decays gradually
+    const rtaPeaks = new Float32Array(bands.length);
+    updateRtaPeaks(levels, rtaPeaks, 0.05);
+    expect(rtaPeaks[band1kIdx]).toBeCloseTo(0.75, 2);
+    const rtaSilent = new Float32Array(bands.length);
+    updateRtaPeaks(rtaSilent, rtaPeaks, 0.05);
+    expect(rtaPeaks[band1kIdx]).toBeCloseTo(0.7, 2);
   });
 });

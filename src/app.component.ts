@@ -229,7 +229,7 @@ const AppComponent = component(() => {
         });
         store.pushNotification({
           kind: "info",
-          text: `Recording started (${started.stemCount} parallel stem${started.stemCount === 1 ? "" : "s"} → ${vault.kind === "opfs" ? "OPFS" : "memory"})`,
+          text: `Recording started (${started.stemCount} track${started.stemCount === 1 ? "" : "s"})`,
         });
       } catch (err) {
         store.pushNotification({ kind: "error", text: `Failed to start recording: ${formatErr(err)}` });
@@ -245,7 +245,7 @@ const AppComponent = component(() => {
         await persistOutputsIndex();
         store.pushNotification({
           kind: "info",
-          text: `Saved ${take.stems.length} parallel stem${take.stems.length === 1 ? "" : "s"} to ${take.outputFolderName ?? "local storage"}.`,
+          text: `Saved ${take.stems.length} track${take.stems.length === 1 ? "" : "s"}.`,
         });
       }
     } catch (err) {
@@ -316,7 +316,7 @@ const AppComponent = component(() => {
           await persistOutputsIndex();
           store.pushNotification({
             kind: "info",
-            text: `Captured ${initialPhoto.filename} (${encoded.width}×${encoded.height} via ${initialPhoto.engineUsed})`,
+            text: `Captured ${initialPhoto.filename} (${encoded.width}×${encoded.height})`,
           });
           return encoded.blob;
         } catch (err) {
@@ -663,7 +663,7 @@ const AppComponent = component(() => {
             <li><kbd class="mono">P</kbd><span>Capture still photos from all active cameras</span></li>
             <li><kbd class="mono">Esc</kbd><span>Close bottom panel, or collapse all expanded source rows</span></li>
             <li><kbd class="mono">Shift + Click</kbd><span>Click a source row header to keep multiple sources expanded</span></li>
-            <li><kbd class="mono">Drag preview</kbd><span>Draw a sharpness &amp; exposure measuring reticle on a camera preview</span></li>
+            <li><kbd class="mono">Drag preview</kbd><span>Draw a focus &amp; exposure measuring area on a camera preview</span></li>
             <li><kbd class="mono">Scroll / Shift+Scroll</kbd><span>Fine or 5× step adjustment on Focus &amp; Exposure vertical sliders</span></li>
           </ul>
         </div>

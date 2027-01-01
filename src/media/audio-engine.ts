@@ -34,9 +34,12 @@ registerProcessor("${PCM_WORKLET_NAME}", RecorderPcmCapture);
 export interface AudioChannelBranch {
   readonly sourceId: string;
   readonly processedStream: MediaStream;
+  readonly frequencyBinCount: number;
+  readonly sampleRate: number;
   setGain(gain: number, muted: boolean): void;
   setMonitor(enabled: boolean, sinkId: string): Promise<void>;
   sampleMeter(): AudioMeterReading;
+  getFrequencyDb(target: Float32Array): void;
   getWaveformSamples(target: Float32Array): void;
   dispose(): void;
 }
@@ -88,8 +91,8 @@ export function createAudioEngine(): AudioEngine {
     const sourceNode = audioCtx.createMediaStreamSource(stream);
     const gainNode = audioCtx.createGain();
     const analyser = audioCtx.createAnalyser();
-    analyser.fftSize = 1024;
-    analyser.smoothingTimeConstant = 0.25;
+    analyser.fftSize = 2048;
+    analyser.smoothingTimeConstant = 0.55;
     const processedDest = audioCtx.createMediaStreamDestination();
 
     gainNode.gain.value = muted ? 0 : Math.max(0, initialGain);
@@ -103,6 +106,8 @@ export function createAudioEngine(): AudioEngine {
     const branch: AudioChannelBranch = {
       sourceId,
       processedStream: processedDest.stream,
+      frequencyBinCount: analyser.frequencyBinCount,
+      sampleRate: audioCtx.sampleRate,
       setGain(gain: number, isMuted: boolean) {
         const clamped = isMuted ? 0 : Math.max(0, Math.min(3, gain));
         gainNode.gain.setTargetAtTime(clamped, audioCtx.currentTime, 0.015);
@@ -138,6 +143,9 @@ export function createAudioEngine(): AudioEngine {
       sampleMeter(): AudioMeterReading {
         analyser.getFloatTimeDomainData(meterBuffer);
         return computeAudioMeter(meterBuffer);
+      },
+      getFrequencyDb(target: Float32Array): void {
+        analyser.getFloatFrequencyData(target as Float32Array<ArrayBuffer>);
       },
       getWaveformSamples(target: Float32Array): void {
         analyser.getFloatTimeDomainData(target as Float32Array<ArrayBuffer>);

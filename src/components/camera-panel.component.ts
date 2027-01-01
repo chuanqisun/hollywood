@@ -9,9 +9,7 @@ import {
   parseCameraDimensionRanges,
   type CameraControlKey,
 } from "../core/camera-constraints";
-import { createVideoBinding } from "../core/video-binding";
-import { CameraAssistOverlay } from "./camera-assist-overlay.component";
-import { IDENTITY_TRANSFORM, buildCssTransform, buildFfmpegFilter, computePreviewFitScale, rotateTransform, toggleFlipH, toggleFlipV } from "../core/transform";
+import { buildCssTransform, computePreviewFitScale } from "../core/transform";
 import type {
   CameraSourceState,
   DeviceOption,
@@ -22,7 +20,10 @@ import type {
   TransformRecordMode,
   VideoTransform,
 } from "../core/types";
+import { createVideoBinding } from "../core/video-binding";
 import { component, observe, withEffect } from "../ui-kit";
+import { CameraAssistOverlay } from "./camera-assist-overlay.component";
+import { renderPreviewTransformBar } from "./preview-transform-bar";
 import "./camera-panel.component.css";
 
 const VIDEO_BITRATE_OPTIONS = [
@@ -74,9 +75,10 @@ export const CameraPanel = component((props: CameraPanelProps) => {
   const videoBinding = createVideoBinding(props.entry.stream$, previewPaused$);
   const attachVideoRef = (el: Element | undefined) => videoBinding.attach(el instanceof HTMLVideoElement ? el : null);
 
-  const transform$ = state$.pipe(
+  const transformBar$ = state$.pipe(
     map((s) => s.transform),
     distinctUntilChanged(),
+    map((transform) => renderPreviewTransformBar(transform, props.onSetTransform)),
   );
 
   const previewTransformStyle$ = state$.pipe(
@@ -84,15 +86,6 @@ export const CameraPanel = component((props: CameraPanelProps) => {
       const stage = stageRef.value;
       const fit = stage ? computePreviewFitScale(stage.clientWidth, stage.clientHeight, s.width || 16, s.height || 9, s.transform.rotation) : 1;
       return `transform: ${buildCssTransform(s.transform, fit)}`;
-    }),
-    distinctUntilChanged(),
-  );
-
-  const ffmpegHint$ = state$.pipe(
-    map((s) => {
-      if (s.transformMode === "baked") return "Baked into recorded stream";
-      const ff = buildFfmpegFilter(s.transform);
-      return ff ? `Raw stream · post: ffmpeg -vf "${ff}"` : "Raw unmodified stream";
     }),
     distinctUntilChanged(),
   );
@@ -139,65 +132,58 @@ export const CameraPanel = component((props: CameraPanelProps) => {
       };
 
       return html`
-        <div class="control-section">
-          <div class="section-head">
-            <span>Dimensions &amp; Frame Rate</span>
-            ${
-              ranges.width && ranges.height
-                ? html`<span class="mono muted"
-                    >Range: ${Math.round(ranges.width.min)}×${Math.round(ranges.height.min)} –
-                    ${Math.round(ranges.width.max)}×${Math.round(ranges.height.max)}</span
-                  >`
-                : nothing
-            }
+        <div class="form-group">
+          <div class="group-head">
+            <span>Resolution</span>
+            ${ranges.width && ranges.height ? html`<span class="mono">Max ${Math.round(ranges.width.max)}×${Math.round(ranges.height.max)}</span>` : nothing}
           </div>
 
-          <div class="inline-row">
-            <label>
-              Preset
-              <select @change=${(e: Event) => applyPreset((e.target as HTMLSelectElement).value)}>
-                ${!hasCurrentPreset && currentKey ? html`<option value=${currentKey} selected>${width}×${height} (Current)</option>` : nothing}
+          <div class="field-row">
+            <span class="field-label">Size &amp; Rate</span>
+            <div class="field-control">
+              <select aria-label="Resolution preset" @change=${(e: Event) => applyPreset((e.target as HTMLSelectElement).value)}>
+                ${!hasCurrentPreset && currentKey ? html`<option value=${currentKey} selected>${width}×${height}</option>` : nothing}
                 ${presets.map((p) => html`<option value=${p.id} ?selected=${p.id === currentKey}>${p.label}</option>`)}
               </select>
-            </label>
 
-            <label>
-              <abbr title="Frames Per Second">FPS</abbr>
               <select
                 ${ref(customFpsRef)}
+                aria-label="Frame rate"
                 @change=${(e: Event) => {
                   const fps = Number((e.target as HTMLSelectElement).value) || undefined;
                   if (width && height) props.onApplyDimensions(width, height, fps);
                 }}
               >
-                <option value="0" ?selected=${!frameRate}>Auto</option>
-                ${fpsOptions.map((fps) => html`<option value=${String(fps)} ?selected=${frameRate === fps}>${fps}</option>`)}
+                <option value="0" ?selected=${!frameRate}>Auto rate</option>
+                ${fpsOptions.map((fps) => html`<option value=${String(fps)} ?selected=${frameRate === fps}>${fps} fps</option>`)}
               </select>
-            </label>
+            </div>
           </div>
 
-          <div class="inline-row">
-            <label>
-              Custom
+          <div class="field-row">
+            <span class="field-label">Custom</span>
+            <div class="field-control">
               <input
                 ${ref(customWidthRef)}
                 class="dim-input mono"
                 type="number"
+                aria-label="Custom width"
                 min=${String(ranges.width?.min ?? 160)}
                 max=${String(ranges.width?.max ?? 7680)}
                 .value=${String(width || 1920)}
               />
-              ×
+              <span class="muted">×</span>
               <input
                 ${ref(customHeightRef)}
                 class="dim-input mono"
                 type="number"
+                aria-label="Custom height"
                 min=${String(ranges.height?.min ?? 120)}
                 max=${String(ranges.height?.max ?? 4320)}
                 .value=${String(height || 1080)}
               />
-            </label>
-            <button type="button" @click=${applyCustom}>Apply</button>
+              <button type="button" @click=${applyCustom}>Apply</button>
+            </div>
           </div>
         </div>
       `;
@@ -213,31 +199,31 @@ export const CameraPanel = component((props: CameraPanelProps) => {
       const unsupported = parsed.filter((p) => !p.supported);
 
       return html`
-        <div class="control-section">
-          <div class="section-head">
-            <span>Camera Controls (${supported.length} supported)</span>
+        <div class="form-group">
+          <div class="group-head">
+            <span>Controls</span>
             ${supported.length > 0 ? html`<button type="button" @click=${props.onResetControls}>Reset Auto</button>` : nothing}
           </div>
 
           ${
             supported.length === 0
-              ? html`<p class="muted">No advanced hardware camera controls exposed by this device/browser.</p>`
+              ? html`<span class="muted sub-meta">No hardware controls exposed by this camera.</span>`
               : html`
                   <div class="controls-list">
                     ${supported.map((item) => {
                       const key = item.descriptor.key;
                       const cur = controls[key];
-                      const labelNode = item.descriptor.tooltip
-                        ? html`<abbr title=${item.descriptor.tooltip}>${item.descriptor.label}</abbr>`
-                        : html`<span>${item.descriptor.label}</span>`;
+                      const labelNode = html`<span class="field-label" title=${item.descriptor.tooltip ?? ""}>${item.descriptor.label}</span>`;
 
                       if (item.descriptor.kind === "enum" && item.options) {
                         return html`
-                          <label class="control-row">
+                          <label class="field-row">
                             ${labelNode}
-                            <select @change=${(e: Event) => props.onApplyControl(key, (e.target as HTMLSelectElement).value)}>
-                              ${item.options.map((opt) => html`<option value=${opt} ?selected=${cur === opt}>${formatCameraModeLabel(opt, item.options)}</option>`)}
-                            </select>
+                            <div class="field-control">
+                              <select @change=${(e: Event) => props.onApplyControl(key, (e.target as HTMLSelectElement).value)}>
+                                ${item.options.map((opt) => html`<option value=${opt} ?selected=${cur === opt}>${formatCameraModeLabel(opt, item.options)}</option>`)}
+                              </select>
+                            </div>
                           </label>
                         `;
                       }
@@ -245,37 +231,35 @@ export const CameraPanel = component((props: CameraPanelProps) => {
                       if (item.descriptor.kind === "range" && item.range) {
                         const numVal = typeof cur === "number" ? cur : item.range.min;
                         return html`
-                          <label class="control-row">
+                          <label class="field-row">
                             ${labelNode}
-                            <input
-                              type="range"
-                              min=${String(item.range.min)}
-                              max=${String(item.range.max)}
-                              step=${String(item.range.step)}
-                              .value=${String(numVal)}
-                              @input=${(e: Event) => props.onApplyControl(key, Number((e.target as HTMLInputElement).value))}
-                            />
-                            <span class="mono val">
-                              ${numVal}${
-                                item.descriptor.unit
-                                  ? item.descriptor.unitTooltip
-                                    ? html` <abbr title=${item.descriptor.unitTooltip}>${item.descriptor.unit}</abbr>`
-                                    : ` ${item.descriptor.unit}`
-                                  : ""
-                              }
-                            </span>
+                            <div class="field-control is-slider">
+                              <input
+                                type="range"
+                                min=${String(item.range.min)}
+                                max=${String(item.range.max)}
+                                step=${String(item.range.step)}
+                                .value=${String(numVal)}
+                                @input=${(e: Event) => props.onApplyControl(key, Number((e.target as HTMLInputElement).value))}
+                              />
+                              <span class="mono slider-val" title=${item.descriptor.unitTooltip ?? ""}>
+                                ${numVal}${item.descriptor.unit ? ` ${item.descriptor.unit}` : ""}
+                              </span>
+                            </div>
                           </label>
                         `;
                       }
 
                       return html`
-                        <label class="control-row">
+                        <label class="field-row">
                           ${labelNode}
-                          <input
-                            type="checkbox"
-                            .checked=${Boolean(cur)}
-                            @change=${(e: Event) => props.onApplyControl(key, (e.target as HTMLInputElement).checked)}
-                          />
+                          <div class="field-control">
+                            <input
+                              type="checkbox"
+                              .checked=${Boolean(cur)}
+                              @change=${(e: Event) => props.onApplyControl(key, (e.target as HTMLInputElement).checked)}
+                            />
+                          </div>
                         </label>
                       `;
                     })}
@@ -286,8 +270,8 @@ export const CameraPanel = component((props: CameraPanelProps) => {
             unsupported.length > 0
               ? html`
                   <details class="sub-details">
-                    <summary>Unsupported by this camera (${unsupported.length})</summary>
-                    <p class="muted mono">${unsupported.map((u) => u.descriptor.key).join(", ")}</p>
+                    <summary>Unsupported (${unsupported.length})</summary>
+                    <p class="muted mono">${unsupported.map((u) => u.descriptor.label).join(", ")}</p>
                   </details>
                 `
               : nothing
@@ -301,48 +285,47 @@ export const CameraPanel = component((props: CameraPanelProps) => {
     map((s) => ({ caps: s.photoCapabilities, photoSettings: s.photoSettings })),
     distinctUntilChanged((a, b) => a.caps === b.caps && a.photoSettings === b.photoSettings),
     map(({ caps, photoSettings }) => {
-      if (!caps) return nothing;
+      if (!caps || (!caps.fillLightMode?.length && caps.redEyeReduction !== "controllable")) return nothing;
       return html`
-        <div class="inline-row">
-          ${
-            caps.fillLightMode && caps.fillLightMode.length > 0
-              ? html`
-                  <label>
-                    Flash
+        <div class="field-row">
+          <span class="field-label">Flash</span>
+          <div class="field-control">
+            ${
+              caps.fillLightMode && caps.fillLightMode.length > 0
+                ? html`
                     <select @change=${(e: Event) => props.onUpdatePhotoSettings({ fillLightMode: (e.target as HTMLSelectElement).value })}>
                       <option value="">Default</option>
                       ${caps.fillLightMode.map((m) => html`<option value=${m} ?selected=${photoSettings.fillLightMode === m}>${m}</option>`)}
                     </select>
-                  </label>
-                `
-              : nothing
-          }
-          ${
-            caps.redEyeReduction === "controllable"
-              ? html`
-                  <label>
-                    <input
-                      type="checkbox"
-                      .checked=${Boolean(photoSettings.redEyeReduction)}
-                      @change=${(e: Event) => props.onUpdatePhotoSettings({ redEyeReduction: (e.target as HTMLInputElement).checked })}
-                    />
-                    Red-eye reduction
-                  </label>
-                `
-              : nothing
-          }
-          ${caps.imageWidth && caps.imageHeight ? html`<span class="mono muted">Photo max: ${caps.imageWidth.max}×${caps.imageHeight.max}</span>` : nothing}
+                  `
+                : nothing
+            }
+            ${
+              caps.redEyeReduction === "controllable"
+                ? html`
+                    <label class="check-label">
+                      <input
+                        type="checkbox"
+                        .checked=${Boolean(photoSettings.redEyeReduction)}
+                        @change=${(e: Event) => props.onUpdatePhotoSettings({ redEyeReduction: (e.target as HTMLInputElement).checked })}
+                      />
+                      Red-eye reduction
+                    </label>
+                  `
+                : nothing
+            }
+          </div>
         </div>
       `;
     }),
   );
 
   const template = html`
-    <div class="camera-panel">
-      <div class="preview-col">
+    <div class="source-panel camera-panel">
+      <div class="panel-preview-col">
         <div class="preview-stage" ${ref(stageRef)} @pointerenter=${() => isPreviewHovered$.next(true)} @pointerleave=${() => isPreviewHovered$.next(false)}>
           <video ${ref(attachVideoRef)} autoplay playsinline muted ?hidden=${observe(previewPaused$)} style=${observe(previewTransformStyle$)}></video>
-          <div class="paused-note mono" ?hidden=${observe(previewPaused$.pipe(map((s) => !s)))}>Preview paused while recording (stream active)</div>
+          <div class="paused-note mono" ?hidden=${observe(previewPaused$.pipe(map((s) => !s)))}>Preview paused while recording</div>
           ${CameraAssistOverlay({
             entry: props.entry,
             getVideoElement: () => videoBinding.element$.value as HTMLVideoElement | null,
@@ -351,54 +334,72 @@ export const CameraPanel = component((props: CameraPanelProps) => {
             previewPaused$,
             onApplyControl: props.onApplyControl,
           })}
+          ${observe(transformBar$)}
         </div>
+      </div>
 
-        <div class="inline-row">
-          <button
-            type="button"
-            title="Flip Horizontally"
-            @click=${() => props.onSetTransform(toggleFlipH((props.entry.state$.value as CameraSourceState).transform))}
-          >
-            Flip H
-          </button>
-          <button
-            type="button"
-            title="Flip Vertically"
-            @click=${() => props.onSetTransform(toggleFlipV((props.entry.state$.value as CameraSourceState).transform))}
-          >
-            Flip V
-          </button>
-          <button
-            type="button"
-            title="Rotate 90 degrees counter-clockwise"
-            @click=${() => props.onSetTransform(rotateTransform((props.entry.state$.value as CameraSourceState).transform, -90))}
-          >
-            -90°
-          </button>
-          <button
-            type="button"
-            title="Rotate 90 degrees clockwise"
-            @click=${() => props.onSetTransform(rotateTransform((props.entry.state$.value as CameraSourceState).transform, 90))}
-          >
-            +90°
-          </button>
-          <button
-            type="button"
-            ?disabled=${observe(transform$.pipe(map((t) => !t.flipH && !t.flipV && t.rotation === 0)))}
-            @click=${() => props.onSetTransform(IDENTITY_TRANSFORM)}
-          >
-            Reset
-          </button>
-        </div>
+      <div class="panel-controls-col">
+        <div class="form-group">
+          <div class="field-row">
+            <span class="field-label">Name</span>
+            <div class="field-control">
+              <input
+                type="text"
+                .value=${observe(
+                  state$.pipe(
+                    map((s) => s.label),
+                    distinctUntilChanged(),
+                  ),
+                )}
+                @input=${(e: Event) => props.onRename((e.target as HTMLInputElement).value)}
+              />
+            </div>
+          </div>
 
-        <div class="mono muted note">${observe(ffmpegHint$)}</div>
-
-        <div class="control-section">
-          <div class="section-head"><span>Recording Options (This Camera)</span></div>
-          <div class="inline-row">
-            <label>
-              Codec
+          <div class="field-row">
+            <span class="field-label">Device</span>
+            <div class="field-control">
               <select
+                @change=${(e: Event) => {
+                  const cur = props.entry.state$.value as CameraSourceState;
+                  props.onSwitchDeviceOrPtz((e.target as HTMLSelectElement).value, cur.requestPtz);
+                }}
+              >
+                ${observe(deviceOptions$)}
+              </select>
+
+              <label class="check-label" title="Request camera permission to control optical or digital pan, tilt, and zoom">
+                <input
+                  type="checkbox"
+                  .checked=${observe(
+                    state$.pipe(
+                      map((s) => s.requestPtz),
+                      distinctUntilChanged(),
+                    ),
+                  )}
+                  @change=${(e: Event) => {
+                    const cur = props.entry.state$.value as CameraSourceState;
+                    props.onSwitchDeviceOrPtz(cur.deviceId, (e.target as HTMLInputElement).checked);
+                  }}
+                />
+                Pan / Tilt / Zoom
+              </label>
+            </div>
+          </div>
+        </div>
+
+        ${observe(dimensionControls$)}
+
+        <div class="form-group">
+          <div class="group-head">
+            <span>Recording</span>
+          </div>
+
+          <div class="field-row">
+            <span class="field-label">Codec &amp; Rate</span>
+            <div class="field-control">
+              <select
+                aria-label="Video codec"
                 .value=${observe(
                   state$.pipe(
                     map((s) => s.videoMimeType),
@@ -413,11 +414,9 @@ export const CameraPanel = component((props: CameraPanelProps) => {
                     : props.videoMimeTypes.map((mime) => html`<option value=${mime}>${mime}</option>`)
                 }
               </select>
-            </label>
 
-            <label>
-              Bitrate (<abbr title="Megabits per second">Mbps</abbr>)
               <select
+                aria-label="Video bitrate"
                 .value=${observe(
                   state$.pipe(
                     map((s) => String(s.videoBitsPerSecond)),
@@ -428,11 +427,15 @@ export const CameraPanel = component((props: CameraPanelProps) => {
               >
                 ${VIDEO_BITRATE_OPTIONS.map((opt) => html`<option value=${String(opt.value)}>${opt.label}</option>`)}
               </select>
-            </label>
+            </div>
+          </div>
 
-            <label>
-              Transform
+          <div class="field-row">
+            <span class="field-label">Transform</span>
+            <div class="field-control">
               <select
+                aria-label="Transform handling"
+                title="How preview flip/rotate is recorded: Save in metadata records the raw stream at zero extra overhead and stores transform info in session metadata; Bake into video permanently renders flip/rotate into the video pixels"
                 .value=${observe(
                   state$.pipe(
                     map((s) => s.transformMode),
@@ -441,102 +444,36 @@ export const CameraPanel = component((props: CameraPanelProps) => {
                 )}
                 @change=${(e: Event) => props.onSetTransformMode((e.target as HTMLSelectElement).value as TransformRecordMode)}
               >
-                <option value="raw">Raw stream + metadata</option>
-                <option value="baked">Bake via canvas</option>
+                <option value="raw">Save in metadata</option>
+                <option value="baked">Bake into video</option>
               </select>
-            </label>
 
-            <label title="Detach and pause this camera's preview playback during recording to minimize CPU/GPU overhead">
-              <input
-                type="checkbox"
-                .checked=${observe(
-                  state$.pipe(
-                    map((s) => s.pausePreviewOnRec),
-                    distinctUntilChanged(),
-                  ),
-                )}
-                @change=${(e: Event) => props.onUpdateRecordingSettings({ pausePreviewOnRec: (e.target as HTMLInputElement).checked })}
-              />
-              Pause preview on rec
-            </label>
+              <label class="check-label" title="Pause this camera's preview playback during recording to minimize CPU/GPU overhead">
+                <input
+                  type="checkbox"
+                  .checked=${observe(
+                    state$.pipe(
+                      map((s) => s.pausePreviewOnRec),
+                      distinctUntilChanged(),
+                    ),
+                  )}
+                  @change=${(e: Event) => props.onUpdateRecordingSettings({ pausePreviewOnRec: (e.target as HTMLInputElement).checked })}
+                />
+                Pause preview while recording
+              </label>
+            </div>
           </div>
         </div>
-      </div>
 
-      <div class="controls-col">
-        <div class="inline-row">
-          <label>
-            Name
-            <input
-              type="text"
-              .value=${observe(
-                state$.pipe(
-                  map((s) => s.label),
-                  distinctUntilChanged(),
-                ),
-              )}
-              @input=${(e: Event) => props.onRename((e.target as HTMLInputElement).value)}
-            />
-          </label>
-
-          <label>
-            Device
-            <select
-              @change=${(e: Event) => {
-                const cur = props.entry.state$.value as CameraSourceState;
-                props.onSwitchDeviceOrPtz((e.target as HTMLSelectElement).value, cur.requestPtz);
-              }}
-            >
-              ${observe(deviceOptions$)}
-            </select>
-          </label>
-
-          <label title="Pan-Tilt-Zoom: request camera permission to control optical or digital pan, tilt, and zoom">
-            <input
-              type="checkbox"
-              .checked=${observe(
-                state$.pipe(
-                  map((s) => s.requestPtz),
-                  distinctUntilChanged(),
-                ),
-              )}
-              @change=${(e: Event) => {
-                const cur = props.entry.state$.value as CameraSourceState;
-                props.onSwitchDeviceOrPtz(cur.deviceId, (e.target as HTMLInputElement).checked);
-              }}
-            />
-            <abbr title="Pan-Tilt-Zoom: optical/digital camera movement controls">PTZ</abbr>
-          </label>
-        </div>
-
-        ${observe(dimensionControls$)}
-
-        <div class="control-section">
-          <div class="section-head">
-            <span>Still Photo</span>
+        <div class="form-group">
+          <div class="group-head">
+            <span>Photo</span>
             <button type="button" @click=${() => props.onSnapPhoto(videoBinding.element$.value as HTMLVideoElement | null)}>Snap Photo</button>
           </div>
-          <div class="inline-row">
-            <label>
-              Engine
-              <select
-                .value=${observe(
-                  state$.pipe(
-                    map((s) => s.photoEngine),
-                    distinctUntilChanged(),
-                  ),
-                )}
-                @change=${(e: Event) => props.onUpdatePhotoConfig({ photoEngine: (e.target as HTMLSelectElement).value as PhotoCaptureEngine })}
-              >
-                <option value="auto">Auto (Instant frame)</option>
-                <option value="takePhoto">takePhoto()</option>
-                <option value="grabFrame">grabFrame()</option>
-                <option value="canvas">Canvas frame</option>
-              </select>
-            </label>
 
-            <label>
-              Format
+          <div class="field-row">
+            <span class="field-label">Format</span>
+            <div class="field-control">
               <select
                 .value=${observe(
                   state$.pipe(
@@ -546,25 +483,41 @@ export const CameraPanel = component((props: CameraPanelProps) => {
                 )}
                 @change=${(e: Event) => props.onUpdatePhotoConfig({ photoFormat: (e.target as HTMLSelectElement).value as PhotoFormat })}
               >
-                <option value="image/jpeg" title="Joint Photographic Experts Group (fast, compact default for camera)">JPEG</option>
-                <option value="image/png" title="Portable Network Graphics (lossless)">PNG</option>
-                <option value="image/webp" title="Web Picture format">WebP</option>
+                <option value="image/jpeg">JPEG</option>
+                <option value="image/png">PNG</option>
+                <option value="image/webp">WebP</option>
               </select>
-            </label>
 
-            <label>
-              <input
-                type="checkbox"
-                .checked=${observe(
+              <select
+                aria-label="Capture method"
+                .value=${observe(
                   state$.pipe(
-                    map((s) => s.photoApplyTransform),
+                    map((s) => s.photoEngine),
                     distinctUntilChanged(),
                   ),
                 )}
-                @change=${(e: Event) => props.onUpdatePhotoConfig({ photoApplyTransform: (e.target as HTMLInputElement).checked })}
-              />
-              Apply flip/rotate
-            </label>
+                @change=${(e: Event) => props.onUpdatePhotoConfig({ photoEngine: (e.target as HTMLSelectElement).value as PhotoCaptureEngine })}
+              >
+                <option value="auto">Auto (Instant)</option>
+                <option value="takePhoto">Hardware still</option>
+                <option value="grabFrame">Video frame</option>
+                <option value="canvas">Canvas frame</option>
+              </select>
+
+              <label class="check-label">
+                <input
+                  type="checkbox"
+                  .checked=${observe(
+                    state$.pipe(
+                      map((s) => s.photoApplyTransform),
+                      distinctUntilChanged(),
+                    ),
+                  )}
+                  @change=${(e: Event) => props.onUpdatePhotoConfig({ photoApplyTransform: (e.target as HTMLInputElement).checked })}
+                />
+                Apply flip/rotate
+              </label>
+            </div>
           </div>
           ${observe(photoCapsView$)}
         </div>
@@ -572,7 +525,7 @@ export const CameraPanel = component((props: CameraPanelProps) => {
         ${observe(capabilitiesView$)}
 
         <details class="sub-details">
-          <summary>Raw Track Settings &amp; Capabilities</summary>
+          <summary>Technical Details</summary>
           <pre class="mono raw-json">
 ${observe(
   state$.pipe(

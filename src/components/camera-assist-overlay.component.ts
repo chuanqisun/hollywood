@@ -399,10 +399,10 @@ export const CameraAssistOverlay = component((props: CameraAssistOverlayProps) =
               type="button"
               class=${focusManual ? "mode-btn is-manual" : "mode-btn"}
               ?disabled=${!caps.canToggleFocus}
-              title=${focusManual ? "Manual Focus active — click to switch to Auto Focus" : "Auto Focus active — click to switch to Manual Focus"}
+              title=${focusManual ? "Manual focus — click to switch to Auto" : "Auto focus — click to switch to Manual"}
               @click=${toggleFocusMode}
             >
-              ${focusManual ? html`<abbr title="Manual Focus">MF</abbr>` : html`<abbr title="Auto Focus">AF</abbr>`}
+              ${focusManual ? "Manual" : "Auto"}
             </button>
 
             ${
@@ -426,9 +426,7 @@ export const CameraAssistOverlay = component((props: CameraAssistOverlayProps) =
                 : html`<div class="rail-track is-disabled"><span class="mono muted">N/A</span></div>`
             }
 
-            <span class="rail-readout mono" title="Current Focus Distance">
-              <abbr title="Focus Distance">FOC</abbr> ${formatFocusValue(ctrl.focusDistance)}
-            </span>
+            <span class="rail-readout mono" title="Focus distance">Focus ${formatFocusValue(ctrl.focusDistance)}</span>
           </div>
         </div>
       `;
@@ -467,12 +465,10 @@ export const CameraAssistOverlay = component((props: CameraAssistOverlayProps) =
               type="button"
               class=${exposureManual ? "mode-btn is-manual" : "mode-btn"}
               ?disabled=${!caps.canToggleExposure}
-              title=${
-                exposureManual ? "Manual Exposure active — click to switch to Auto Exposure" : "Auto Exposure active — click to switch to Manual Exposure"
-              }
+              title=${exposureManual ? "Manual exposure — click to switch to Auto" : "Auto exposure — click to switch to Manual"}
               @click=${toggleExposureMode}
             >
-              ${exposureManual ? html`<abbr title="Manual Exposure">ME</abbr>` : html`<abbr title="Auto Exposure">AE</abbr>`}
+              ${exposureManual ? "Manual" : "Auto"}
             </button>
 
             ${
@@ -496,9 +492,7 @@ export const CameraAssistOverlay = component((props: CameraAssistOverlayProps) =
                 : html`<div class="rail-track is-disabled"><span class="mono muted">N/A</span></div>`
             }
 
-            <span class="rail-readout mono" title="Current Exposure setting">
-              <abbr title="Exposure">EXP</abbr> ${caps.expControlKey ? formatExposureValue(caps.expControlKey, expVal) : "—"}
-            </span>
+            <span class="rail-readout mono" title="Exposure"> ${caps.expControlKey ? formatExposureValue(caps.expControlKey, expVal) : "—"} </span>
           </div>
         </div>
       `;
@@ -546,15 +540,15 @@ export const CameraAssistOverlay = component((props: CameraAssistOverlayProps) =
     distinctUntilChanged((a, b) => a.s === b.s && a.p === b.p),
     map(
       ({ s, p }) => html`
-        <span><abbr title="Sharpness score (edge contrast inside measuring area)">SHP</abbr> <strong class="shp-val">${s}</strong></span>
+        <span>Sharpness <strong class="shp-val">${s}</strong></span>
         <button
           type="button"
           class="pk-btn mono"
-          title="Peak sharpness measured (click to reset peak)"
+          title="Peak sharpness measured (click to reset)"
           @pointerdown=${(e: Event) => e.stopPropagation()}
           @click=${resetPeak}
         >
-          <abbr title="Peak sharpness">PK</abbr> ${p}
+          Peak ${p}
         </button>
       `,
     ),
@@ -574,22 +568,22 @@ export const CameraAssistOverlay = component((props: CameraAssistOverlayProps) =
       const statusBadge =
         status === "both"
           ? html`
-              <abbr class="flag-under" title=${`High contrast: crushed shadows & blown highlights (${detail})`}>UNDER</abbr>
-              <abbr class="flag-over" title=${`High contrast: crushed shadows & blown highlights (${detail})`}>OVER</abbr>
+              <span class="flag-under" title=${`High contrast: dark shadows & clipped highlights (${detail})`}>Under</span>
+              <span class="flag-over" title=${`High contrast: dark shadows & clipped highlights (${detail})`}>Over</span>
             `
           : status === "under"
-            ? html`<abbr class="flag-under" title=${`Underexposed (${detail})`}>UNDER</abbr>`
+            ? html`<span class="flag-under" title=${`Underexposed (${detail})`}>Under</span>`
             : status === "over"
-              ? html`<abbr class="flag-over" title=${`Overexposed (${detail})`}>OVER</abbr>`
+              ? html`<span class="flag-over" title=${`Overexposed (${detail})`}>Over</span>`
               : html`<span class="flag-ok" title=${`Balanced exposure (${detail})`}>OK</span>`;
 
       return html`
-        <span><abbr title="Average luminance percentage (0% black to 100% white)">LUM</abbr> ${lum}%</span>
+        <span>Exposure ${lum}%</span>
         <span class="meter-flags">
           ${statusBadge}
-          <abbr title=${rect ? "Region of Interest: measuring inside reticle" : "Measuring full frame — drag on preview to draw a reticle"}>
-            ${rect ? "ROI" : "FULL"}
-          </abbr>
+          <span class="muted" title=${rect ? "Measuring inside drawn area" : "Measuring full frame — drag on preview to select an area"}>
+            ${rect ? "Area" : "Full"}
+          </span>
         </span>
       `;
     }),
@@ -600,7 +594,7 @@ export const CameraAssistOverlay = component((props: CameraAssistOverlayProps) =
       <div
         class="reticle-layer"
         ${ref(reticleLayerRef)}
-        title="Click and drag to draw a sharpness/exposure measuring reticle"
+        title="Click and drag to draw a sharpness/exposure measuring area"
         @pointerdown=${handleStagePointerDown}
       >
         ${observe(reticleView$)}
@@ -610,12 +604,12 @@ export const CameraAssistOverlay = component((props: CameraAssistOverlayProps) =
 
       <div class="meter-box is-top-left" @pointerdown=${(e: Event) => e.stopPropagation()}>
         <div class="meter-head mono">${observe(sharpnessHeader$)}</div>
-        <canvas ${ref(sharpnessCanvasRef)} width="144" height="34"></canvas>
+        <canvas ${ref(sharpnessCanvasRef)} width="164" height="34"></canvas>
       </div>
 
       <div class="meter-box is-top-right" @pointerdown=${(e: Event) => e.stopPropagation()}>
         <div class="meter-head mono">${observe(exposureHeader$)}</div>
-        <canvas ${ref(histogramCanvasRef)} width="144" height="38"></canvas>
+        <canvas ${ref(histogramCanvasRef)} width="164" height="38"></canvas>
       </div>
     </div>
   `;

@@ -3,7 +3,7 @@ import { createRef, ref } from "lit-html/directives/ref.js";
 import { combineLatest, distinctUntilChanged, interval, map, Observable, tap } from "rxjs";
 import type { CameraControlKey } from "../core/camera-constraints";
 import { formatBytes } from "../core/manifest";
-import { formatSourceSummary, formatSourceSummaryTokens } from "../core/summary";
+import { formatSourceKindLabel, formatSourceSummary, formatSourceSummaryTokens } from "../core/summary";
 import { buildCssTransform } from "../core/transform";
 import { createVideoBinding } from "../core/video-binding";
 import type {
@@ -346,7 +346,7 @@ export const SourceRow = component((props: SourceRowProps) => {
                 ),
               )}</strong
             >
-            <span class="mono muted kind-tag">[${props.entry.kind}]</span>
+            <span class="muted kind-tag">${formatSourceKindLabel(props.entry.kind)}</span>
             ${observe(state$.pipe(map((s) => (s.ended ? html`<span class="mono error-text">ENDED</span>` : nothing))))}
           </span>
           <span class="mono muted row-meta">${observe(metadataTokens$)}</span>

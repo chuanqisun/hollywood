@@ -95,15 +95,10 @@ export const TopBar = component((props: TopBarProps) => {
 
   const storageSummary$ = combineLatest([props.storageUsage$, props.vaultKind$]).pipe(
     map(([usage, kind]) => {
-      const label =
-        kind === "opfs" ? html`<abbr title="Origin Private File System: sandboxed disk-backed browser storage">OPFS</abbr>` : html`<span>Memory</span>`;
       if (!usage) {
-        return html`<span class="mono muted">${label} storage</span>`;
+        return html`<span class="mono muted">${kind === "opfs" ? "Local storage" : "Memory storage"}</span>`;
       }
-      const used = formatBytes(usage.usageBytes);
-      const quota = usage.quotaBytes > 0 ? ` / ${formatBytes(usage.quotaBytes)}` : "";
-      const persisted = usage.persisted ? " · persistent" : "";
-      return html`<span class="mono muted">${label}: ${used}${quota}${persisted}</span>`;
+      return html`<span class="mono muted">Storage: ${formatBytes(usage.usageBytes)}</span>`;
     }),
   );
 
@@ -123,25 +118,25 @@ export const TopBar = component((props: TopBarProps) => {
                 ${
                   props.capabilities.selectAudioOutput
                     ? html`
-                        <button type="button" title="Authorize an audio output device for headphone monitoring" @click=${props.onSelectAudioOutput}>
+                        <button type="button" title="Authorize an audio output device for live monitoring" @click=${props.onSelectAudioOutput}>
                           Select Monitor Output
                         </button>
                       `
                     : nothing
                 }
 
-                <label class="inline-check" title="Allow enlarging more than one list item at a time">
+                <label class="inline-check" title="Allow more than one source panel to stay expanded at the same time">
                   <input
                     type="checkbox"
                     .checked=${observe(props.allowMultipleExpanded$)}
                     @change=${(e: Event) => props.onToggleAllowMultiple((e.target as HTMLInputElement).checked)}
                   />
-                  Allow multiple expanded
+                  Keep multiple open
                 </label>
 
                 <label
                   class="inline-check"
-                  title="Exclude audio produced by this recorder tab itself (such as headphone monitoring or playback) from screen/system audio captures (applies on next pick)"
+                  title="Exclude audio produced by this recorder tab itself (such as live monitoring or playback) when capturing screen or system audio (applies on next pick)"
                 >
                   <input
                     type="checkbox"
@@ -153,13 +148,10 @@ export const TopBar = component((props: TopBarProps) => {
                     )}
                     @change=${(e: Event) => props.onUpdateDisplayAudioPrefs({ restrictOwnAudio: (e.target as HTMLInputElement).checked })}
                   />
-                  Restrict own audio
+                  Exclude app audio
                 </label>
 
-                <label
-                  class="inline-check"
-                  title="Mute local speaker playback of a captured browser tab while recording so it does not bleed into open microphones (applies on next pick)"
-                >
+                <label class="inline-check" title="Mute local speaker playback of a shared browser tab while still recording its audio (applies on next pick)">
                   <input
                     type="checkbox"
                     .checked=${observe(
@@ -170,7 +162,7 @@ export const TopBar = component((props: TopBarProps) => {
                     )}
                     @change=${(e: Event) => props.onUpdateDisplayAudioPrefs({ suppressLocalAudioPlayback: (e.target as HTMLInputElement).checked })}
                   />
-                  Suppress local playback
+                  Mute shared tab
                 </label>
               </div>
             </div>

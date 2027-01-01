@@ -1,6 +1,13 @@
 import { formatCameraModeLabel } from "./camera-constraints";
 import { formatTransformSummary } from "./transform";
-import type { SourceState } from "./types";
+import type { SourceKind, SourceState } from "./types";
+
+export function formatSourceKindLabel(kind: SourceKind): string {
+  if (kind === "camera") return "Camera";
+  if (kind === "screen") return "Screen";
+  if (kind === "mic") return "Mic";
+  return "System audio";
+}
 
 export interface SummaryToken {
   readonly text: string;
@@ -11,60 +18,55 @@ export function formatSourceSummaryTokens(s: SourceState): readonly SummaryToken
   const tokens: SummaryToken[] = [];
 
   if (s.kind === "camera") {
-    tokens.push({ text: s.width && s.height ? `${s.width}×${s.height}` : "—", title: "Current video dimensions (width × height in pixels)" });
-    tokens.push({ text: s.frameRate ? `${s.frameRate} fps` : "—", title: "Frames Per Second" });
-    tokens.push({ text: `${s.droppedFrames} drop`, title: "Dropped preview video frames" });
-    tokens.push(
-      s.transformMode === "baked"
-        ? { text: "baked", title: "Flip/rotation is baked into recorded frames via canvas" }
-        : { text: "raw", title: "Unmodified sensor stream recorded directly (transform saved as metadata)" },
-    );
+    tokens.push({ text: s.width && s.height ? `${s.width}×${s.height}` : "—" });
+    tokens.push({ text: s.frameRate ? `${s.frameRate} fps` : "—" });
+    if (s.droppedFrames > 0) {
+      tokens.push({ text: `${s.droppedFrames} dropped` });
+    }
+    if (s.transformMode === "baked") {
+      tokens.push({ text: "Baked" });
+    }
     const tx = formatTransformSummary(s.transform);
-    if (tx !== "0°") tokens.push({ text: `tx:${tx}`, title: "Preview transform (H = Flip Horizontally, V = Flip Vertically, rotation degrees)" });
-    if (s.pausePreviewOnRec) tokens.push({ text: "preview off on rec", title: "Preview playback pauses during recording to save CPU/GPU" });
+    if (tx !== "0°") tokens.push({ text: tx });
+    if (s.pausePreviewOnRec) tokens.push({ text: "Preview paused on rec" });
     if (s.controls.focusMode) {
-      tokens.push({ text: `focus:${formatCameraModeLabel(s.controls.focusMode).toLowerCase()}`, title: "Camera focus mode" });
+      tokens.push({ text: `Focus: ${formatCameraModeLabel(s.controls.focusMode).toLowerCase()}` });
     }
     if (typeof s.controls.colorTemperature === "number") {
-      tokens.push({ text: `${s.controls.colorTemperature}K`, title: "White balance color temperature in Kelvin" });
+      tokens.push({ text: `${s.controls.colorTemperature}K` });
     }
     return tokens;
   }
 
   if (s.kind === "screen") {
-    tokens.push({ text: s.displaySurface, title: "Captured display surface type" });
-    tokens.push({ text: s.width && s.height ? `${s.width}×${s.height}` : "—", title: "Current capture dimensions (width × height in pixels)" });
-    tokens.push({ text: s.frameRate ? `${s.frameRate} fps` : "—", title: "Frames Per Second" });
-    if (s.pausePreviewOnRec) tokens.push({ text: "preview off on rec", title: "Preview playback pauses during recording to save CPU/GPU" });
-    if (s.contentHint) tokens.push({ text: `hint:${s.contentHint}`, title: "Video encoder optimization hint" });
+    tokens.push({ text: formatDisplaySurfaceLabel(s.displaySurface) });
+    tokens.push({ text: s.width && s.height ? `${s.width}×${s.height}` : "—" });
+    tokens.push({ text: s.frameRate ? `${s.frameRate} fps` : "—" });
+    if (s.pausePreviewOnRec) tokens.push({ text: "Preview paused on rec" });
+    if (s.contentHint) tokens.push({ text: `Optimize: ${s.contentHint}` });
     const tx = formatTransformSummary(s.transform);
-    if (tx !== "0°") tokens.push({ text: `tx:${tx}`, title: "Preview transform (H = Flip Horizontally, V = Flip Vertically, rotation degrees)" });
+    if (tx !== "0°") tokens.push({ text: tx });
     return tokens;
   }
 
-  tokens.push({
-    text: s.peakDb <= -95 ? "-∞ dBFS" : `${s.peakDb.toFixed(1)} dBFS`,
-    title: "Peak loudness in Decibels relative to Full Scale (0 dBFS is clipping ceiling)",
-  });
+  tokens.push({ text: s.peakDb <= -95 ? "-∞ dB" : `${s.peakDb.toFixed(1)} dB` });
   if (s.sampleRate) {
-    tokens.push({ text: `${Math.round(s.sampleRate / 100) / 10} kHz`, title: "Audio sample rate in kilohertz" });
+    tokens.push({ text: `${Math.round(s.sampleRate / 100) / 10} kHz` });
   }
-  tokens.push({ text: `${s.channelCount}ch`, title: s.channelCount === 1 ? "Mono (1 audio channel)" : `${s.channelCount} audio channels` });
+  tokens.push({ text: s.channelCount === 1 ? "Mono" : s.channelCount === 2 ? "Stereo" : `${s.channelCount} ch` });
   tokens.push({
-    text: s.audioEngine === "media-recorder" ? "compressed" : s.audioEngine === "wav-32f" ? "WAV 32f" : "WAV 16b",
-    title:
-      s.audioEngine === "media-recorder" ? "Compressed audio via MediaRecorder" : "Waveform Audio File Format (uncompressed lossless Pulse-Code Modulation)",
+    text: s.audioEngine === "media-recorder" ? "Compressed" : s.audioEngine === "wav-32f" ? "WAV 32-bit" : "WAV 16-bit",
   });
-  if (s.muted) tokens.push({ text: "MUTED" });
+  if (s.muted) tokens.push({ text: "Muted" });
   if (s.kind === "mic") {
-    if (s.dsp.noiseSuppression) tokens.push({ text: "NR", title: "Noise Reduction / Noise Suppression enabled" });
+    if (s.dsp.noiseSuppression) tokens.push({ text: "Noise filter" });
     if (s.dsp.echoCancellation !== "false") {
-      tokens.push({ text: `AEC:${s.dsp.echoCancellation}`, title: "Acoustic Echo Cancellation mode" });
+      tokens.push({ text: "Echo cancel" });
     }
-    if (s.dsp.autoGainControl) tokens.push({ text: "AGC", title: "Automatic Gain Control enabled" });
-    if (s.dsp.voiceIsolation) tokens.push({ text: "VI", title: "Voice Isolation enabled" });
+    if (s.dsp.autoGainControl) tokens.push({ text: "Auto gain" });
+    if (s.dsp.voiceIsolation) tokens.push({ text: "Voice isolation" });
   }
-  if (s.clipCount > 0) tokens.push({ text: `${s.clipCount} clip`, title: "Number of clipped peak samples reaching 0 dBFS" });
+  if (s.clipCount > 0) tokens.push({ text: `${s.clipCount} clip` });
   return tokens;
 }
 
@@ -72,4 +74,11 @@ export function formatSourceSummary(s: SourceState): string {
   return formatSourceSummaryTokens(s)
     .map((t) => t.text)
     .join(" · ");
+}
+
+function formatDisplaySurfaceLabel(surface: string): string {
+  if (surface === "monitor") return "Monitor";
+  if (surface === "window") return "Window";
+  if (surface === "browser") return "Tab";
+  return surface ? surface.charAt(0).toUpperCase() + surface.slice(1) : "Screen";
 }

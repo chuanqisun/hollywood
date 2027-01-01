@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_SCREEN_CAPTURE_OPTIONS } from "./screen-options";
-import { formatSourceSummary, formatSourceSummaryTokens } from "./summary";
+import { formatSourceKindLabel, formatSourceSummary } from "./summary";
 import type { AudioSourceState, CameraSourceState, ScreenSourceState } from "./types";
 
 describe("formatSourceSummary", () => {
-  it("formats camera, screen, mic, and system-audio compact row summaries with acronym tooltips", () => {
+  it("formats concise human-readable camera, screen, mic, and system-audio row summaries", () => {
     const cam: CameraSourceState = {
       id: "c1",
       kind: "camera",
@@ -29,17 +29,15 @@ describe("formatSourceSummary", () => {
       controls: { focusMode: "manual", colorTemperature: 5400 },
       photoCapabilities: null,
       photoSettings: {},
-      photoFormat: "image/png",
+      photoFormat: "image/jpeg",
       photoQuality: 0.92,
       photoApplyTransform: true,
       photoEngine: "auto",
       lastSnapAt: null,
     };
-    expect(formatSourceSummary(cam)).toBe("1920×1080 · 60 fps · 0 drop · raw · tx:H 90° · preview off on rec · focus:manual · 5400K");
-    expect(formatSourceSummary({ ...cam, controls: { focusMode: "continuous" } })).toContain("focus:auto");
-    const camTokens = formatSourceSummaryTokens(cam);
-    expect(camTokens.find((t) => t.text === "60 fps")?.title).toContain("Frames Per Second");
-    expect(camTokens.find((t) => t.text === "5400K")?.title).toContain("Kelvin");
+    expect(formatSourceSummary(cam)).toBe("1920×1080 · 60 fps · H 90° · Preview paused on rec · Focus: manual · 5400K");
+    expect(formatSourceSummary({ ...cam, droppedFrames: 5, controls: { focusMode: "continuous" } })).toContain("5 dropped");
+    expect(formatSourceSummary({ ...cam, controls: { focusMode: "continuous" } })).toContain("Focus: auto");
 
     const scr: ScreenSourceState = {
       id: "s1",
@@ -67,7 +65,7 @@ describe("formatSourceSummary", () => {
       zoomLevel: null,
       canControlZoom: false,
     };
-    expect(formatSourceSummary(scr)).toBe("window · 2560×1440 · 60 fps · hint:text");
+    expect(formatSourceSummary(scr)).toBe("Window · 2560×1440 · 60 fps · Optimize: text");
 
     const mic: AudioSourceState = {
       id: "m1",
@@ -102,12 +100,14 @@ describe("formatSourceSummary", () => {
       peakDb: -12.34,
       rmsDb: -18,
     };
-    expect(formatSourceSummary(mic)).toBe("-12.3 dBFS · 48 kHz · 1ch · WAV 16b · NR · AEC:remote-only · VI · 2 clip");
-    const micTokens = formatSourceSummaryTokens(mic);
-    expect(micTokens.find((t) => t.text === "NR")?.title).toContain("Noise");
-    expect(micTokens.find((t) => t.text === "VI")?.title).toContain("Voice Isolation");
+    expect(formatSourceSummary(mic)).toBe("-12.3 dB · 48 kHz · Mono · WAV 16-bit · Noise filter · Echo cancel · Voice isolation · 2 clip");
 
     const silentSys: AudioSourceState = { ...mic, kind: "system-audio", muted: true, clipCount: 0, peakDb: -96, channelCount: 2 };
-    expect(formatSourceSummary(silentSys)).toBe("-∞ dBFS · 48 kHz · 2ch · WAV 16b · MUTED");
+    expect(formatSourceSummary(silentSys)).toBe("-∞ dB · 48 kHz · Stereo · WAV 16-bit · Muted");
+
+    expect(formatSourceKindLabel("camera")).toBe("Camera");
+    expect(formatSourceKindLabel("screen")).toBe("Screen");
+    expect(formatSourceKindLabel("mic")).toBe("Mic");
+    expect(formatSourceKindLabel("system-audio")).toBe("System audio");
   });
 });

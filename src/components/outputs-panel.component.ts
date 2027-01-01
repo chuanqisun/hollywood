@@ -30,16 +30,13 @@ export const OutputsPanel = component((props: OutputsPanelProps) => {
   const headerView$ = combineLatest([props.outputs$, props.exportFolderName$, props.exportingStatus$]).pipe(
     map(([items, folderName, exportStatus]) => {
       const counts = countOutputMediaFiles(items);
-      const exportLabel = exportStatus ?? (folderName ? `Export All → ${folderName}` : "Export All to Folder");
+      const exportLabel = exportStatus ?? (folderName ? `Export All → ${folderName}` : "Export All");
 
       return html`
         <div class="block-head">
           <div class="head-title">
             <strong>Outputs (${counts.totalFiles})</strong>
-            <span class="mono muted">
-              ${formatBytes(counts.totalBytes)} ·
-              <abbr title="Origin Private File System: recordings persist locally in browser storage across reloads until cleared">OPFS</abbr>
-            </span>
+            <span class="mono muted">${formatBytes(counts.totalBytes)}</span>
           </div>
 
           <div class="head-actions">
@@ -49,7 +46,7 @@ export const OutputsPanel = component((props: OutputsPanelProps) => {
                     <button
                       type="button"
                       ?disabled=${exportStatus !== null}
-                      title="Stream all takes (in session subfolders with manifests) and photos directly from OPFS to a local folder using the File System Access API"
+                      title="Export all recordings and photos into a local folder"
                       @click=${props.onExportAll}
                     >
                       ${exportLabel}
@@ -57,7 +54,7 @@ export const OutputsPanel = component((props: OutputsPanelProps) => {
                   `
                 : nothing
             }
-            <button type="button" title="Delete all recorded videos, audio, and photos from local storage" @click=${props.onClearAll}>Clear All</button>
+            <button type="button" title="Delete all recorded videos, audio, and photos" @click=${props.onClearAll}>Clear All</button>
           </div>
         </div>
       `;
@@ -119,14 +116,8 @@ export const OutputsPanel = component((props: OutputsPanelProps) => {
       <div class="media-meta">
         <span class="mono filename" title=${stem.filename}>${stem.filename}</span>
         <span class="mono muted">
-          ${stem.trackKind} · ${formatDuration(stem.durationMs)} · ${formatBytes(stem.sizeBytes)} · ${stem.mimeType}
+          ${stem.trackKind === "audio" ? "Audio" : "Video"} · ${formatDuration(stem.durationMs)} · ${formatBytes(stem.sizeBytes)}
           ${stem.width && stem.height ? ` · ${stem.width}×${stem.height}` : ""} ${stem.sampleRate ? ` · ${Math.round(stem.sampleRate / 100) / 10} kHz` : ""}
-          ${
-            stem.ffmpegFilter
-              ? html` ·
-                  <span title="FFmpeg video filter command for applying preview flip/rotation in post-processing">ffmpeg -vf "${stem.ffmpegFilter}"</span>`
-              : nothing
-          }
         </span>
       </div>
 
@@ -136,12 +127,10 @@ export const OutputsPanel = component((props: OutputsPanelProps) => {
           options.singleStemTake
             ? html`
                 ${props.canBatchExport ? html`<button type="button" @click=${() => props.onExportItem(options.item)}>Export</button>` : nothing}
-                <button type="button" title="Download JavaScript Object Notation session metadata manifest" @click=${() => props.onDownloadManifest(take)}>
-                  <abbr title="JavaScript Object Notation">JSON</abbr>
-                </button>
+                <button type="button" title="Download session metadata" @click=${() => props.onDownloadManifest(take)}>Metadata</button>
                 <button type="button" title="Delete recording" @click=${() => props.onDeleteOutput(take.sessionId)}>Delete</button>
               `
-            : html`<button type="button" title="Remove this stem" @click=${() => props.onDeleteStem(take.sessionId, stem.id)}>×</button>`
+            : html`<button type="button" title="Remove track" @click=${() => props.onDeleteStem(take.sessionId, stem.id)}>×</button>`
         }
       </div>
     </div>
@@ -161,16 +150,14 @@ export const OutputsPanel = component((props: OutputsPanelProps) => {
             ${
               photo.thumbnailDataUrl
                 ? html`<img src=${photo.thumbnailDataUrl} alt=${photo.filename} width="96" height="54" />`
-                : html`<span class="thumb-fallback mono muted">PHOTO</span>`
+                : html`<span class="thumb-fallback mono muted">Photo</span>`
             }
-            <span class="thumb-badge mono">IMG</span>
           </button>
 
           <div class="media-meta">
             <span class="mono filename" title=${photo.filename}>${photo.filename}</span>
             <span class="mono muted">
-              photo · ${photo.width}×${photo.height} · ${photo.sizeBytes > 0 ? formatBytes(photo.sizeBytes) : "encoding…"} · ${photo.engineUsed} ·
-              ${formatClock(item.createdAtMs)}
+              ${photo.width}×${photo.height} · ${photo.sizeBytes > 0 ? formatBytes(photo.sizeBytes) : "saving…"} · ${formatClock(item.createdAtMs)}
             </span>
           </div>
 
@@ -195,13 +182,11 @@ export const OutputsPanel = component((props: OutputsPanelProps) => {
       <li class="feed-entry is-take-group">
         <div class="take-head">
           <span class="mono muted">
-            Take ${take.sessionId} · ${formatDuration(take.durationMs)} · ${take.stems.length} parallel stems · ${formatBytes(takeBytes)}
+            Take ${take.sessionId} · ${formatDuration(take.durationMs)} · ${take.stems.length} tracks · ${formatBytes(takeBytes)}
           </span>
           <div class="media-actions">
             ${props.canBatchExport ? html`<button type="button" @click=${() => props.onExportItem(item)}>Export Take</button>` : nothing}
-            <button type="button" title="Download JavaScript Object Notation session metadata manifest" @click=${() => props.onDownloadManifest(take)}>
-              Manifest <abbr title="JavaScript Object Notation">JSON</abbr>
-            </button>
+            <button type="button" title="Download session metadata" @click=${() => props.onDownloadManifest(take)}>Metadata</button>
             <button type="button" title="Delete entire take" @click=${() => props.onDeleteOutput(item.id)}>Delete</button>
           </div>
         </div>
