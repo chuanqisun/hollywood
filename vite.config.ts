@@ -26,10 +26,10 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ["index.html", "design-system.html", "assets/*.{js,css}"],
-        globIgnores: ["src/**", "assets/camera-*", "assets/videoRecorder-*", "assets/screenRecorder-*", "assets/soundRecorder-*", "assets/visual-*"],
+        globIgnores: ["**/experiments/**"],
         cleanupOutdatedCaches: true,
         navigateFallback: "index.html",
-        navigateFallbackDenylist: [/\/design-system\.html$/, /\/src\/experiments\//],
+        navigateFallbackDenylist: [/\/design-system\.html$/, /\/experiments\//],
       },
     }),
   ],
