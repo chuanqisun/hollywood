@@ -1,182 +1,582 @@
-import { html, render } from "lit-html";
-import "./app.component.css";
+import { html, nothing, render } from "lit-html";
+import { repeat } from "lit-html/directives/repeat.js";
+import { BehaviorSubject, EMPTY, distinctUntilChanged, fromEvent, interval, map, Observable, switchMap, tap } from "rxjs";
+import { DEFAULT_SYSTEM_AUDIO_OPTIONS } from "./core/audio-constraints";
+import type { CameraControlKey } from "./core/camera-constraints";
+import { probeEnvironmentCapabilities } from "./core/capabilities";
+import { createParallelRecorder } from "./core/parallel-recorder";
+import { DEFAULT_SCREEN_CAPTURE_OPTIONS } from "./core/screen-options";
+import { createRecorderStore } from "./core/store";
+import type {
+  AudioSourceState,
+  CameraSourceState,
+  CapturedPhoto,
+  ScreenAudioMode,
+  ScreenCaptureOptionsInput,
+  ScreenSourceState,
+  SystemAudioOptionsInput,
+  VideoContentHint,
+} from "./core/types";
+import { OutputsPanel } from "./components/outputs-panel.component";
+import { SourceRow } from "./components/source-row.component";
+import { TopBar } from "./components/top-bar.component";
+import { createAudioEngine } from "./media/audio-engine";
+import { captureStillFromCamera, captureStillFromVideoElement } from "./media/canvas-transform";
+import { enumerateMediaDevices, observeDeviceChanges, selectAudioOutputDevice, unlockDevicePermissions, type DeviceInventory } from "./media/devices";
+import { downloadObjectUrl, downloadTextFile, pickOutputFolder, savePhotosToFolder } from "./media/file-export";
+import {
+  applyCameraControlValue,
+  applyCameraFormatPreset,
+  applyMicDspSettings,
+  applyScreenContentHint,
+  openCameraSource,
+  openMicSource,
+  openScreenSource,
+  openSystemAudioSource,
+  resetCameraHardwareControls,
+  stopSourceEntry,
+} from "./media/media-sources";
+import { createBrowserStemRecorderFactory } from "./media/stem-recorder-factory";
 import "./style.css";
-import { component } from "./ui-kit";
-
-interface ExperimentLink {
-  readonly title: string;
-  readonly href: string;
-  readonly tag?: string;
-  readonly summary: string;
-}
+import "./app.component.css";
+import { component, observe, withEffect } from "./ui-kit";
 
 const BASE_URL = import.meta.env.BASE_URL;
 
-const FUNCTIONAL_EXPERIMENTS: readonly ExperimentLink[] = [
-  {
-    title: "Sound Recorder",
-    href: `${BASE_URL}src/experiments/sound-recorder/index.html`,
-    summary: "Parallel microphones + system/window/tab audio capture, DSP controls, live meters, sink routing, compressed & lossless WAV stems.",
-  },
-  {
-    title: "Video Recorder",
-    href: `${BASE_URL}src/experiments/video-recorder/index.html`,
-    summary: "Parallel multi-camera video capture, manual focus/exposure/WB/PTZ hardware controls, preview flip/rotate, raw or baked recording.",
-  },
-  {
-    title: "Screen Recorder",
-    href: `${BASE_URL}src/experiments/screen-recorder/index.html`,
-    summary:
-      "Parallel multi-surface display/window/tab capture, CaptureController focus & zoom, region/element capture probe, split audio, preview transforms.",
-  },
-  {
-    title: "Camera (Still Photo)",
-    href: `${BASE_URL}src/experiments/camera/index.html`,
-    summary:
-      "Multi-camera still photography via ImageCapture takePhoto/grabFrame + canvas fallback, hardware photo controls, transforms, timer, burst & gallery.",
-  },
-];
-
-const VISUAL_EXPERIMENTS: readonly ExperimentLink[] = [
-  {
-    title: "01 · Dieter Light",
-    tag: "Light · Industrial",
-    href: `${BASE_URL}src/experiments/visual/01-dieter-light.html`,
-    summary: "Warm alabaster Braun/Rams instrument with zero boxes, on-canvas click-to-focus & EV drag, horizontal scrub values, and razor-thin audio meters.",
-  },
-  {
-    title: "02 · Cinema Monitor",
-    tag: "Dark · Optical",
-    href: `${BASE_URL}src/experiments/visual/02-cinema-monitor.html`,
-    summary: "Frameless Leica/Blackmagic optical darkroom with Sobel cyan focus peaking, exposure zebras, live RGB histogram/scopes, and inertial lens ring.",
-  },
-  {
-    title: "03 · Studio Ribbon",
-    tag: "Light · Mixer",
-    href: `${BASE_URL}src/experiments/visual/03-studio-ribbon.html`,
-    summary: "Anodized channel-strip ribbon with custom SVG rotary encoders, meter-integrated vertical faders, and live composable +CAM/+SCR/+MIC/+SYS strips.",
-  },
-  {
-    title: "04 · Spatial Desk",
-    tag: "Dark · Freeform",
-    href: `${BASE_URL}src/experiments/visual/04-spatial-desk.html`,
-    summary:
-      "Zero-chrome spatial workbench with freely draggable/resizable feeds, animated Bézier data-flow tethers, and contextual floating micro-inspectors.",
-  },
-  {
-    title: "05 · Typographic Console",
-    tag: "Light · Swiss",
-    href: `${BASE_URL}src/experiments/visual/05-typographic-console.html`,
-    summary: "Pure-white Swiss editorial grid with zero borders/radius, inline scrubbable tabular parameters, live sparklines, and full keyboard velocity.",
-  },
-  {
-    title: "06 · Ambient Zen",
-    tag: "Light · Calm",
-    href: `${BASE_URL}src/experiments/visual/06-ambient-zen.html`,
-    summary:
-      "Soft Nordic daylight studio with progressive disclosure, breathing acoustic gain bubbles, golden-ratio reflow, and smooth-interpolating look presets.",
-  },
-  {
-    title: "07 · Split Lens",
-    tag: "18% Grey · Optical",
-    href: `${BASE_URL}src/experiments/visual/07-split-lens.html`,
-    summary: "Color-neutral 18% grey grading stage with draggable RAW-vs-TUNED split wipe, Kelvin spectrum bar, engraved EV/focus scales, and RGB parade.",
-  },
-  {
-    title: "08 · Command HUD",
-    tag: "Dark · Power",
-    href: `${BASE_URL}src/experiments/visual/08-command-hud.html`,
-    summary: "Keyboard-first carbon cockpit with ⌘K / live command palette, inline wheel-scrubbable HUD tokens, and direct-drag stacked audio waveforms.",
-  },
-  {
-    title: "09 · Broadcast Deck",
-    tag: "Dark · Tactile",
-    href: `${BASE_URL}src/experiments/visual/09-broadcast-deck.html`,
-    summary: "ATEM/Loupedeck multiviewer wall paired with a tactile tap-pad matrix, 4 remapping LED rotary encoders, and 24-segment stereo bus bargraphs.",
-  },
-  {
-    title: "10 · Fluid Timeline",
-    tag: "Light · Parallel Tape",
-    href: `${BASE_URL}src/experiments/visual/10-fluid-timeline.html`,
-    summary: "Daylight parallel stem streamer where every source streams live onto its own mineral-ink scrolling waveform or keyframe/bitrate tape lane.",
-  },
-  {
-    title: "11 · Magnetic Desk",
-    tag: "Light · Spatial v2",
-    href: `${BASE_URL}src/experiments/visual/11-magnetic-desk.html`,
-    summary:
-      "Performance-first evolution of Spatial Desk: 1px magnetic alignment guides, zero blur/shadows, REC preview throttling, flat scrub/type controls, all sources live.",
-  },
-  {
-    title: "12 · Elastic Tiling",
-    tag: "Dark · Split Tiler",
-    href: `${BASE_URL}src/experiments/visual/12-elastic-tiling.html`,
-    summary:
-      "Zero-overlap recursive split-pane tiler with draggable gutters, drag-to-swap tiles, live frame-timing sparkline, REC preview throttle, and simultaneous audio matrix.",
-  },
-  {
-    title: "13 · Telemetry Grid",
-    tag: "Light · Spec Sheet",
-    href: `${BASE_URL}src/experiments/visual/13-telemetry-grid.html`,
-    summary:
-      "High-density editorial telemetry sheet pairing a resizable visual ribbon with a unified zero-tab control & live monitoring matrix for every source.",
-  },
-  {
-    title: "14 · Monochrome List (Inline)",
-    tag: "Light · Minimal List",
-    href: `${BASE_URL}src/experiments/visual/14-monochrome-accordion.html`,
-    summary:
-      "Bare-bones monochrome vertical list with compact live thumbnails/meters at Level 1 and in-place inline expansion at Level 2 for tweaking any source.",
-  },
-  {
-    title: "15 · Monochrome List (Split)",
-    tag: "Dark · Minimal List",
-    href: `${BASE_URL}src/experiments/visual/15-monochrome-split-list.html`,
-    summary:
-      "Minimal dark monochrome compact overview list that opens an on-demand right-hand enlarge pane while keeping every sibling thumbnail & meter fixed on the left.",
-  },
-];
+const EXPERIMENT_LINKS = [
+  { label: "Sound Prototype", href: `${BASE_URL}src/experiments/sound-recorder/index.html` },
+  { label: "Video Prototype", href: `${BASE_URL}src/experiments/video-recorder/index.html` },
+  { label: "Screen Prototype", href: `${BASE_URL}src/experiments/screen-recorder/index.html` },
+  { label: "Camera Prototype", href: `${BASE_URL}src/experiments/camera/index.html` },
+] as const;
 
 const AppComponent = component(() => {
-  return html`
-    <main class="app-component">
-      <header>
-        <h1>Demo Recorder — Experiments</h1>
-        <p>Isolated functional API prototypes and self-contained visual aesthetic explorations.</p>
-      </header>
+  const capabilities = probeEnvironmentCapabilities();
+  const store = createRecorderStore({ capabilities });
+  const audioEngine = createAudioEngine();
+  const recorderFactory = createBrowserStemRecorderFactory(audioEngine);
 
-      <section class="experiment-section">
-        <h2>Functional Prototypes</h2>
-        <nav class="experiment-grid">
-          ${FUNCTIONAL_EXPERIMENTS.map(
-            (item) => html`
-              <a class="experiment-card" href=${item.href}>
-                <h3>${item.title}</h3>
-                <p>${item.summary}</p>
-              </a>
-            `,
-          )}
-        </nav>
-      </section>
+  const devices$ = new BehaviorSubject<DeviceInventory>({ cameras: [], mics: [], speakers: [] });
+  const selectedCameraId$ = new BehaviorSubject<string>("");
+  const selectedMicId$ = new BehaviorSubject<string>("");
+  const requestPtz$ = new BehaviorSubject<boolean>(false);
+  const screenOptions$ = new BehaviorSubject<ScreenCaptureOptionsInput>(DEFAULT_SCREEN_CAPTURE_OPTIONS);
+  const systemAudioOptions$ = new BehaviorSubject<SystemAudioOptionsInput>(DEFAULT_SYSTEM_AUDIO_OPTIONS);
 
-      <section class="experiment-section">
-        <h2>Visual Aesthetic Explorations (Self-Contained HTML)</h2>
-        <nav class="experiment-grid">
-          ${VISUAL_EXPERIMENTS.map(
-            (item) => html`
-              <a class="experiment-card" href=${item.href}>
-                <div class="card-head">
-                  <h3>${item.title}</h3>
-                  ${item.tag ? html`<span class="card-tag">${item.tag}</span>` : ""}
-                </div>
-                <p>${item.summary}</p>
-              </a>
-            `,
-          )}
-        </nav>
-      </section>
-    </main>
+  const speakers$ = devices$.pipe(map((d) => d.speakers));
+  const isRecording$ = store.transport$.pipe(
+    map((t) => t.status === "recording" || t.status === "paused"),
+    distinctUntilChanged(),
+  );
+  const hasOutputFolder$ = store.outputFolder$.pipe(
+    map((f) => f !== null),
+    distinctUntilChanged(),
+  );
+
+  const recorder = createParallelRecorder({
+    factory: recorderFactory,
+    isMimeSupported: (mime) => typeof MediaRecorder !== "undefined" && MediaRecorder.isTypeSupported(mime),
+    onProgress: ({ totalBytes, perSourceBytes, activeStemCount }) => {
+      store.setTransport({ totalBytes, activeStemCount });
+      for (const [sourceId, bytes] of perSourceBytes) {
+        store.updateSourceState(sourceId, (s) => (s.recordingBytes === bytes ? s : { ...s, recordingBytes: bytes }));
+      }
+    },
+  });
+
+  const refreshDevices = async (unlock = false): Promise<void> => {
+    try {
+      if (unlock) {
+        await unlockDevicePermissions({ video: true, audio: true, ptz: requestPtz$.value });
+      }
+      const inventory = await enumerateMediaDevices();
+      devices$.next(inventory);
+    } catch (err) {
+      store.setBanner({ kind: "error", text: `Device enumeration failed: ${formatErr(err)}` });
+    }
+  };
+
+  const handleTrackEnded = (sourceId: string): void => {
+    if (recorder.isActive()) {
+      void recorder.finishSourceEarly(sourceId);
+    }
+    store.updateSourceState(sourceId, (s) => ({ ...s, ended: true }));
+  };
+
+  const handleAddCamera = async (): Promise<void> => {
+    try {
+      const deviceId = selectedCameraId$.value || undefined;
+      const devLabel = devices$.value.cameras.find((d) => d.deviceId === deviceId)?.label;
+      const entry = await openCameraSource({
+        deviceId,
+        fallbackLabel: devLabel,
+        presetId: "auto",
+        requestPtz: requestPtz$.value,
+        onTrackEnded: handleTrackEnded,
+      });
+      store.addSource(entry);
+      store.setBanner(null);
+      void refreshDevices(false);
+    } catch (err) {
+      store.setBanner({ kind: "error", text: `Camera error: ${formatErr(err)}` });
+    }
+  };
+
+  const handleAddScreen = async (): Promise<void> => {
+    try {
+      const entry = await openScreenSource({
+        captureOptions: screenOptions$.value,
+        onTrackEnded: handleTrackEnded,
+      });
+      store.addSource(entry);
+      store.setBanner(null);
+    } catch (err) {
+      if (!isAbortOrCancel(err)) {
+        store.setBanner({ kind: "error", text: `Screen capture error: ${formatErr(err)}` });
+      }
+    }
+  };
+
+  const handleAddMic = async (): Promise<void> => {
+    try {
+      const deviceId = selectedMicId$.value || undefined;
+      const devLabel = devices$.value.mics.find((d) => d.deviceId === deviceId)?.label;
+      const entry = await openMicSource({
+        deviceId,
+        fallbackLabel: devLabel,
+        audioEngine,
+        onTrackEnded: handleTrackEnded,
+      });
+      store.addSource(entry);
+      store.setBanner(null);
+      void refreshDevices(false);
+    } catch (err) {
+      store.setBanner({ kind: "error", text: `Microphone error: ${formatErr(err)}` });
+    }
+  };
+
+  const handleAddSystemAudio = async (): Promise<void> => {
+    try {
+      const entry = await openSystemAudioSource({
+        captureOptions: systemAudioOptions$.value,
+        audioEngine,
+        onTrackEnded: handleTrackEnded,
+      });
+      store.addSource(entry);
+      store.setBanner(null);
+    } catch (err) {
+      if (!isAbortOrCancel(err)) {
+        store.setBanner({ kind: "error", text: `System audio error: ${formatErr(err)}` });
+      }
+    }
+  };
+
+  const handleRemoveSource = async (id: string): Promise<void> => {
+    if (recorder.isActive()) {
+      await recorder.finishSourceEarly(id);
+    }
+    const removed = store.removeSource(id);
+    if (removed) {
+      stopSourceEntry(removed, audioEngine);
+    }
+  };
+
+  const handleRecordToggle = async (): Promise<void> => {
+    const status = store.transport$.value.status;
+    if (status === "stopping") return;
+
+    if (status === "idle") {
+      try {
+        for (const entry of store.sources$.value) {
+          if (entry.state$.value.recordingBytes !== 0) {
+            store.updateSourceState(entry.id, (s) => ({ ...s, recordingBytes: 0 }));
+          }
+        }
+        const started = await recorder.start(store.sources$.value, store.recordingConfig$.value, store.outputFolder$.value);
+        store.setTransport({
+          status: "recording",
+          sessionId: started.sessionId,
+          elapsedMs: 0,
+          totalBytes: 0,
+          activeStemCount: started.stemCount,
+        });
+        store.setBanner(null);
+      } catch (err) {
+        store.setBanner({ kind: "error", text: `Failed to start recording: ${formatErr(err)}` });
+      }
+      return;
+    }
+
+    store.setTransport({ status: "stopping" });
+    try {
+      const take = await recorder.stop();
+      if (take) {
+        store.addTake(take);
+        store.setBanner({
+          kind: "info",
+          text: `Saved ${take.stems.length} parallel stem${take.stems.length === 1 ? "" : "s"}${take.outputFolderName ? ` to ${take.outputFolderName}` : ""}.`,
+        });
+      }
+    } catch (err) {
+      store.setBanner({ kind: "error", text: `Stop recording failed: ${formatErr(err)}` });
+    } finally {
+      store.setTransport({ status: "idle", sessionId: null, elapsedMs: 0, totalBytes: 0, activeStemCount: 0 });
+      for (const entry of store.sources$.value) {
+        store.updateSourceState(entry.id, (s) => ({ ...s, recordingBytes: 0 }));
+      }
+    }
+  };
+
+  const handlePauseToggle = (): void => {
+    const status = store.transport$.value.status;
+    if (status === "recording") {
+      recorder.pause();
+      store.setTransport({ status: "paused", elapsedMs: recorder.getElapsedMs() });
+    } else if (status === "paused") {
+      recorder.resume();
+      store.setTransport({ status: "recording", elapsedMs: recorder.getElapsedMs() });
+    }
+  };
+
+  const handleSnapSource = async (sourceId: string, videoEl: HTMLVideoElement | null): Promise<void> => {
+    const entry = store.sources$.value.find((e) => e.id === sourceId);
+    if (!entry) return;
+    const state = entry.state$.value;
+    try {
+      let photo: CapturedPhoto;
+      if (state.kind === "camera") {
+        photo = await captureStillFromCamera(entry.stream, state, videoEl);
+        store.updateSourceState<CameraSourceState>(sourceId, (s) => ({ ...s, lastSnapAt: Date.now() }));
+      } else if (state.kind === "screen") {
+        photo = await captureStillFromVideoElement(state.id, state.label, entry.stream, state.transform, videoEl);
+      } else {
+        return;
+      }
+      store.addPhoto(photo);
+      store.setBanner({ kind: "info", text: `Captured ${photo.filename} (${photo.width}×${photo.height} via ${photo.engineUsed})` });
+    } catch (err) {
+      store.setBanner({ kind: "error", text: `Snap failed: ${formatErr(err)}` });
+    }
+  };
+
+  const handleSnapAllCameras = async (): Promise<void> => {
+    const cameras = store.sources$.value.filter((e) => e.kind === "camera" && !e.state$.value.ended);
+    await Promise.all(cameras.map((cam) => handleSnapSource(cam.id, null)));
+  };
+
+  const handlePickOutputFolder = async (): Promise<void> => {
+    try {
+      const folder = await pickOutputFolder();
+      store.setOutputFolder(folder);
+      store.setBanner({ kind: "info", text: `Direct-to-folder output: ${folder.name}` });
+    } catch (err) {
+      if (!isAbortOrCancel(err)) {
+        store.setBanner({ kind: "error", text: `Folder picker failed: ${formatErr(err)}` });
+      }
+    }
+  };
+
+  const handleSelectAudioOutput = async (): Promise<void> => {
+    try {
+      const selected = await selectAudioOutputDevice();
+      if (selected) {
+        await refreshDevices(false);
+        store.setBanner({ kind: "info", text: `Audio output available: ${selected.label}` });
+      }
+    } catch (err) {
+      if (!isAbortOrCancel(err)) {
+        store.setBanner({ kind: "error", text: `Output selection failed: ${formatErr(err)}` });
+      }
+    }
+  };
+
+  const handleScreenZoom = async (sourceId: string, action: "in" | "out" | "reset"): Promise<void> => {
+    const entry = store.sources$.value.find((e) => e.id === sourceId);
+    const controller = entry?.controller;
+    if (!controller) return;
+    try {
+      if (action === "in") await controller.increaseZoomLevel?.();
+      else if (action === "out") await controller.decreaseZoomLevel?.();
+      else await controller.resetZoomLevel?.();
+      if (typeof controller.zoomLevel === "number") {
+        store.updateSourceState<ScreenSourceState>(sourceId, (s) => ({ ...s, zoomLevel: controller.zoomLevel ?? s.zoomLevel }));
+      }
+    } catch (err) {
+      store.setBanner({ kind: "error", text: `Tab zoom failed: ${formatErr(err)}` });
+    }
+  };
+
+  // Effects: device sync, elapsed clock, keyboard shortcuts, cleanup on unmount
+  const initDevicesEffect$ = new Observable<void>(() => {
+    void refreshDevices(false);
+  });
+
+  const deviceChangeEffect$ = observeDeviceChanges().pipe(
+    tap(() => {
+      void refreshDevices(false);
+    }),
+  );
+
+  const timerEffect$ = store.transport$.pipe(
+    map((t) => t.status === "recording"),
+    distinctUntilChanged(),
+    switchMap((recording) => (recording ? interval(250) : EMPTY)),
+    tap(() => {
+      store.setTransport({ elapsedMs: recorder.getElapsedMs() });
+    }),
+  );
+
+  const keyboardEffect$ = fromEvent<KeyboardEvent>(window, "keydown").pipe(
+    tap((event) => {
+      if (isEditableTarget(event.target)) return;
+      if (event.key === "Escape") {
+        store.collapseAll();
+      } else if (event.code === "Space" && !event.metaKey && !event.ctrlKey && !event.altKey) {
+        if (store.transport$.value.status !== "idle" || store.sources$.value.some((e) => e.state$.value.armed && !e.state$.value.ended)) {
+          event.preventDefault();
+          void handleRecordToggle();
+        }
+      } else if ((event.key === "p" || event.key === "P") && !event.metaKey && !event.ctrlKey && !event.altKey) {
+        if (store.sources$.value.some((e) => e.kind === "camera" && !e.state$.value.ended)) {
+          event.preventDefault();
+          void handleSnapAllCameras();
+        }
+      }
+    }),
+  );
+
+  const cleanupEffect$ = new Observable<void>(() => {
+    return () => {
+      for (const entry of store.sources$.value) {
+        stopSourceEntry(entry, audioEngine);
+      }
+      store.clearTakes();
+      store.clearPhotos();
+      audioEngine.dispose();
+    };
+  });
+
+  const bannerView$ = store.banner$.pipe(
+    map((b) =>
+      b
+        ? html`
+            <div class=${b.kind === "error" ? "banner is-error" : "banner"}>
+              <span>${b.text}</span>
+              <button type="button" @click=${() => store.setBanner(null)}>×</button>
+            </div>
+          `
+        : nothing,
+    ),
+  );
+
+  const listView$ = store.sources$.pipe(
+    map((entries) =>
+      entries.length === 0
+        ? html`
+            <div class="empty-state">
+              <p>No active sources. Add one or more cameras, screens, microphones, or system audio outputs above.</p>
+              <p class="muted">All armed sources record in parallel as separate files for post-processing. Click any row to enlarge and tweak.</p>
+            </div>
+          `
+        : html`
+            <ul class="source-list">
+              ${repeat(
+                entries,
+                (entry) => entry.id,
+                (entry) =>
+                  SourceRow({
+                    entry,
+                    audioEngine,
+                    expandedIds$: store.expandedIds$,
+                    previewSuspended$: store.previewSuspended$,
+                    isRecording$,
+                    speakers$,
+                    setSinkIdSupported: capabilities.setSinkId,
+                    onToggleExpand: (multi) => store.toggleExpand(entry.id, multi ? true : undefined),
+                    onToggleArm: (armed) => store.updateSourceState(entry.id, (s) => ({ ...s, armed })),
+                    onMove: (dir) => store.moveSource(entry.id, dir),
+                    onRemove: () => {
+                      void handleRemoveSource(entry.id);
+                    },
+                    onRename: (label) => store.updateSourceState(entry.id, (s) => ({ ...s, label })),
+                    onSetTransform: (transform) =>
+                      store.updateSourceState(entry.id, (s) => (s.kind === "camera" || s.kind === "screen" ? { ...s, transform } : s)),
+                    onSetTransformMode: (transformMode) =>
+                      store.updateSourceState(entry.id, (s) => (s.kind === "camera" || s.kind === "screen" ? { ...s, transformMode } : s)),
+                    onSetFormatPreset: (presetId) => {
+                      void applyCameraFormatPreset(entry, presetId);
+                    },
+                    onApplyCameraControl: (key: CameraControlKey, value) => {
+                      void applyCameraControlValue(entry, key, value);
+                    },
+                    onResetCameraControls: () => {
+                      void resetCameraHardwareControls(entry);
+                    },
+                    onUpdatePhotoConfig: (patch) => store.updateSourceState<CameraSourceState>(entry.id, (s) => ({ ...s, ...patch })),
+                    onUpdatePhotoSettings: (patch) =>
+                      store.updateSourceState<CameraSourceState>(entry.id, (s) => ({
+                        ...s,
+                        photoSettings: { ...s.photoSettings, ...patch },
+                      })),
+                    onSnapPhoto: (videoEl) => {
+                      void handleSnapSource(entry.id, videoEl);
+                    },
+                    onSetScreenAudioMode: (audioMode: ScreenAudioMode) => store.updateSourceState<ScreenSourceState>(entry.id, (s) => ({ ...s, audioMode })),
+                    onSetScreenContentHint: (hint: VideoContentHint) => applyScreenContentHint(entry, hint),
+                    onScreenZoom: (action) => {
+                      void handleScreenZoom(entry.id, action);
+                    },
+                    onSetAudioGain: (gain) => {
+                      const cur = entry.state$.value as AudioSourceState;
+                      audioEngine.getBranch(entry.id)?.setGain(gain, cur.muted);
+                      store.updateSourceState<AudioSourceState>(entry.id, (s) => ({ ...s, gain }));
+                    },
+                    onSetAudioMuted: (muted) => {
+                      const cur = entry.state$.value as AudioSourceState;
+                      audioEngine.getBranch(entry.id)?.setGain(cur.gain, muted);
+                      store.updateSourceState<AudioSourceState>(entry.id, (s) => ({ ...s, muted }));
+                    },
+                    onSetAudioRecordProcessed: (recordProcessedGain) =>
+                      store.updateSourceState<AudioSourceState>(entry.id, (s) => ({ ...s, recordProcessedGain })),
+                    onSetAudioMonitor: (enabled, sinkId) => {
+                      void audioEngine.getBranch(entry.id)?.setMonitor(enabled, sinkId);
+                      store.updateSourceState<AudioSourceState>(entry.id, (s) => ({
+                        ...s,
+                        monitorEnabled: enabled,
+                        monitorSinkId: sinkId,
+                      }));
+                    },
+                    onApplyMicDsp: (dsp) => {
+                      void applyMicDspSettings(entry, dsp);
+                    },
+                    onResetAudioClips: () => store.updateSourceState<AudioSourceState>(entry.id, (s) => ({ ...s, clipCount: 0 })),
+                    onAudioMeterSample: (rmsDb, peakDb, clipped) =>
+                      store.updateSourceState<AudioSourceState>(entry.id, (s) => ({
+                        ...s,
+                        rmsDb,
+                        peakDb,
+                        clipCount: clipped ? s.clipCount + 1 : s.clipCount,
+                      })),
+                    onVideoTelemetrySample: (width, height, droppedFrames) =>
+                      store.updateSourceState(entry.id, (s) => {
+                        if (s.kind !== "camera" && s.kind !== "screen") return s;
+                        const nextW = width || s.width;
+                        const nextH = height || s.height;
+                        if (nextW === s.width && nextH === s.height && droppedFrames === s.droppedFrames) return s;
+                        return { ...s, width: nextW, height: nextH, droppedFrames };
+                      }),
+                  }),
+              )}
+            </ul>
+          `,
+    ),
+  );
+
+  const template = html`
+    <div class="app-component">
+      ${TopBar({
+        capabilities,
+        devices$,
+        selectedCameraId$,
+        selectedMicId$,
+        requestPtz$,
+        screenOptions$,
+        systemAudioOptions$,
+        recordingConfig$: store.recordingConfig$,
+        recPreviewMode$: store.recPreviewMode$,
+        allowMultipleExpanded$: store.allowMultipleExpanded$,
+        outputFolder$: store.outputFolder$,
+        transport$: store.transport$,
+        armedCount$: store.armedCount$,
+        cameraCount$: store.cameraCount$,
+        onRefreshDevices: () => {
+          void refreshDevices(true);
+        },
+        onSelectCamera: (id) => selectedCameraId$.next(id),
+        onSelectMic: (id) => selectedMicId$.next(id),
+        onTogglePtz: (ptz) => requestPtz$.next(ptz),
+        onUpdateScreenOptions: (patch) => screenOptions$.next({ ...screenOptions$.value, ...patch }),
+        onUpdateSystemAudioOptions: (patch) => systemAudioOptions$.next({ ...systemAudioOptions$.value, ...patch }),
+        onAddCamera: () => {
+          void handleAddCamera();
+        },
+        onAddScreen: () => {
+          void handleAddScreen();
+        },
+        onAddMic: () => {
+          void handleAddMic();
+        },
+        onAddSystemAudio: () => {
+          void handleAddSystemAudio();
+        },
+        onRecordToggle: () => {
+          void handleRecordToggle();
+        },
+        onPauseToggle: handlePauseToggle,
+        onSnapAll: () => {
+          void handleSnapAllCameras();
+        },
+        onSetRecPreviewMode: (mode) => store.setRecPreviewMode(mode),
+        onToggleAllowMultiple: (allow) => store.setAllowMultipleExpanded(allow),
+        onUpdateRecordingConfig: (patch) => store.updateRecordingConfig(patch),
+        onPickOutputFolder: () => {
+          void handlePickOutputFolder();
+        },
+        onClearOutputFolder: () => store.setOutputFolder(null),
+        onSelectAudioOutput: () => {
+          void handleSelectAudioOutput();
+        },
+      })}
+      ${observe(bannerView$)}
+
+      <main class="main-scroll">
+        ${observe(listView$)}
+        ${OutputsPanel({
+          takes$: store.takes$,
+          photos$: store.photos$,
+          hasOutputFolder$,
+          onDownloadStem: (url, filename) => downloadObjectUrl(url, filename),
+          onDownloadManifest: (json, sessionId) => downloadTextFile(json, `${sessionId}_session-manifest.json`),
+          onDeleteTake: (sessionId) => store.removeTake(sessionId),
+          onClearTakes: () => store.clearTakes(),
+          onDownloadPhoto: (photo) => downloadObjectUrl(photo.objectUrl, photo.filename),
+          onSaveAllPhotosToFolder: () => {
+            const folder = store.outputFolder$.value;
+            if (!folder) return;
+            void savePhotosToFolder(store.photos$.value, folder).then((n) => {
+              store.setBanner({ kind: "info", text: `Saved ${n} photo${n === 1 ? "" : "s"} to ${folder.name}` });
+            });
+          },
+          onDeletePhoto: (id) => store.removePhoto(id),
+          onClearPhotos: () => store.clearPhotos(),
+        })}
+      </main>
+
+      <footer class="app-footer">
+        <span class="mono muted">Space: Record/Stop · P: Snap All · Esc: Collapse</span>
+        <details>
+          <summary>Experiments</summary>
+          <nav class="exp-links">${EXPERIMENT_LINKS.map((link) => html`<a href=${link.href}>${link.label}</a>`)}</nav>
+        </details>
+      </footer>
+    </div>
   `;
+
+  return withEffect(template, initDevicesEffect$, deviceChangeEffect$, timerEffect$, keyboardEffect$, cleanupEffect$);
 });
+
+function isEditableTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  const tag = target.tagName;
+  return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable;
+}
+
+function isAbortOrCancel(err: unknown): boolean {
+  return err instanceof DOMException && err.name === "AbortError";
+}
+
+function formatErr(err: unknown): string {
+  return err instanceof Error && err.message ? err.message : String(err);
+}
 
 render(AppComponent(), document.querySelector<HTMLDivElement>("#app")!);

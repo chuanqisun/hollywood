@@ -1,0 +1,68 @@
+.top-bar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  padding: var(--space-sm) var(--space-md);
+  border-bottom: 1px solid var(--hairline);
+
+  .bar-primary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-sm);
+  }
+
+  .bar-group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-sm);
+  }
+
+  .bar-secondary {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-md);
+    font-size: 13px;
+
+    details {
+      summary {
+        cursor: pointer;
+        color: var(--muted);
+      }
+    }
+  }
+
+  .options-grid {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-sm) var(--space-md);
+    padding-top: var(--space-xs);
+
+    label {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-xs);
+    }
+  }
+
+  .inline-check {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-xs);
+  }
+
+  .muted {
+    color: var(--muted);
+  }
+
+  .is-recording {
+    color: var(--rec-color);
+  }
+
+  .is-recording-btn {
+    color: var(--rec-color);
+  }
+}

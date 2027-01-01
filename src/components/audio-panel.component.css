@@ -1,0 +1,61 @@
+.audio-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  padding: var(--space-sm) var(--space-md) var(--space-md);
+
+  .meter-row {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-xs);
+
+    canvas {
+      width: 100%;
+      max-width: 640px;
+      height: 64px;
+      border: 1px solid var(--hairline);
+    }
+  }
+
+  .meter-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-sm);
+    font-size: 12px;
+  }
+
+  .inline-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-xs) var(--space-md);
+
+    label {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-xs);
+    }
+  }
+
+  .sub-details {
+    font-size: 12px;
+
+    summary {
+      cursor: pointer;
+      color: var(--muted);
+    }
+  }
+
+  .raw-json {
+    margin: var(--space-xs) 0 0;
+    max-height: 160px;
+    overflow: auto;
+    font-size: 11px;
+  }
+
+  .muted {
+    color: var(--muted);
+    margin: 0;
+  }
+}

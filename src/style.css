@@ -1,11 +1,25 @@
 :root {
+  color-scheme: dark;
+  --hairline: color-mix(in srgb, currentColor 16%, transparent);
+  --muted: color-mix(in srgb, currentColor 62%, transparent);
+  --rec-color: #e5484d;
+  --space-xs: 4px;
+  --space-sm: 8px;
+  --space-md: 12px;
+}
+
+* {
+  box-sizing: border-box;
 }
 
 body {
   margin: 0;
   font-family: system-ui, sans-serif;
+  font-size: 14px;
+  line-height: 1.4;
 }
 
-* {
-  box-sizing: border-box;
+.mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
 }

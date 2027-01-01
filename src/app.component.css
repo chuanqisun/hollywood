@@ -1,89 +1,67 @@
 .app-component {
-  --space-sm: 0.5rem;
-  --space-md: 1rem;
-  --space-lg: 1.5rem;
-  --border-color: #d0d7de;
-  --muted-color: #57606a;
-
   height: 100vh;
-  overflow: auto;
-  padding: var(--space-lg);
   display: flex;
   flex-direction: column;
-  gap: var(--space-lg);
 
-  header {
-    h1 {
-      margin: 0 0 var(--space-sm);
-      font-size: 1.4rem;
+  .banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-sm);
+    padding: var(--space-xs) var(--space-md);
+    border-bottom: 1px solid var(--hairline);
+    font-size: 13px;
+
+    &.is-error {
+      color: var(--rec-color);
     }
+  }
+
+  .main-scroll {
+    flex: 1;
+    overflow: auto;
+  }
+
+  .source-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  .empty-state {
+    padding: var(--space-md);
 
     p {
-      margin: 0;
-      color: var(--muted-color);
+      margin: 0 0 var(--space-xs);
     }
   }
 
-  .experiment-section {
+  .app-footer {
     display: flex;
-    flex-direction: column;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
     gap: var(--space-sm);
+    padding: var(--space-xs) var(--space-md);
+    border-top: 1px solid var(--hairline);
+    font-size: 12px;
 
-    > h2 {
-      margin: 0;
-      font-size: 0.85rem;
-      letter-spacing: 0.06em;
-      text-transform: uppercase;
-      color: var(--muted-color);
-    }
-  }
-
-  .experiment-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-    gap: var(--space-md);
-  }
-
-  .experiment-card {
-    display: block;
-    padding: var(--space-md);
-    border: 1px solid var(--border-color);
-    border-radius: 6px;
-    color: inherit;
-    text-decoration: none;
-
-    &:hover {
-      border-color: currentColor;
-    }
-
-    .card-head {
-      display: flex;
-      align-items: baseline;
-      justify-content: space-between;
-      gap: var(--space-sm);
-      margin-bottom: var(--space-sm);
-
-      h3 {
-        margin: 0;
+    details {
+      summary {
+        cursor: pointer;
+        color: var(--muted);
       }
     }
+  }
 
-    h3 {
-      margin: 0 0 var(--space-sm);
-      font-size: 1.05rem;
-    }
+  .exp-links {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: var(--space-sm);
+    padding-top: var(--space-xs);
+  }
 
-    .card-tag {
-      font-size: 0.72rem;
-      color: var(--muted-color);
-      white-space: nowrap;
-    }
-
-    p {
-      margin: 0;
-      font-size: 0.88rem;
-      color: var(--muted-color);
-      line-height: 1.42;
-    }
+  .muted {
+    color: var(--muted);
   }
 }
