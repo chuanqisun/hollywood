@@ -4,7 +4,7 @@
 
 **Hollywood** is an offline-ready, multi-source studio recorder built with TypeScript, RxJS, and `lit-html`. Capture multiple cameras, screens, microphones, and system audio streams in parallel with hardware camera controls, live metering, local OPFS storage, and persistent per-device preferences.
 
-[Open Hollywood](chuanqisun.github.io/hollywood/)
+[Open Hollywood](https://chuanqisun.github.io/hollywood/)
 
 ## Highlights
 
