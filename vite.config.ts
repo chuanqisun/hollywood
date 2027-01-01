@@ -1,18 +1,9 @@
-import { readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { defineConfig } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
 
-const visualDir = resolve(import.meta.dirname, "src/experiments/visual");
-const visualInputs = Object.fromEntries(
-  readdirSync(visualDir)
-    .filter((file) => file.endsWith(".html"))
-    .sort()
-    .map((file) => [`visual-${file.replace(/\.html$/, "")}`, resolve(visualDir, file)]),
-);
-
 export default defineConfig({
-  base: "/recorder/",
+  base: "/hollywood/",
   plugins: [
     VitePWA({
       registerType: "prompt",
@@ -25,8 +16,8 @@ export default defineConfig({
         theme_color: "#111113",
         background_color: "#111113",
         display: "standalone",
-        start_url: "/recorder/",
-        scope: "/recorder/",
+        start_url: "/hollywood/",
+        scope: "/hollywood/",
         icons: [
           { src: "icons/icon-192.png", sizes: "192x192", type: "image/png" },
           { src: "icons/icon-512.png", sizes: "512x512", type: "image/png" },
@@ -47,11 +38,6 @@ export default defineConfig({
       input: {
         main: resolve(import.meta.dirname, "index.html"),
         designSystem: resolve(import.meta.dirname, "design-system.html"),
-        soundRecorder: resolve(import.meta.dirname, "src/experiments/sound-recorder/index.html"),
-        videoRecorder: resolve(import.meta.dirname, "src/experiments/video-recorder/index.html"),
-        screenRecorder: resolve(import.meta.dirname, "src/experiments/screen-recorder/index.html"),
-        camera: resolve(import.meta.dirname, "src/experiments/camera/index.html"),
-        ...visualInputs,
       },
     },
   },
