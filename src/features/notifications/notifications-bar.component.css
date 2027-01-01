@@ -1,13 +1,15 @@
 .notifications-bar {
-  border-top: 1px solid var(--line);
-  font-size: var(--fs-sm);
+  border-top: 1px solid var(--border);
+  font-size: var(--text-sm);
+  background: var(--bg);
 
   .bar-row {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: var(--sp-4);
-    padding: var(--sp-2) var(--sp-4);
+    gap: var(--sp-3);
+    padding: var(--sp-1) var(--sp-3);
+    min-height: 30px;
   }
 
   .status-btn {
@@ -15,7 +17,7 @@
     cursor: pointer;
     display: inline-flex;
     align-items: center;
-    gap: var(--sp-2);
+    gap: var(--sp-1);
     font: inherit;
     min-width: 0;
     flex: 1;
@@ -25,12 +27,12 @@
     }
 
     &:focus-visible {
-      outline: 1px solid currentColor;
+      outline: 1px solid var(--fg);
       outline-offset: 2px;
     }
 
     &.is-error {
-      color: var(--c-danger);
+      color: var(--accent-rec);
     }
   }
 
@@ -42,24 +44,25 @@
   }
 
   .drawer {
-    border-bottom: 1px solid var(--line);
-    padding: var(--sp-2) var(--sp-4) var(--sp-3);
+    border-bottom: 1px solid var(--border);
+    padding: var(--sp-2) var(--sp-3);
     max-height: 220px;
     overflow: auto;
+    background: var(--bg-surface);
   }
 
   .drawer-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: var(--sp-3);
-    margin-bottom: var(--sp-2);
+    gap: var(--sp-2);
+    margin-bottom: var(--sp-1);
   }
 
   .drawer-actions {
     display: flex;
     align-items: center;
-    gap: var(--sp-2);
+    gap: var(--sp-1);
   }
 
   .drawer-empty {
@@ -72,15 +75,15 @@
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: var(--sp-1);
+    gap: 2px;
 
     li {
       display: flex;
       align-items: baseline;
-      gap: var(--sp-3);
+      gap: var(--sp-2);
 
       &.is-error {
-        color: var(--c-danger);
+        color: var(--accent-rec);
       }
     }
   }

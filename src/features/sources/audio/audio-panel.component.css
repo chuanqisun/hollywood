@@ -2,9 +2,11 @@
   .meter-stage {
     display: flex;
     flex-direction: column;
-    gap: var(--sp-2);
-    padding: var(--sp-3);
+    gap: var(--sp-1);
+    padding: var(--sp-2);
     background: var(--bg-stage);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
     width: 100%;
 
     canvas {
@@ -19,11 +21,11 @@
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: var(--sp-2) var(--sp-3);
-    font-size: var(--fs-sm);
+    gap: var(--sp-1) var(--sp-2);
+    font-size: var(--text-sm);
   }
 
   .clip-alert {
-    color: var(--c-danger);
+    color: var(--accent-rec);
   }
 }

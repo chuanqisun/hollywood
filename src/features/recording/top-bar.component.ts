@@ -3,13 +3,16 @@ import { combineLatest, map, type Observable } from "rxjs";
 import type { EnvironmentCapabilities } from "../../shared/capabilities";
 import { formatBytes, formatDuration } from "../../shared/format";
 import { select } from "../../shared/rx";
+import { BrandLogo } from "../../shared/ui/brand-logo";
 import { component, observe } from "../../ui-kit";
+import type { PwaUpdater } from "../pwa/pwa-updater";
 import type { RecordingSession } from "./recording-session";
 import "./top-bar.component.css";
 
 export interface TopBarProps {
   readonly capabilities: EnvironmentCapabilities;
   readonly session: RecordingSession;
+  readonly pwa: PwaUpdater;
   readonly armedCount$: Observable<number>;
   readonly cameraCount$: Observable<number>;
   readonly menuDialogId: string;
@@ -34,7 +37,7 @@ export const TopBar = component((props: TopBarProps) => {
     <header class="top-bar">
       <div class="bar-primary">
         <div class="bar-group">
-          <strong>Recorder</strong>
+          <span class="brand">${BrandLogo()}<span>Hollywood</span></span>
           <button type="button" @click=${props.onAddCamera}>+ Camera</button>
           <button
             type="button"
@@ -55,7 +58,7 @@ export const TopBar = component((props: TopBarProps) => {
 
           <button
             type="button"
-            class=${observe(session.isRecordingOrPaused$.pipe(map((active) => (active ? "is-recording-btn" : ""))))}
+            class=${observe(session.isRecordingOrPaused$.pipe(map((active) => (active ? "btn-danger" : ""))))}
             ?disabled=${observe(recordDisabled$)}
             title="Start or stop parallel recording of all armed sources (Shortcut: Space)"
             @click=${props.onRecordToggle}
@@ -79,6 +82,17 @@ export const TopBar = component((props: TopBarProps) => {
             @click=${props.onSnapAll}
           >
             Snap All
+          </button>
+
+          <button
+            type="button"
+            class="btn-accent"
+            ?hidden=${observe(props.pwa.updateAvailable$.pipe(map((ready) => !ready)))}
+            ?disabled=${observe(props.pwa.updating$)}
+            title="A new version of Hollywood is ready — click to reload and update"
+            @click=${() => void props.pwa.applyUpdate()}
+          >
+            ${observe(props.pwa.updating$.pipe(map((busy) => (busy ? "Updating…" : "Update"))))}
           </button>
 
           <button type="button" commandfor=${props.menuDialogId} command="show-modal">Menu</button>

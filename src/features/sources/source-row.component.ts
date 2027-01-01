@@ -210,9 +210,9 @@ export const SourceRow = component((props: SourceRowProps) => {
 
         <div class="row-actions">
           ${quickAction()}
-          <button type="button" title="Move up" @click=${() => props.onMove(-1)}>↑</button>
-          <button type="button" title="Move down" @click=${() => props.onMove(1)}>↓</button>
-          <button type="button" title="Remove source" @click=${props.onRemove}>×</button>
+          <button type="button" class="btn-icon" title="Move up" @click=${() => props.onMove(-1)}>↑</button>
+          <button type="button" class="btn-icon" title="Move down" @click=${() => props.onMove(1)}>↓</button>
+          <button type="button" class="btn-icon" title="Remove source" @click=${props.onRemove}>×</button>
         </div>
       </div>
 

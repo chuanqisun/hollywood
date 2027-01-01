@@ -9,6 +9,8 @@
   align-items: center;
   justify-content: center;
   background: var(--bg-stage);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
 
   video {
     width: 100%;
@@ -17,7 +19,7 @@
   }
 
   .paused-note {
-    font-size: var(--fs-sm);
+    font-size: var(--text-sm);
   }
 
   &:hover .preview-transform-bar,

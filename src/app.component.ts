@@ -1,5 +1,6 @@
 import { html, render } from "lit-html";
 import { BehaviorSubject, fromEvent, Observable, tap } from "rxjs";
+import { registerSW } from "virtual:pwa-register";
 import { createDeviceManager, pickNextUnopenedDevice } from "./features/devices/device-manager";
 import { createNotificationBus } from "./features/notifications/notification-bus";
 import { NotificationsBar } from "./features/notifications/notifications-bar.component";
@@ -8,6 +9,7 @@ import { createOutputsController } from "./features/outputs/outputs-controller";
 import { OutputsPanel } from "./features/outputs/outputs-panel.component";
 import { createIdbKeyValueStore } from "./features/preferences/kv-store";
 import { createPreferencesStore } from "./features/preferences/preferences-store";
+import { createPwaUpdater } from "./features/pwa/pwa-updater";
 import { createRecordingSession } from "./features/recording/recording-session";
 import { SettingsDialog } from "./features/recording/settings-dialog.component";
 import { createBrowserStemRecorderFactory } from "./features/recording/stem-recorder-factory";
@@ -40,6 +42,7 @@ const AppComponent = component(() => {
   const devices = createDeviceManager({ onInfo: notifications.info, onError: notifications.error });
   const audioEngine = createAudioEngine();
   const outputs = createOutputsController({ vaultPromise: createBrowserVaultStorage(), kv, notifications });
+  const pwa = createPwaUpdater({ registrar: registerSW });
 
   const sources$ = new BehaviorSubject<readonly SourceHandle[]>([]);
   const notifySources = () => sources$.next([...sources$.value]);
@@ -178,6 +181,7 @@ const AppComponent = component(() => {
   const initEffect$ = new Observable<void>(() => {
     void devices.refresh(false);
     void outputs.hydrate();
+    return pwa.init();
   });
 
   const keyboardEffect$ = fromEvent<KeyboardEvent>(window, "keydown").pipe(
@@ -209,6 +213,7 @@ const AppComponent = component(() => {
       ${TopBar({
         capabilities,
         session,
+        pwa,
         armedCount$,
         cameraCount$,
         menuDialogId: MENU_DIALOG_ID,

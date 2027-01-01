@@ -2,8 +2,9 @@
   display: grid;
   grid-template-columns: var(--label-w) minmax(0, 1fr);
   align-items: center;
-  gap: var(--sp-3);
-  font-size: var(--fs-md);
+  gap: var(--sp-2);
+  min-height: var(--control-h);
+  font-size: var(--text-sm);
 
   .field-label {
     color: var(--fg-muted);
@@ -16,14 +17,14 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--sp-2) var(--sp-3);
+    gap: var(--sp-1) var(--sp-2);
     min-width: 0;
 
     &.is-slider {
       display: grid;
       grid-template-columns: minmax(0, 1fr) var(--val-w);
       align-items: center;
-      gap: var(--sp-3);
+      gap: var(--sp-2);
     }
 
     input[type="text"],
@@ -34,14 +35,7 @@
 
   .slider-val {
     text-align: right;
-    font-size: var(--fs-sm);
-    white-space: nowrap;
-  }
-
-  .check-label {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--sp-2);
+    font-size: var(--text-sm);
     white-space: nowrap;
   }
 }

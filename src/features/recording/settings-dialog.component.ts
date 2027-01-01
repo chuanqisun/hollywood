@@ -121,7 +121,7 @@ export const SettingsDialog = component((props: SettingsDialogProps) => {
     <dialog id=${props.dialogId} class="settings-dialog" closedby="any" aria-labelledby="app-menu-title">
       <div class="dialog-head">
         <strong id="app-menu-title">Menu</strong>
-        <button type="button" commandfor=${props.dialogId} command="close" aria-label="Close menu">×</button>
+        <button type="button" class="btn-icon" commandfor=${props.dialogId} command="close" aria-label="Close menu">×</button>
       </div>
 
       <div class="dialog-body">
@@ -200,7 +200,10 @@ export const SettingsDialog = component((props: SettingsDialogProps) => {
       </div>
 
       <div class="dialog-foot">
-        <a class="repo-link muted" href=${GITHUB_PROJECT_URL} target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+        <div class="foot-links">
+          <a class="foot-link muted" href="./design-system.html" target="_blank" rel="noopener noreferrer">Design System ↗</a>
+          <a class="foot-link muted" href=${GITHUB_PROJECT_URL} target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+        </div>
         <button type="button" commandfor=${props.dialogId} command="close">Close</button>
       </div>
     </dialog>

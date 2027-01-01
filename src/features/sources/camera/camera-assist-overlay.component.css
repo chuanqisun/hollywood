@@ -13,8 +13,8 @@
 
   .reticle-box {
     position: absolute;
-    border: 1px solid var(--line-hi);
-    background: var(--bg-subtle);
+    border: 1px solid var(--fg);
+    background: color-mix(in srgb, var(--fg) 5%, transparent);
     cursor: move;
 
     &.is-draft {
@@ -35,7 +35,7 @@
     &::after {
       content: "";
       position: absolute;
-      background: var(--line-strong);
+      background: var(--border-strong);
     }
 
     &::before {
@@ -57,13 +57,14 @@
     position: absolute;
     top: -1px;
     right: -1px;
-    padding: 0 var(--sp-2);
-    line-height: 16px;
-    font-size: var(--fs-sm);
-    border: 1px solid var(--line-strong);
-    background: var(--bg-overlay-hi);
-    color: var(--fg-hi);
-    cursor: pointer;
+    height: 18px;
+    padding: 0 var(--sp-1);
+    line-height: 1;
+    font-size: var(--text-sm);
+    border: 1px solid var(--border-strong);
+    border-radius: 0;
+    background: var(--bg-overlay);
+    color: var(--fg);
   }
 
   .reticle-resize {
@@ -72,8 +73,8 @@
     bottom: -3px;
     width: 10px;
     height: 10px;
-    border: 1px solid var(--line-hi);
-    background: var(--bg-overlay-hi);
+    border: 1px solid var(--fg);
+    background: var(--bg-overlay);
     cursor: nwse-resize;
   }
 
@@ -82,18 +83,18 @@
     top: 0;
     bottom: 0;
     display: flex;
-    padding: var(--sp-2);
+    padding: var(--sp-1);
     background: var(--bg-overlay);
     pointer-events: auto;
 
     &.is-left {
       left: 0;
-      border-right: 1px solid var(--line);
+      border-right: 1px solid var(--border);
     }
 
     &.is-right {
       right: 0;
-      border-left: 1px solid var(--line);
+      border-left: 1px solid var(--border);
     }
   }
 
@@ -101,23 +102,24 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: var(--sp-2);
+    gap: var(--sp-1);
     width: 56px;
     height: 100%;
 
     &.is-manual .rail-fill {
-      background: var(--bg-fill-hi);
+      background: color-mix(in srgb, var(--fg) 24%, transparent);
     }
 
     &.is-manual .rail-thumb {
-      background: var(--fg-hi);
+      background: var(--fg);
     }
   }
 
   .mode-btn {
     width: 100%;
-    padding: 1px var(--sp-2);
-    font-size: var(--fs-xs);
+    height: 20px;
+    padding: 0 var(--sp-1);
+    font-size: var(--text-xs);
     font-family: var(--font-mono);
 
     &.is-manual {
@@ -129,8 +131,8 @@
     position: relative;
     flex: 1;
     width: 28px;
-    border: 1px solid var(--line-dim);
-    background: var(--bg-subtle);
+    border: 1px solid var(--border);
+    background: var(--bg-stage);
     cursor: ns-resize;
     touch-action: none;
 
@@ -139,7 +141,7 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      font-size: var(--fs-2xs);
+      font-size: var(--text-xs);
     }
   }
 
@@ -148,7 +150,7 @@
     left: 0;
     right: 0;
     bottom: 0;
-    background: var(--bg-fill);
+    background: color-mix(in srgb, var(--fg) 12%, transparent);
     pointer-events: none;
   }
 
@@ -162,11 +164,11 @@
       left: 0;
       width: 6px;
       height: 1px;
-      background: var(--line-mid);
+      background: var(--border-strong);
 
       &.is-major {
         width: 12px;
-        background: var(--line-strong);
+        background: var(--fg-muted);
       }
     }
 
@@ -182,24 +184,26 @@
     right: -2px;
     height: 2px;
     transform: translateY(1px);
-    background: var(--line-strong);
+    background: var(--fg-muted);
     pointer-events: none;
   }
 
   .rail-readout {
-    font-size: var(--fs-2xs);
+    font-size: var(--text-xs);
     white-space: nowrap;
     text-align: center;
   }
 
   .meter-box {
     position: absolute;
-    top: var(--sp-2);
+    top: var(--sp-1);
     display: flex;
     flex-direction: column;
-    gap: var(--sp-1);
+    gap: 2px;
     padding: 3px 6px;
     background: var(--bg-overlay);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
     pointer-events: auto;
 
     &.is-top-left {
@@ -221,37 +225,37 @@
     align-items: center;
     justify-content: space-between;
     gap: 6px;
-    font-size: var(--fs-xs);
+    font-size: var(--text-xs);
   }
 
   .shp-val {
-    color: var(--c-ok);
+    color: var(--accent-ok);
   }
 
   .pk-btn {
     all: unset;
     cursor: pointer;
     color: var(--fg-muted);
-    font-size: var(--fs-xs);
+    font-size: var(--text-xs);
   }
 
   .meter-flags {
     display: inline-flex;
     align-items: center;
-    gap: var(--sp-2);
+    gap: var(--sp-1);
   }
 
   .flag-under {
-    color: var(--c-info);
+    color: var(--accent-info);
     font-weight: 700;
   }
 
   .flag-over {
-    color: var(--c-over);
+    color: var(--accent-rec);
     font-weight: 700;
   }
 
   .flag-ok {
-    color: var(--c-ok);
+    color: var(--accent-ok);
   }
 }

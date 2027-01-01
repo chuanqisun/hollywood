@@ -98,7 +98,7 @@ export const OutputsPanel = component((props: OutputsPanelProps) => {
                 <button type="button" title="Download session metadata" @click=${() => outputs.downloadManifest(take)}>Metadata</button>
                 <button type="button" title="Delete recording" @click=${() => void outputs.deleteOutput(take.sessionId)}>Delete</button>
               `
-            : html`<button type="button" title="Remove track" @click=${() => void outputs.deleteStem(take.sessionId, stem.id)}>×</button>`
+            : html`<button type="button" class="btn-icon" title="Remove track" @click=${() => void outputs.deleteStem(take.sessionId, stem.id)}>×</button>`
         }
       </div>
     </div>
@@ -189,12 +189,12 @@ function renderWaveformThumb(peaks: readonly number[] | undefined) {
 
   return svg`
     <svg class="waveform-svg" viewBox="0 0 96 54" width="96" height="54" aria-hidden="true">
-      <line x1="4" y1="27" x2="92" y2="27" stroke="var(--line-dim)" stroke-width="1" />
+      <line x1="4" y1="27" x2="92" y2="27" stroke="var(--border)" stroke-width="1" />
       ${bars.map((peak, i) => {
         const clamped = Math.max(0.06, Math.min(1, peak));
         const halfH = Math.max(1.5, clamped * (height * 0.4));
         const x = padX + i * step;
-        return svg`<rect x=${x.toFixed(1)} y=${(midY - halfH).toFixed(1)} width=${barW.toFixed(1)} height=${(halfH * 2).toFixed(1)} fill="var(--fg-badge)" fill-opacity="0.85" />`;
+        return svg`<rect x=${x.toFixed(1)} y=${(midY - halfH).toFixed(1)} width=${barW.toFixed(1)} height=${(halfH * 2).toFixed(1)} fill="var(--fg)" fill-opacity="0.82" />`;
       })}
     </svg>
   `;

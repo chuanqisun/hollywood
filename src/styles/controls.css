@@ -1,0 +1,241 @@
+/* Normalized cross-platform controls using zero-specificity :where() so components override cleanly */
+
+:where(button, select, input[type="text"], input[type="number"]) {
+  height: var(--control-h);
+  font: 400 var(--text-sm) / 1 var(--font-sans);
+  color: var(--fg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  vertical-align: middle;
+  min-width: 0;
+
+  &:focus-visible {
+    outline: 1px solid var(--fg);
+    outline-offset: 1px;
+  }
+}
+
+:where(button, select, input) {
+  &:disabled {
+    opacity: 0.42;
+    cursor: not-allowed;
+  }
+}
+
+:where(button) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 0 9px;
+  font-weight: 500;
+  background: var(--bg-surface);
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+
+  &:hover:not(:disabled) {
+    background: var(--bg-hover);
+    border-color: var(--border-strong);
+  }
+
+  &:active:not(:disabled) {
+    background: var(--bg);
+  }
+}
+
+:where(input[type="text"], input[type="number"]) {
+  padding: 0 var(--sp-2);
+  background: var(--bg);
+
+  &:hover:not(:disabled) {
+    border-color: var(--border-strong);
+  }
+
+  &:focus-visible {
+    outline-offset: -1px;
+    border-color: var(--fg);
+  }
+}
+
+:where(input[type="number"]) {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+:where(select) {
+  appearance: none;
+  padding: 0 24px 0 var(--sp-2);
+  background: var(--bg-surface)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%238e8e98' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+    no-repeat right 7px center;
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    background-color: var(--bg-hover);
+    border-color: var(--border-strong);
+  }
+
+  option {
+    background: var(--bg-surface);
+    color: var(--fg);
+  }
+}
+
+:where(input[type="checkbox"]) {
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  flex-shrink: 0;
+  background: var(--bg);
+  border: 1px solid var(--border-strong);
+  border-radius: 2px;
+  display: inline-grid;
+  place-content: center;
+  cursor: pointer;
+  vertical-align: middle;
+
+  &:hover:not(:disabled) {
+    border-color: var(--fg);
+  }
+
+  &:checked {
+    background: var(--fg);
+    border-color: var(--fg);
+
+    &::after {
+      content: "";
+      width: 8px;
+      height: 5px;
+      border-left: 1.75px solid var(--fg-inv);
+      border-bottom: 1.75px solid var(--fg-inv);
+      transform: rotate(-45deg) translate(0.5px, -0.5px);
+    }
+  }
+
+  &:focus-visible {
+    outline: 1px solid var(--fg);
+    outline-offset: 1px;
+  }
+}
+
+:where(input[type="range"]) {
+  appearance: none;
+  width: 100%;
+  height: var(--control-h);
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+
+  &::-webkit-slider-runnable-track {
+    height: 2px;
+    background: var(--border-strong);
+    border-radius: 1px;
+  }
+
+  &::-webkit-slider-thumb {
+    appearance: none;
+    width: 10px;
+    height: 14px;
+    margin-top: -6px;
+    background: var(--fg);
+    border: none;
+    border-radius: 2px;
+  }
+
+  &::-moz-range-track {
+    height: 2px;
+    background: var(--border-strong);
+    border-radius: 1px;
+  }
+
+  &::-moz-range-thumb {
+    width: 10px;
+    height: 14px;
+    background: var(--fg);
+    border: none;
+    border-radius: 2px;
+  }
+
+  &:focus-visible {
+    outline: none;
+
+    &::-webkit-slider-thumb {
+      outline: 1px solid var(--fg);
+      outline-offset: 2px;
+    }
+
+    &::-moz-range-thumb {
+      outline: 1px solid var(--fg);
+      outline-offset: 2px;
+    }
+  }
+}
+
+:where(kbd) {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 5px;
+  font: 500 var(--text-xs) / 1 var(--font-mono);
+  color: var(--fg);
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+:where(dialog) {
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--fg);
+
+  &[open] {
+    display: flex;
+    flex-direction: column;
+  }
+
+  &::backdrop {
+    background: var(--bg-backdrop);
+  }
+
+  .dialog-head,
+  .dialog-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--sp-2);
+    padding: var(--sp-2) var(--sp-3);
+    flex-shrink: 0;
+  }
+
+  .dialog-head {
+    border-bottom: 1px solid var(--border);
+  }
+
+  .dialog-body {
+    overflow: auto;
+    padding: var(--sp-3);
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-3);
+  }
+
+  .dialog-foot {
+    border-top: 1px solid var(--border);
+    font-size: var(--text-sm);
+  }
+}
+
+:where(details > summary) {
+  cursor: pointer;
+  color: var(--fg-muted);
+  user-select: none;
+
+  &:hover {
+    color: var(--fg);
+  }
+}

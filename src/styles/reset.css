@@ -6,11 +6,25 @@
   display: none !important;
 }
 
+html,
 body {
   margin: 0;
+  background: var(--bg);
+  color: var(--fg);
   font-family: var(--font-sans);
-  font-size: var(--fs-base);
-  line-height: 1.4;
+  font-size: var(--text-md);
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+strong {
+  font-weight: 600;
+}
+
+a {
+  color: inherit;
 }
 
 abbr[title] {

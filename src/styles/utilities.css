@@ -6,3 +6,40 @@
 .muted {
   color: var(--fg-muted);
 }
+
+.btn-accent {
+  background: var(--fg);
+  color: var(--fg-inv);
+  border-color: var(--fg);
+
+  &:hover:not(:disabled) {
+    background: var(--fg);
+    border-color: var(--fg);
+    opacity: 0.9;
+  }
+}
+
+.btn-danger {
+  color: var(--accent-rec);
+  border-color: var(--accent-rec);
+
+  &:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--accent-rec) 14%, var(--bg-surface));
+    border-color: var(--accent-rec);
+  }
+}
+
+.btn-icon {
+  width: var(--control-h);
+  padding: 0;
+}
+
+.check-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--control-h);
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+}

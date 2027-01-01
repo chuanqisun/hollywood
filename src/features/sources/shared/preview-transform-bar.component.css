@@ -1,35 +1,38 @@
 .preview-transform-bar {
   position: absolute;
   left: 50%;
-  bottom: var(--sp-3);
+  bottom: var(--sp-2);
   transform: translateX(-50%);
   z-index: 4;
   display: inline-flex;
   align-items: center;
-  gap: var(--sp-2);
+  gap: var(--sp-1);
   padding: 3px;
   background: var(--bg-overlay);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
   opacity: 0;
   pointer-events: none;
   transition: opacity 120ms ease;
 
   button {
-    font-size: var(--fs-sm);
-    padding: var(--sp-1) var(--sp-3);
-    border: 1px solid var(--line-dim);
+    height: 22px;
+    padding: 0 var(--sp-2);
+    font-size: var(--text-xs);
     background: transparent;
-    color: var(--fg-dim);
-    cursor: pointer;
+    color: var(--fg-muted);
+    border-color: var(--border);
 
     &:hover {
-      color: var(--fg-hi);
-      border-color: var(--line-hover);
+      color: var(--fg);
+      border-color: var(--border-strong);
+      background: var(--bg-hover);
     }
 
     &.is-on {
-      background: var(--bg-inv);
+      background: var(--fg);
       color: var(--fg-inv);
-      border-color: var(--bg-inv);
+      border-color: var(--fg);
       font-weight: 600;
     }
   }

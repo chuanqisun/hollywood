@@ -35,7 +35,7 @@ export const NotificationsBar = component((props: NotificationsBarProps) => {
             <strong>Notifications (${items.length})</strong>
             <div class="drawer-actions">
               ${items.length > 0 ? html`<button type="button" @click=${() => props.bus.clear()}>Clear</button>` : nothing}
-              <button type="button" title="Close notifications" @click=${() => open$.next(false)}>×</button>
+              <button type="button" class="btn-icon" title="Close notifications" @click=${() => open$.next(false)}>×</button>
             </div>
           </div>
           ${

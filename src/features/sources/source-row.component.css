@@ -1,21 +1,21 @@
 .source-row {
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--border);
 
   &.is-recording > .row-summary {
-    border-left: 2px solid var(--c-danger);
+    border-left: 2px solid var(--accent-rec);
   }
 
   &.is-ended {
-    opacity: 0.6;
+    opacity: 0.55;
   }
 
   .row-summary {
     display: grid;
     grid-template-columns: auto var(--thumb-w) 1fr auto auto;
     align-items: center;
-    gap: var(--sp-3);
-    padding: var(--sp-2) var(--sp-4);
-    min-height: 60px;
+    gap: var(--sp-2);
+    padding: var(--sp-1) var(--sp-3);
+    min-height: 62px;
   }
 
   .signal-slot {
@@ -25,22 +25,25 @@
     align-items: center;
     justify-content: center;
     overflow: hidden;
+    background: var(--bg-stage);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
     cursor: pointer;
 
     video {
-      width: var(--thumb-w);
-      height: var(--thumb-h);
+      width: 100%;
+      height: 100%;
       object-fit: contain;
     }
 
     canvas {
-      width: var(--thumb-w);
+      width: 100%;
       height: 20px;
     }
   }
 
   .thumb-placeholder {
-    font-size: var(--fs-xs);
+    font-size: var(--text-xs);
   }
 
   .row-trigger {
@@ -48,22 +51,27 @@
     cursor: pointer;
     display: flex;
     flex-direction: column;
-    gap: var(--sp-1);
+    gap: 2px;
     min-width: 0;
-    padding: var(--sp-2) 0;
+    padding: var(--sp-1) 0;
+
+    &:focus-visible {
+      outline: 1px solid var(--fg);
+      outline-offset: 2px;
+      border-radius: var(--radius);
+    }
   }
 
   .row-title {
     display: flex;
     align-items: baseline;
-    gap: var(--sp-2);
+    gap: var(--sp-1);
     min-width: 0;
 
     strong {
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
-      font-weight: 600;
     }
   }
 
@@ -73,30 +81,30 @@
   }
 
   .kind-tag {
-    font-size: var(--fs-xs);
+    font-size: var(--text-xs);
     flex-shrink: 0;
   }
 
   .row-meta {
-    font-size: var(--fs-sm);
+    font-size: var(--text-sm);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
   .live-bytes {
-    font-size: var(--fs-sm);
+    font-size: var(--text-sm);
     white-space: nowrap;
   }
 
   .row-actions {
     display: inline-flex;
     align-items: center;
-    gap: var(--sp-2);
+    gap: var(--sp-1);
   }
 
   .error-text {
-    color: var(--c-danger);
-    font-size: var(--fs-sm);
+    color: var(--accent-rec);
+    font-size: var(--text-sm);
   }
 }

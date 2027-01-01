@@ -6,10 +6,10 @@
   }
 
   .empty-state {
-    padding: var(--sp-4);
+    padding: var(--sp-4) var(--sp-3);
 
     p {
-      margin: 0 0 var(--sp-2);
+      margin: 0 0 var(--sp-1);
     }
   }
 }
