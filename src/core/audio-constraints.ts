@@ -9,6 +9,19 @@ export const DEFAULT_MIC_DSP: MicDspSettings = {
   sampleRate: "auto",
 };
 
+/**
+ * Clean stereo preset with all voice DSP disabled — ideal for Linux PipeWire/PulseAudio
+ * virtual loopback devices (or line-in / music capture) routed through `+ Mic`.
+ */
+export const RAW_LOOPBACK_MIC_DSP: MicDspSettings = {
+  echoCancellation: "false",
+  noiseSuppression: false,
+  autoGainControl: false,
+  voiceIsolation: false,
+  channelCount: 2,
+  sampleRate: 48000,
+};
+
 export const DEFAULT_SYSTEM_AUDIO_OPTIONS: SystemAudioOptionsInput = {
   systemAudio: "include",
   windowAudio: "window",

@@ -7,7 +7,7 @@ import { probeEnvironmentCapabilities } from "./core/capabilities";
 import { createParallelRecorder } from "./core/parallel-recorder";
 import { DEFAULT_SCREEN_CAPTURE_OPTIONS } from "./core/screen-options";
 import { createRecorderStore, pickNextUnopenedDeviceId } from "./core/store";
-import type { AudioSourceState, CameraSourceState, CapturedPhoto, ScreenAudioMode, ScreenSourceState, VideoContentHint } from "./core/types";
+import type { AudioSourceState, CameraSourceState, CapturedPhoto, ScreenSourceState, VideoContentHint } from "./core/types";
 import { OutputsPanel } from "./components/outputs-panel.component";
 import { SourceRow } from "./components/source-row.component";
 import { TopBar } from "./components/top-bar.component";
@@ -23,7 +23,6 @@ import {
   openCameraSource,
   openMicSource,
   openScreenSource,
-  openSystemAudioSource,
   recaptureScreenSource,
   recaptureSystemAudioSource,
   resetCameraHardwareControls,
@@ -102,12 +101,16 @@ const AppComponent = component(() => {
 
   const handleAddScreen = async (): Promise<void> => {
     try {
-      const entry = await openScreenSource({
+      const { screenEntry, audioEntry } = await openScreenSource({
         captureOptions: DEFAULT_SCREEN_CAPTURE_OPTIONS,
+        audioEngine,
         defaults: store.recordingDefaults,
         onTrackEnded: handleTrackEnded,
       });
-      store.addSource(entry);
+      store.addSource(screenEntry);
+      if (audioEntry) {
+        store.addSource(audioEntry);
+      }
       store.setBanner(null);
     } catch (err) {
       if (!isAbortError(err)) {
@@ -132,23 +135,6 @@ const AppComponent = component(() => {
       void refreshDevices(false);
     } catch (err) {
       store.setBanner({ kind: "error", text: `Microphone error: ${formatErr(err)}` });
-    }
-  };
-
-  const handleAddSystemAudio = async (): Promise<void> => {
-    try {
-      const entry = await openSystemAudioSource({
-        captureOptions: DEFAULT_SYSTEM_AUDIO_OPTIONS,
-        audioEngine,
-        defaults: store.recordingDefaults,
-        onTrackEnded: handleTrackEnded,
-      });
-      store.addSource(entry);
-      store.setBanner(null);
-    } catch (err) {
-      if (!isAbortError(err)) {
-        store.setBanner({ kind: "error", text: `System audio error: ${formatErr(err)}` });
-      }
     }
   };
 
@@ -357,7 +343,7 @@ const AppComponent = component(() => {
       entries.length === 0
         ? html`
             <div class="empty-state">
-              <p>No active sources. Add one or more cameras, screens, microphones, or system audio outputs above.</p>
+              <p>No active sources. Add one or more cameras, screens (with optional tab/system audio), or microphones above.</p>
               <p class="muted">All armed sources record in parallel as separate files for post-processing. Click any row header to expand and tweak.</p>
             </div>
           `
@@ -418,12 +404,20 @@ const AppComponent = component(() => {
                       })),
                     onRecaptureScreen: () => {
                       const cur = entry.state$.value as ScreenSourceState;
-                      void recaptureScreenSource(entry, cur.captureOptions, handleTrackEnded).catch((err) => {
-                        if (!isAbortError(err)) store.setBanner({ kind: "error", text: `Screen re-pick failed: ${formatErr(err)}` });
-                      });
+                      void recaptureScreenSource(entry, {
+                        captureOptions: cur.captureOptions,
+                        audioEngine,
+                        defaults: store.recordingDefaults,
+                        onTrackEnded: handleTrackEnded,
+                      })
+                        .then(({ newAudioEntry }) => {
+                          if (newAudioEntry) store.addSource(newAudioEntry);
+                        })
+                        .catch((err) => {
+                          if (!isAbortError(err)) store.setBanner({ kind: "error", text: `Screen re-pick failed: ${formatErr(err)}` });
+                        });
                     },
                     onUpdateScreenRecording: (patch) => store.updateSourceState<ScreenSourceState>(entry.id, (s) => ({ ...s, ...patch })),
-                    onSetScreenAudioMode: (audioMode: ScreenAudioMode) => store.updateSourceState<ScreenSourceState>(entry.id, (s) => ({ ...s, audioMode })),
                     onSetScreenContentHint: (hint: VideoContentHint) => applyScreenContentHint(entry, hint),
                     onScreenZoom: (action) => {
                       void handleScreenZoom(entry.id, action);
@@ -511,9 +505,6 @@ const AppComponent = component(() => {
         },
         onAddMic: () => {
           void handleAddMic();
-        },
-        onAddSystemAudio: () => {
-          void handleAddSystemAudio();
         },
         onRecordToggle: () => {
           void handleRecordToggle();

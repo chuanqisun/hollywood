@@ -12,7 +12,6 @@ import type {
   DeviceOption,
   MicDspSettings,
   PhotoSettingsInput,
-  ScreenAudioMode,
   ScreenCaptureOptionsInput,
   ScreenSourceState,
   SourceEntry,
@@ -57,12 +56,7 @@ export interface SourceRowProps {
   readonly onSnapPhoto: (videoEl: HTMLVideoElement | null) => void;
   readonly onUpdateScreenCaptureOptions: (patch: Partial<ScreenCaptureOptionsInput>) => void;
   readonly onRecaptureScreen: () => void;
-  readonly onUpdateScreenRecording: (
-    patch: Partial<
-      Pick<ScreenSourceState, "videoMimeType" | "videoBitsPerSecond" | "audioEngine" | "audioMimeType" | "audioBitsPerSecond" | "pausePreviewOnRec">
-    >,
-  ) => void;
-  readonly onSetScreenAudioMode: (mode: ScreenAudioMode) => void;
+  readonly onUpdateScreenRecording: (patch: Partial<Pick<ScreenSourceState, "videoMimeType" | "videoBitsPerSecond" | "pausePreviewOnRec">>) => void;
   readonly onSetScreenContentHint: (hint: VideoContentHint) => void;
   readonly onScreenZoom: (action: "in" | "out" | "reset") => void;
   readonly onSwitchMicDevice: (deviceId: string) => void;
@@ -229,7 +223,6 @@ export const SourceRow = component((props: SourceRowProps) => {
         return ScreenPanel({
           entry: props.entry,
           videoMimeTypes: props.videoMimeTypes,
-          audioMimeTypes: props.audioMimeTypes,
           isRecordingOrPaused$: props.isRecordingOrPaused$,
           onRename: props.onRename,
           onUpdateCaptureOptions: props.onUpdateScreenCaptureOptions,
@@ -237,7 +230,6 @@ export const SourceRow = component((props: SourceRowProps) => {
           onUpdateRecordingSettings: props.onUpdateScreenRecording,
           onSetTransform: props.onSetTransform,
           onSetTransformMode: props.onSetTransformMode,
-          onSetAudioMode: props.onSetScreenAudioMode,
           onSetContentHint: props.onSetScreenContentHint,
           onZoom: props.onScreenZoom,
           onSnapFrame: props.onSnapPhoto,

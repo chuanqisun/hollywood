@@ -6,7 +6,6 @@ export type AudioSourceKind = "mic" | "system-audio";
 
 export type RotationDegrees = 0 | 90 | 180 | 270;
 export type TransformRecordMode = "raw" | "baked";
-export type ScreenAudioMode = "split" | "muxed" | "video-only";
 export type VideoContentHint = "" | "detail" | "text" | "motion";
 export type AudioRecordEngine = "wav-16" | "wav-32f" | "media-recorder";
 export type EchoCancellationMode = "false" | "true" | "remote-only" | "all";
@@ -160,11 +159,6 @@ export interface ScreenSourceState extends SourceBaseState {
   readonly captureOptions: ScreenCaptureOptionsInput;
   readonly videoMimeType: string;
   readonly videoBitsPerSecond: number;
-  readonly hasAudioTrack: boolean;
-  readonly audioMode: ScreenAudioMode;
-  readonly audioEngine: AudioRecordEngine;
-  readonly audioMimeType: string;
-  readonly audioBitsPerSecond: number;
   readonly contentHint: VideoContentHint;
   readonly transform: VideoTransform;
   readonly transformMode: TransformRecordMode;
@@ -209,7 +203,6 @@ export interface SourceEntry {
   readonly kind: SourceKind;
   readonly state$: BehaviorSubject<SourceState>;
   readonly stream$: BehaviorSubject<MediaStream>;
-  originalStream?: MediaStream;
   controller?: CaptureControllerLike | null;
 }
 

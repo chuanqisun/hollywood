@@ -1,5 +1,5 @@
 import { BehaviorSubject } from "rxjs";
-import { DEFAULT_MIC_DSP, buildMicConstraintFallbacks, buildSystemAudioDisplayOptions } from "../core/audio-constraints";
+import { DEFAULT_MIC_DSP, DEFAULT_SYSTEM_AUDIO_OPTIONS, buildMicConstraintFallbacks, buildSystemAudioDisplayOptions } from "../core/audio-constraints";
 import {
   buildCameraControlConstraint,
   buildCameraDimensionConstraints,
@@ -10,6 +10,7 @@ import {
   parsePhotoCapabilities,
   type CameraControlKey,
 } from "../core/camera-constraints";
+import { splitDisplayStreamTracks } from "../core/display-split";
 import { applyControllerFocusBehavior, buildScreenDisplayMediaOptions } from "../core/screen-options";
 import { IDENTITY_TRANSFORM } from "../core/transform";
 import type {
@@ -243,27 +244,32 @@ export async function applyCameraDimensions(
 
 export async function openScreenSource(options: {
   readonly captureOptions: ScreenCaptureOptionsInput;
+  readonly audioEngine: AudioEngine;
   readonly defaults: RecordingDefaults;
   readonly onTrackEnded?: (sourceId: string) => void;
-}): Promise<SourceEntry> {
-  const { stream, controller } = await acquireScreenStream(options.captureOptions);
-  const videoTrack = stream.getVideoTracks()[0];
-  if (!videoTrack) {
-    stopStreamTracks(stream);
-    throw new Error("Display capture returned no video track.");
+}): Promise<{ readonly screenEntry: SourceEntry; readonly audioEntry: SourceEntry | null }> {
+  const { stream: rawStream, controller } = await acquireScreenStream(options.captureOptions);
+  const rawVideoTrack = rawStream.getVideoTracks()[0];
+  const rawSettings = rawVideoTrack ? readTrackSettings(rawVideoTrack) : null;
+  const displaySurface = typeof rawSettings?.displaySurface === "string" ? rawSettings.displaySurface : "surface";
+
+  let split;
+  try {
+    split = splitDisplayStreamTracks(rawStream, displaySurface);
+  } catch (err) {
+    stopStreamTracks(rawStream);
+    throw err;
   }
 
-  const id = nextId("screen");
-  const rawCapabilities = readTrackCapabilities(videoTrack);
-  const rawSettings = readTrackSettings(videoTrack);
-  const hasAudioTrack = stream.getAudioTracks().length > 0;
-  const displaySurface = typeof rawSettings?.displaySurface === "string" ? rawSettings.displaySurface : "surface";
+  const videoOnlyStream = new MediaStream([split.videoTrack]);
+  const screenId = nextId("screen");
+  const rawCapabilities = readTrackCapabilities(split.videoTrack);
   const canControlZoom = Boolean(controller && typeof controller.increaseZoomLevel === "function" && displaySurface === "browser");
 
-  const state: ScreenSourceState = {
-    id,
+  const screenState: ScreenSourceState = {
+    id: screenId,
     kind: "screen",
-    label: videoTrack.label || `Screen (${displaySurface})`,
+    label: split.screenLabel,
     armed: true,
     ended: false,
     recordingBytes: 0,
@@ -279,11 +285,6 @@ export async function openScreenSource(options: {
     captureOptions: options.captureOptions,
     videoMimeType: options.defaults.videoMimeType,
     videoBitsPerSecond: options.defaults.videoBitsPerSecond,
-    hasAudioTrack,
-    audioMode: hasAudioTrack ? "split" : "video-only",
-    audioEngine: options.defaults.audioEngine,
-    audioMimeType: options.defaults.audioMimeType,
-    audioBitsPerSecond: options.defaults.audioBitsPerSecond,
     contentHint: "",
     transform: IDENTITY_TRANSFORM,
     transformMode: "raw",
@@ -291,59 +292,102 @@ export async function openScreenSource(options: {
     canControlZoom,
   };
 
-  const state$ = new BehaviorSubject<SourceState>(state);
-  const stream$ = new BehaviorSubject<MediaStream>(stream);
-  bindScreenListeners(videoTrack, controller, stream$, state$, id, options.onTrackEnded);
+  const screenState$ = new BehaviorSubject<SourceState>(screenState);
+  const screenStream$ = new BehaviorSubject<MediaStream>(videoOnlyStream);
+  bindScreenListeners(split.videoTrack, controller, screenStream$, screenState$, screenId, options.onTrackEnded);
+  const screenEntry: SourceEntry = { id: screenId, kind: "screen", state$: screenState$, stream$: screenStream$, controller };
 
-  return { id, kind: "screen", state$, stream$, controller };
+  let audioEntry: SourceEntry | null = null;
+  if (split.audioTrack && split.audioLabel) {
+    audioEntry = createDisplayAudioEntry({
+      audioTrack: split.audioTrack,
+      label: split.audioLabel,
+      captureOptions: {
+        systemAudio: options.captureOptions.systemAudio,
+        windowAudio: options.captureOptions.windowAudio,
+        suppressLocalAudioPlayback: options.captureOptions.suppressLocalAudioPlayback,
+        restrictOwnAudio: options.captureOptions.restrictOwnAudio,
+      },
+      audioEngine: options.audioEngine,
+      defaults: options.defaults,
+      onTrackEnded: options.onTrackEnded,
+    });
+  }
+
+  return { screenEntry, audioEntry };
 }
 
 export async function recaptureScreenSource(
   entry: SourceEntry,
-  nextOptions: ScreenCaptureOptionsInput,
-  onTrackEnded?: (sourceId: string) => void,
-): Promise<void> {
+  options: {
+    readonly captureOptions: ScreenCaptureOptionsInput;
+    readonly audioEngine: AudioEngine;
+    readonly defaults: RecordingDefaults;
+    readonly onTrackEnded?: (sourceId: string) => void;
+  },
+): Promise<{ readonly newAudioEntry: SourceEntry | null }> {
   const prev = entry.state$.value;
-  if (prev.kind !== "screen") return;
+  if (prev.kind !== "screen") return { newAudioEntry: null };
 
-  const { stream: newStream, controller: newController } = await acquireScreenStream(nextOptions);
-  const videoTrack = newStream.getVideoTracks()[0];
-  if (!videoTrack) {
-    stopStreamTracks(newStream);
-    throw new Error("Display capture returned no video track.");
+  const { stream: rawStream, controller: newController } = await acquireScreenStream(options.captureOptions);
+  const rawVideoTrack = rawStream.getVideoTracks()[0];
+  const rawSettings = rawVideoTrack ? readTrackSettings(rawVideoTrack) : null;
+  const displaySurface = typeof rawSettings?.displaySurface === "string" ? rawSettings.displaySurface : "surface";
+
+  let split;
+  try {
+    split = splitDisplayStreamTracks(rawStream, displaySurface);
+  } catch (err) {
+    stopStreamTracks(rawStream);
+    throw err;
   }
 
+  const newVideoStream = new MediaStream([split.videoTrack]);
   const oldStream = entry.stream$.value;
   entry.controller = newController;
-  entry.stream$.next(newStream);
+  entry.stream$.next(newVideoStream);
   stopStreamTracks(oldStream);
 
-  const rawCapabilities = readTrackCapabilities(videoTrack);
-  const rawSettings = readTrackSettings(videoTrack);
-  const hasAudioTrack = newStream.getAudioTracks().length > 0;
-  const displaySurface = typeof rawSettings?.displaySurface === "string" ? rawSettings.displaySurface : "surface";
+  const rawCapabilities = readTrackCapabilities(split.videoTrack);
   const canControlZoom = Boolean(newController && typeof newController.increaseZoomLevel === "function" && displaySurface === "browser");
 
-  bindScreenListeners(videoTrack, newController, entry.stream$, entry.state$, entry.id, onTrackEnded);
+  bindScreenListeners(split.videoTrack, newController, entry.stream$, entry.state$, entry.id, options.onTrackEnded);
 
   entry.state$.next({
     ...prev,
-    label: videoTrack.label || prev.label,
+    label: split.screenLabel,
     ended: false,
     error: null,
-    captureOptions: nextOptions,
+    captureOptions: options.captureOptions,
     displaySurface,
     width: typeof rawSettings?.width === "number" ? rawSettings.width : 0,
     height: typeof rawSettings?.height === "number" ? rawSettings.height : 0,
     frameRate: typeof rawSettings?.frameRate === "number" ? Math.round(rawSettings.frameRate) : 0,
     droppedFrames: 0,
-    hasAudioTrack,
-    audioMode: hasAudioTrack ? (prev.audioMode === "video-only" ? "split" : prev.audioMode) : "video-only",
     zoomLevel: typeof newController?.zoomLevel === "number" ? newController.zoomLevel : null,
     canControlZoom,
     rawCapabilities,
     rawSettings,
   });
+
+  let newAudioEntry: SourceEntry | null = null;
+  if (split.audioTrack && split.audioLabel) {
+    newAudioEntry = createDisplayAudioEntry({
+      audioTrack: split.audioTrack,
+      label: split.audioLabel,
+      captureOptions: {
+        systemAudio: options.captureOptions.systemAudio,
+        windowAudio: options.captureOptions.windowAudio,
+        suppressLocalAudioPlayback: options.captureOptions.suppressLocalAudioPlayback,
+        restrictOwnAudio: options.captureOptions.restrictOwnAudio,
+      },
+      audioEngine: options.audioEngine,
+      defaults: options.defaults,
+      onTrackEnded: options.onTrackEnded,
+    });
+  }
+
+  return { newAudioEntry };
 }
 
 export async function openMicSource(options: {
@@ -444,61 +488,6 @@ export async function switchMicDevice(
   }
 }
 
-export async function openSystemAudioSource(options: {
-  readonly captureOptions: SystemAudioOptionsInput;
-  readonly audioEngine: AudioEngine;
-  readonly defaults: RecordingDefaults;
-  readonly onTrackEnded?: (sourceId: string) => void;
-}): Promise<SourceEntry> {
-  const { audioOnlyStream, originalStream, audioTrack } = await acquireSystemAudioStream(options.captureOptions);
-
-  const id = nextId("sys");
-  options.audioEngine.attachBranch(id, audioOnlyStream, 1, false);
-  const rawCapabilities = readTrackCapabilities(audioTrack);
-  const rawSettings = readTrackSettings(audioTrack);
-
-  const state: AudioSourceState = {
-    id,
-    kind: "system-audio",
-    label: audioTrack.label || "System / App Audio",
-    armed: true,
-    ended: false,
-    recordingBytes: 0,
-    error: null,
-    rawCapabilities,
-    rawSettings,
-    deviceId: "",
-    sampleRate: typeof rawSettings?.sampleRate === "number" ? rawSettings.sampleRate : options.audioEngine.getContext().sampleRate,
-    channelCount: typeof rawSettings?.channelCount === "number" ? rawSettings.channelCount : 2,
-    muted: false,
-    gain: 1,
-    recordProcessedGain: false,
-    monitorEnabled: false,
-    monitorSinkId: "",
-    audioEngine: options.defaults.audioEngine,
-    audioMimeType: options.defaults.audioMimeType,
-    audioBitsPerSecond: options.defaults.audioBitsPerSecond,
-    dsp: {
-      echoCancellation: "false",
-      noiseSuppression: false,
-      autoGainControl: false,
-      voiceIsolation: false,
-      channelCount: "auto",
-      sampleRate: "auto",
-    },
-    systemAudioOptions: options.captureOptions,
-    clipCount: 0,
-    peakDb: -96,
-    rmsDb: -96,
-  };
-
-  const state$ = new BehaviorSubject<SourceState>(state);
-  const stream$ = new BehaviorSubject<MediaStream>(audioOnlyStream);
-  bindSystemAudioEnded(audioTrack, originalStream, stream$, state$, id, options.onTrackEnded);
-
-  return { id, kind: "system-audio", state$, stream$, originalStream };
-}
-
 export async function recaptureSystemAudioSource(
   entry: SourceEntry,
   nextOptions: SystemAudioOptionsInput,
@@ -508,11 +497,9 @@ export async function recaptureSystemAudioSource(
   const prev = entry.state$.value;
   if (prev.kind !== "system-audio") return;
 
-  const { audioOnlyStream, originalStream, audioTrack } = await acquireSystemAudioStream(nextOptions);
+  const { audioOnlyStream, audioTrack } = await acquireSystemAudioStream(nextOptions);
   const oldStream = entry.stream$.value;
-  const oldOriginal = entry.originalStream;
 
-  entry.originalStream = originalStream;
   entry.stream$.next(audioOnlyStream);
   const branch = audioEngine.attachBranch(entry.id, audioOnlyStream, prev.gain, prev.muted);
   if (prev.monitorEnabled) {
@@ -520,11 +507,10 @@ export async function recaptureSystemAudioSource(
   }
 
   stopStreamTracks(oldStream);
-  if (oldOriginal) stopStreamTracks(oldOriginal);
 
   const rawCapabilities = readTrackCapabilities(audioTrack);
   const rawSettings = readTrackSettings(audioTrack);
-  bindSystemAudioEnded(audioTrack, originalStream, entry.stream$, entry.state$, entry.id, onTrackEnded);
+  bindAudioTrackEnded(audioTrack, entry.stream$, entry.state$, entry.id, onTrackEnded);
 
   entry.state$.next({
     ...prev,
@@ -630,9 +616,62 @@ export async function applyMicDspSettings(entry: SourceEntry, nextDsp: MicDspSet
 export function stopSourceEntry(entry: SourceEntry, audioEngine: AudioEngine): void {
   audioEngine.detachBranch(entry.id);
   stopStreamTracks(entry.stream$.value);
-  if (entry.originalStream) {
-    stopStreamTracks(entry.originalStream);
-  }
+}
+
+function createDisplayAudioEntry(options: {
+  readonly audioTrack: MediaStreamTrack;
+  readonly label: string;
+  readonly captureOptions: SystemAudioOptionsInput;
+  readonly audioEngine: AudioEngine;
+  readonly defaults: RecordingDefaults;
+  readonly onTrackEnded?: (sourceId: string) => void;
+}): SourceEntry {
+  const id = nextId("audio");
+  const audioOnlyStream = new MediaStream([options.audioTrack]);
+  options.audioEngine.attachBranch(id, audioOnlyStream, 1, false);
+  const rawCapabilities = readTrackCapabilities(options.audioTrack);
+  const rawSettings = readTrackSettings(options.audioTrack);
+
+  const state: AudioSourceState = {
+    id,
+    kind: "system-audio",
+    label: options.label,
+    armed: true,
+    ended: false,
+    recordingBytes: 0,
+    error: null,
+    rawCapabilities,
+    rawSettings,
+    deviceId: "",
+    sampleRate: typeof rawSettings?.sampleRate === "number" ? rawSettings.sampleRate : options.audioEngine.getContext().sampleRate,
+    channelCount: typeof rawSettings?.channelCount === "number" ? rawSettings.channelCount : 2,
+    muted: false,
+    gain: 1,
+    recordProcessedGain: false,
+    monitorEnabled: false,
+    monitorSinkId: "",
+    audioEngine: options.defaults.audioEngine,
+    audioMimeType: options.defaults.audioMimeType,
+    audioBitsPerSecond: options.defaults.audioBitsPerSecond,
+    dsp: {
+      echoCancellation: "false",
+      noiseSuppression: false,
+      autoGainControl: false,
+      voiceIsolation: false,
+      channelCount: "auto",
+      sampleRate: "auto",
+    },
+    systemAudioOptions: options.captureOptions ?? DEFAULT_SYSTEM_AUDIO_OPTIONS,
+    clipCount: 0,
+    peakDb: -96,
+    rmsDb: -96,
+  };
+
+  const state$ = new BehaviorSubject<SourceState>(state);
+  const stream$ = new BehaviorSubject<MediaStream>(audioOnlyStream);
+  bindAudioTrackEnded(options.audioTrack, stream$, state$, id, options.onTrackEnded);
+
+  return { id, kind: "system-audio", state$, stream$ };
 }
 
 async function acquireCameraStream(options: {
@@ -683,18 +722,19 @@ async function acquireMicStream(dsp: MicDspSettings, deviceId?: string): Promise
   throw lastError instanceof Error ? lastError : new Error("Failed to open microphone.");
 }
 
-async function acquireSystemAudioStream(
-  captureOptions: SystemAudioOptionsInput,
-): Promise<{ audioOnlyStream: MediaStream; originalStream: MediaStream; audioTrack: MediaStreamTrack }> {
+async function acquireSystemAudioStream(captureOptions: SystemAudioOptionsInput): Promise<{ audioOnlyStream: MediaStream; audioTrack: MediaStreamTrack }> {
   const displayOptions = buildSystemAudioDisplayOptions(captureOptions);
-  const originalStream = await navigator.mediaDevices.getDisplayMedia(displayOptions as DisplayMediaStreamOptions);
-  const audioTracks = originalStream.getAudioTracks();
+  const rawStream = await navigator.mediaDevices.getDisplayMedia(displayOptions as DisplayMediaStreamOptions);
+  const audioTracks = rawStream.getAudioTracks();
   if (audioTracks.length === 0) {
-    stopStreamTracks(originalStream);
-    throw new Error('No audio track shared. Enable "Share system audio" or "Share tab audio" in the browser picker.');
+    stopStreamTracks(rawStream);
+    throw new Error('No audio track shared. Enable "Share tab audio" or "Share system audio" in the browser picker.');
   }
-  const audioOnlyStream = new MediaStream(audioTracks);
-  return { audioOnlyStream, originalStream, audioTrack: audioTracks[0] };
+  for (const videoTrack of rawStream.getVideoTracks()) {
+    videoTrack.stop();
+  }
+  const audioOnlyStream = new MediaStream([audioTracks[0]]);
+  return { audioOnlyStream, audioTrack: audioTracks[0] };
 }
 
 function bindCameraTrackEnded(
@@ -751,26 +791,6 @@ function bindAudioTrackEnded(
     state$.next({ ...prev, ended: true });
     onTrackEnded?.(id);
   });
-}
-
-function bindSystemAudioEnded(
-  audioTrack: MediaStreamTrack,
-  originalStream: MediaStream,
-  stream$: BehaviorSubject<MediaStream>,
-  state$: BehaviorSubject<SourceState>,
-  id: string,
-  onTrackEnded?: (sourceId: string) => void,
-): void {
-  const owningStream = stream$.value;
-  const handleEnded = () => {
-    if (stream$.value !== owningStream) return;
-    const prev = state$.value;
-    if (prev.ended) return;
-    state$.next({ ...prev, ended: true });
-    onTrackEnded?.(id);
-  };
-  audioTrack.addEventListener("ended", handleEnded);
-  originalStream.getVideoTracks()[0]?.addEventListener("ended", handleEnded);
 }
 
 function stopStreamTracks(stream: MediaStream): void {

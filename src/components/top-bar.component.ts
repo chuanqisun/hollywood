@@ -16,7 +16,6 @@ export interface TopBarProps {
   readonly onAddCamera: () => void;
   readonly onAddScreen: () => void;
   readonly onAddMic: () => void;
-  readonly onAddSystemAudio: () => void;
   readonly onRecordToggle: () => void;
   readonly onPauseToggle: () => void;
   readonly onSnapAll: () => void;
@@ -93,9 +92,15 @@ export const TopBar = component((props: TopBarProps) => {
         <div class="bar-group">
           <strong>Recorder</strong>
           <button type="button" @click=${props.onAddCamera}>+ Camera</button>
-          <button type="button" ?disabled=${!props.capabilities.getDisplayMedia} @click=${props.onAddScreen}>+ Screen</button>
+          <button
+            type="button"
+            title="Share a screen, window, or tab. If you include audio, both Screen and Audio are added as separate items."
+            ?disabled=${!props.capabilities.getDisplayMedia}
+            @click=${props.onAddScreen}
+          >
+            + Screen
+          </button>
           <button type="button" @click=${props.onAddMic}>+ Mic</button>
-          <button type="button" ?disabled=${!props.capabilities.getDisplayMedia} @click=${props.onAddSystemAudio}>+ System Audio</button>
         </div>
 
         <div class="bar-group">

@@ -141,62 +141,24 @@ export function planParallelStemJobs(
     }
 
     if (state.kind === "screen") {
-      const hasAudio = state.hasAudioTrack && entry.stream$.value.getAudioTracks().length > 0;
+      const videoMime = stripAudioCodecFromMime(state.videoMimeType, isMimeSupported);
       const ffmpegFilter = state.transformMode === "raw" ? buildFfmpegFilter(state.transform) : null;
-
-      if (hasAudio && state.audioMode === "muxed") {
-        const mime = state.videoMimeType || "video/webm";
-        jobs.push({
-          id: `${sessionId}-${state.id}-muxed`,
-          sourceId: state.id,
-          sourceKind: "screen",
-          sourceLabel: state.label,
-          trackKind: "muxed",
-          engine: "media-recorder",
-          filename: uniqueFilename(state.label, "muxed", mime),
-          mimeType: mime,
-          bitsPerSecond: state.videoBitsPerSecond,
-          transform: state.transform,
-          transformMode: state.transformMode,
-          ffmpegFilter,
-          width: state.width || undefined,
-          height: state.height || undefined,
-        });
-      } else {
-        const videoMime = stripAudioCodecFromMime(state.videoMimeType, isMimeSupported);
-        jobs.push({
-          id: `${sessionId}-${state.id}-video`,
-          sourceId: state.id,
-          sourceKind: "screen",
-          sourceLabel: state.label,
-          trackKind: "video",
-          engine: "media-recorder",
-          filename: uniqueFilename(state.label, "video", videoMime, hasAudio && state.audioMode === "split" ? "video" : undefined),
-          mimeType: videoMime || "video/webm",
-          bitsPerSecond: state.videoBitsPerSecond,
-          transform: state.transform,
-          transformMode: state.transformMode,
-          ffmpegFilter,
-          width: state.width || undefined,
-          height: state.height || undefined,
-        });
-
-        if (hasAudio && state.audioMode === "split") {
-          const audioEngine: AudioRecordEngine = state.audioEngine;
-          const audioMime = audioEngine === "media-recorder" ? state.audioMimeType || "audio/webm" : "audio/wav";
-          jobs.push({
-            id: `${sessionId}-${state.id}-audio`,
-            sourceId: state.id,
-            sourceKind: "screen",
-            sourceLabel: state.label,
-            trackKind: "audio",
-            engine: audioEngine,
-            filename: uniqueFilename(state.label, "audio", audioMime, "audio"),
-            mimeType: audioMime,
-            bitsPerSecond: state.audioBitsPerSecond,
-          });
-        }
-      }
+      jobs.push({
+        id: `${sessionId}-${state.id}-video`,
+        sourceId: state.id,
+        sourceKind: "screen",
+        sourceLabel: state.label,
+        trackKind: "video",
+        engine: "media-recorder",
+        filename: uniqueFilename(state.label, "video", videoMime),
+        mimeType: videoMime || "video/webm",
+        bitsPerSecond: state.videoBitsPerSecond,
+        transform: state.transform,
+        transformMode: state.transformMode,
+        ffmpegFilter,
+        width: state.width || undefined,
+        height: state.height || undefined,
+      });
       continue;
     }
 

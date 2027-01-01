@@ -57,7 +57,7 @@ function makeCamera(id: string, label: string, overrides?: Partial<CameraSourceS
   return { id, kind: "camera", state$: new BehaviorSubject<SourceState>(state), stream$: new BehaviorSubject(makeFakeStream({ videoTracks: 1 })) };
 }
 
-function makeScreen(id: string, label: string, overrides?: Partial<ScreenSourceState>, audioTracks = 1): SourceEntry {
+function makeScreen(id: string, label: string, overrides?: Partial<ScreenSourceState>): SourceEntry {
   const state: ScreenSourceState = {
     id,
     kind: "screen",
@@ -77,11 +77,6 @@ function makeScreen(id: string, label: string, overrides?: Partial<ScreenSourceS
     captureOptions: DEFAULT_SCREEN_CAPTURE_OPTIONS,
     videoMimeType: "video/webm;codecs=vp9,opus",
     videoBitsPerSecond: 8_000_000,
-    hasAudioTrack: audioTracks > 0,
-    audioMode: "split",
-    audioEngine: "wav-16",
-    audioMimeType: "audio/webm;codecs=opus",
-    audioBitsPerSecond: 192_000,
     contentHint: "text",
     transform: IDENTITY_TRANSFORM,
     transformMode: "raw",
@@ -93,7 +88,7 @@ function makeScreen(id: string, label: string, overrides?: Partial<ScreenSourceS
     id,
     kind: "screen",
     state$: new BehaviorSubject<SourceState>(state),
-    stream$: new BehaviorSubject(makeFakeStream({ videoTracks: 1, audioTracks })),
+    stream$: new BehaviorSubject(makeFakeStream({ videoTracks: 1 })),
   };
 }
 
@@ -146,7 +141,8 @@ describe("planParallelStemJobs", () => {
       videoMimeType: "video/mp4;codecs=avc1.640028,mp4a.40.2",
       videoBitsPerSecond: 8_000_000,
     });
-    const screenSplit = makeScreen("s1", "IDE Window", { audioMode: "split", audioEngine: "wav-32f" }, 1);
+    const screen = makeScreen("s1", "IDE Window");
+    const tabAudio = makeMic("a1", "IDE Window (Audio)", true, { kind: "system-audio", audioEngine: "wav-32f" });
     const micDisarmed = makeMic("m1", "Disarmed Mic", false);
     const micOpus = makeMic("m2", "Desk Mic", true, {
       audioEngine: "media-recorder",
@@ -154,13 +150,13 @@ describe("planParallelStemJobs", () => {
       audioBitsPerSecond: 256_000,
     });
 
-    const jobs = planParallelStemJobs([cam1, cam2, screenSplit, micDisarmed, micOpus], "20270101-120000", () => true);
+    const jobs = planParallelStemJobs([cam1, cam2, screen, tabAudio, micDisarmed, micOpus], "20270101-120000", () => true);
 
     expect(jobs).toHaveLength(5);
     expect(jobs.map((j) => j.filename)).toEqual([
       "20270101-120000_face-cam.webm",
       "20270101-120000_face-cam.mp4",
-      "20270101-120000_ide-window-video.webm",
+      "20270101-120000_ide-window.webm",
       "20270101-120000_ide-window-audio.wav",
       "20270101-120000_desk-mic.webm",
     ]);
@@ -169,21 +165,19 @@ describe("planParallelStemJobs", () => {
     expect(jobs[0].ffmpegFilter).toBe("hflip,transpose=1");
     expect(jobs[1].bitsPerSecond).toBe(8_000_000);
     expect(jobs[1].mimeType).toBe("video/mp4;codecs=avc1.640028");
+    expect(jobs[2].trackKind).toBe("video");
+    expect(jobs[2].mimeType).toBe("video/webm;codecs=vp9");
     expect(jobs[3].engine).toBe("wav-32f");
     expect(jobs[4].engine).toBe("media-recorder");
     expect(jobs[4].bitsPerSecond).toBe(256_000);
   });
 
-  it("plans muxed or video-only screen stems according to audioMode", () => {
-    const muxed = makeScreen("s1", "Tab", { audioMode: "muxed" }, 1);
-    const videoOnly = makeScreen("s2", "Monitor", { audioMode: "video-only" }, 1);
-
-    const jobs = planParallelStemJobs([muxed, videoOnly], "sess", () => true);
-    expect(jobs).toHaveLength(2);
-    expect(jobs[0].trackKind).toBe("muxed");
-    expect(jobs[0].mimeType).toBe("video/webm;codecs=vp9,opus");
-    expect(jobs[1].trackKind).toBe("video");
-    expect(jobs[1].mimeType).toBe("video/webm;codecs=vp9");
+  it("supports audio-only recording after user removes the screen item", () => {
+    const tabAudioOnly = makeMic("a1", "YouTube (Audio)", true, { kind: "system-audio", audioEngine: "wav-16" });
+    const jobs = planParallelStemJobs([tabAudioOnly], "sess", () => true);
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0].trackKind).toBe("audio");
+    expect(jobs[0].filename).toBe("sess_youtube-audio.wav");
   });
 });
 
@@ -240,10 +234,11 @@ describe("createParallelRecorder", () => {
     });
 
     const cam = makeCamera("c1", "Cam A");
-    const screen = makeScreen("s1", "Browser", { audioMode: "split" }, 1);
+    const screen = makeScreen("s1", "Browser");
+    const tabAudio = makeMic("a1", "Browser (Audio)", true, { kind: "system-audio" });
     const mic = makeMic("m1", "Mic 1");
 
-    const started = await controller.start([cam, screen, mic], { timesliceMs: 500, folder: null });
+    const started = await controller.start([cam, screen, tabAudio, mic], { timesliceMs: 500, folder: null });
     expect(started.stemCount).toBe(4);
     expect(controller.isActive()).toBe(true);
 

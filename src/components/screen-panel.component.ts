@@ -1,18 +1,9 @@
 import { html, nothing } from "lit-html";
 import { createRef, ref } from "lit-html/directives/ref.js";
 import { combineLatest, distinctUntilChanged, map, Observable } from "rxjs";
-import { createVideoBinding } from "../core/video-binding";
 import { IDENTITY_TRANSFORM, buildCssTransform, buildFfmpegFilter, computePreviewFitScale, rotateTransform, toggleFlipH, toggleFlipV } from "../core/transform";
-import type {
-  AudioRecordEngine,
-  ScreenAudioMode,
-  ScreenCaptureOptionsInput,
-  ScreenSourceState,
-  SourceEntry,
-  TransformRecordMode,
-  VideoContentHint,
-  VideoTransform,
-} from "../core/types";
+import type { ScreenCaptureOptionsInput, ScreenSourceState, SourceEntry, TransformRecordMode, VideoContentHint, VideoTransform } from "../core/types";
+import { createVideoBinding } from "../core/video-binding";
 import { component, observe, withEffect } from "../ui-kit";
 import "./screen-panel.component.css";
 
@@ -24,29 +15,16 @@ const VIDEO_BITRATE_OPTIONS = [
   { label: "35 Mbps", value: 35_000_000 },
 ] as const;
 
-const AUDIO_BITRATE_OPTIONS = [
-  { label: "128 kbps", value: 128_000 },
-  { label: "192 kbps", value: 192_000 },
-  { label: "256 kbps", value: 256_000 },
-  { label: "320 kbps", value: 320_000 },
-] as const;
-
 export interface ScreenPanelProps {
   readonly entry: SourceEntry;
   readonly videoMimeTypes: readonly string[];
-  readonly audioMimeTypes: readonly string[];
   readonly isRecordingOrPaused$: Observable<boolean>;
   readonly onRename: (label: string) => void;
   readonly onUpdateCaptureOptions: (patch: Partial<ScreenCaptureOptionsInput>) => void;
   readonly onRecapture: () => void;
-  readonly onUpdateRecordingSettings: (
-    patch: Partial<
-      Pick<ScreenSourceState, "videoMimeType" | "videoBitsPerSecond" | "audioEngine" | "audioMimeType" | "audioBitsPerSecond" | "pausePreviewOnRec">
-    >,
-  ) => void;
+  readonly onUpdateRecordingSettings: (patch: Partial<Pick<ScreenSourceState, "videoMimeType" | "videoBitsPerSecond" | "pausePreviewOnRec">>) => void;
   readonly onSetTransform: (transform: VideoTransform) => void;
   readonly onSetTransformMode: (mode: TransformRecordMode) => void;
-  readonly onSetAudioMode: (mode: ScreenAudioMode) => void;
   readonly onSetContentHint: (hint: VideoContentHint) => void;
   readonly onZoom: (action: "in" | "out" | "reset") => void;
   readonly onSnapFrame: (videoEl: HTMLVideoElement | null) => void;
@@ -107,58 +85,6 @@ export const ScreenPanel = component((props: ScreenPanelProps) => {
             </div>
           `
         : nothing,
-    ),
-  );
-
-  const splitAudioFormatView$ = state$.pipe(
-    map((s) => ({ show: s.hasAudioTrack && s.audioMode === "split", engine: s.audioEngine, mime: s.audioMimeType, bps: s.audioBitsPerSecond })),
-    distinctUntilChanged((a, b) => a.show === b.show && a.engine === b.engine && a.mime === b.mime && a.bps === b.bps),
-    map(({ show, engine, mime, bps }) =>
-      !show
-        ? nothing
-        : html`
-            <div class="inline-row">
-              <label>
-                Split audio format
-                <select
-                  .value=${engine}
-                  @change=${(e: Event) => props.onUpdateRecordingSettings({ audioEngine: (e.target as HTMLSelectElement).value as AudioRecordEngine })}
-                >
-                  <option value="wav-16">Lossless WAV (16-bit PCM)</option>
-                  <option value="wav-32f">Lossless WAV (32-bit float)</option>
-                  <option value="media-recorder">Compressed (MediaRecorder)</option>
-                </select>
-              </label>
-              ${
-                engine === "media-recorder"
-                  ? html`
-                      <label>
-                        Codec
-                        <select
-                          .value=${mime}
-                          @change=${(e: Event) => props.onUpdateRecordingSettings({ audioMimeType: (e.target as HTMLSelectElement).value })}
-                        >
-                          ${
-                            props.audioMimeTypes.length === 0
-                              ? html`<option value="">Browser default</option>`
-                              : props.audioMimeTypes.map((m) => html`<option value=${m}>${m}</option>`)
-                          }
-                        </select>
-                      </label>
-                      <label>
-                        Bitrate (<abbr title="Kilobits per second">kbps</abbr>)
-                        <select
-                          .value=${String(bps)}
-                          @change=${(e: Event) => props.onUpdateRecordingSettings({ audioBitsPerSecond: Number((e.target as HTMLSelectElement).value) })}
-                        >
-                          ${AUDIO_BITRATE_OPTIONS.map((o) => html`<option value=${String(o.value)}>${o.label}</option>`)}
-                        </select>
-                      </label>
-                    `
-                  : nothing
-              }
-            </div>
-          `,
     ),
   );
 
@@ -321,40 +247,7 @@ export const ScreenPanel = component((props: ScreenPanelProps) => {
           </label>
         </div>
 
-        <div class="inline-row">
-          <label>
-            Captured audio
-            <select
-              ?disabled=${observe(
-                state$.pipe(
-                  map((s) => !s.hasAudioTrack),
-                  distinctUntilChanged(),
-                ),
-              )}
-              .value=${observe(
-                state$.pipe(
-                  map((s) => s.audioMode),
-                  distinctUntilChanged(),
-                ),
-              )}
-              @change=${(e: Event) => props.onSetAudioMode((e.target as HTMLSelectElement).value as ScreenAudioMode)}
-            >
-              <option value="split">Split (separate video + audio files)</option>
-              <option value="muxed">Muxed (single file)</option>
-              <option value="video-only">Video only (drop audio)</option>
-            </select>
-          </label>
-          <span class="mono muted"
-            >${observe(
-              state$.pipe(
-                map((s) => (s.hasAudioTrack ? "Audio track present" : "No audio track shared")),
-                distinctUntilChanged(),
-              ),
-            )}</span
-          >
-        </div>
-
-        ${observe(splitAudioFormatView$)} ${observe(zoomControls$)}
+        ${observe(zoomControls$)}
 
         <details class="sub-details">
           <summary>Capture Picker Options (for Re-pick)</summary>

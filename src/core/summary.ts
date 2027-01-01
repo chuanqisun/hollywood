@@ -32,11 +32,6 @@ export function formatSourceSummaryTokens(s: SourceState): readonly SummaryToken
     tokens.push({ text: s.displaySurface, title: "Captured display surface type" });
     tokens.push({ text: s.width && s.height ? `${s.width}×${s.height}` : "—", title: "Current capture dimensions (width × height in pixels)" });
     tokens.push({ text: s.frameRate ? `${s.frameRate} fps` : "—", title: "Frames Per Second" });
-    tokens.push(
-      s.hasAudioTrack
-        ? { text: `audio:${s.audioMode}`, title: "How captured screen audio is recorded (split files, muxed, or dropped)" }
-        : { text: "no audio" },
-    );
     if (s.pausePreviewOnRec) tokens.push({ text: "preview off on rec", title: "Preview playback pauses during recording to save CPU/GPU" });
     if (s.contentHint) tokens.push({ text: `hint:${s.contentHint}`, title: "Video encoder optimization hint" });
     const tx = formatTransformSummary(s.transform);

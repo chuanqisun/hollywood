@@ -59,18 +59,13 @@ describe("formatSourceSummary", () => {
       captureOptions: DEFAULT_SCREEN_CAPTURE_OPTIONS,
       videoMimeType: "video/webm;codecs=vp9,opus",
       videoBitsPerSecond: 12_000_000,
-      hasAudioTrack: true,
-      audioMode: "split",
-      audioEngine: "wav-16",
-      audioMimeType: "audio/webm;codecs=opus",
-      audioBitsPerSecond: 192_000,
       contentHint: "text",
       transform: { flipH: false, flipV: false, rotation: 0 },
       transformMode: "raw",
       zoomLevel: null,
       canControlZoom: false,
     };
-    expect(formatSourceSummary(scr)).toBe("window · 2560×1440 · 60 fps · audio:split · hint:text");
+    expect(formatSourceSummary(scr)).toBe("window · 2560×1440 · 60 fps · hint:text");
 
     const mic: AudioSourceState = {
       id: "m1",

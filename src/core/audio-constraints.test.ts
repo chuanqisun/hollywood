@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   DEFAULT_MIC_DSP,
   DEFAULT_SYSTEM_AUDIO_OPTIONS,
+  RAW_LOOPBACK_MIC_DSP,
   buildMicConstraintFallbacks,
   buildMicConstraints,
   buildSystemAudioDisplayOptions,
@@ -52,6 +53,16 @@ describe("audio constraints", () => {
       autoGainControl: false,
       suppressLocalAudioPlayback: false,
       restrictOwnAudio: true,
+    });
+
+    const rawLoopback = buildMicConstraints(RAW_LOOPBACK_MIC_DSP, "pw-loopback");
+    expect(rawLoopback).toEqual({
+      echoCancellation: false,
+      noiseSuppression: false,
+      autoGainControl: false,
+      deviceId: { exact: "pw-loopback" },
+      channelCount: { ideal: 2 },
+      sampleRate: { ideal: 48000 },
     });
   });
 });

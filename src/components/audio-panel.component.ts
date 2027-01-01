@@ -1,7 +1,7 @@
 import { html, nothing } from "lit-html";
 import { createRef, ref } from "lit-html/directives/ref.js";
 import { combineLatest, distinctUntilChanged, map, Observable } from "rxjs";
-import { DEFAULT_SYSTEM_AUDIO_OPTIONS } from "../core/audio-constraints";
+import { DEFAULT_MIC_DSP, DEFAULT_SYSTEM_AUDIO_OPTIONS, RAW_LOOPBACK_MIC_DSP } from "../core/audio-constraints";
 import type {
   AudioRecordEngine,
   AudioSourceState,
@@ -230,6 +230,17 @@ export const AudioPanel = component((props: AudioPanelProps) => {
 
       return html`
         <div class="inline-row">
+          <button type="button" title="Enable standard voice Digital Signal Processing (AEC, NR, AGC)" @click=${() => props.onApplyDsp(DEFAULT_MIC_DSP)}>
+            Preset: Voice
+          </button>
+          <button
+            type="button"
+            title="Disable all voice processing and request 48 kHz stereo — ideal for Linux PipeWire/PulseAudio virtual loopback sinks or music"
+            @click=${() => props.onApplyDsp(RAW_LOOPBACK_MIC_DSP)}
+          >
+            Preset: Raw Stereo (Loopback)
+          </button>
+
           <label>
             Echo cancellation (<abbr title="Acoustic Echo Cancellation">AEC</abbr>)
             <select
