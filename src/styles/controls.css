@@ -9,17 +9,15 @@
   vertical-align: middle;
   min-width: 0;
 
-  &:focus-visible {
+  &:where(:focus-visible) {
     outline: 1px solid var(--fg);
     outline-offset: 1px;
   }
 }
 
-:where(button, select, input) {
-  &:disabled {
-    opacity: 0.42;
-    cursor: not-allowed;
-  }
+:where(button, select, input):where(:disabled) {
+  opacity: 0.42;
+  cursor: not-allowed;
 }
 
 :where(button) {
@@ -34,12 +32,12 @@
   cursor: pointer;
   user-select: none;
 
-  &:hover:not(:disabled) {
+  &:where(:hover:not(:disabled)) {
     background: var(--bg-hover);
     border-color: var(--border-strong);
   }
 
-  &:active:not(:disabled) {
+  &:where(:active:not(:disabled)) {
     background: var(--bg);
   }
 }
@@ -48,11 +46,11 @@
   padding: 0 var(--sp-2);
   background: var(--bg);
 
-  &:hover:not(:disabled) {
+  &:where(:hover:not(:disabled)) {
     border-color: var(--border-strong);
   }
 
-  &:focus-visible {
+  &:where(:focus-visible) {
     outline-offset: -1px;
     border-color: var(--fg);
   }
@@ -71,7 +69,7 @@
     no-repeat right 7px center;
   cursor: pointer;
 
-  &:hover:not(:disabled) {
+  &:where(:hover:not(:disabled)) {
     background-color: var(--bg-hover);
     border-color: var(--border-strong);
   }
@@ -96,11 +94,11 @@
   cursor: pointer;
   vertical-align: middle;
 
-  &:hover:not(:disabled) {
+  &:where(:hover:not(:disabled)) {
     border-color: var(--fg);
   }
 
-  &:checked {
+  &:where(:checked) {
     background: var(--fg);
     border-color: var(--fg);
 
@@ -114,7 +112,7 @@
     }
   }
 
-  &:focus-visible {
+  &:where(:focus-visible) {
     outline: 1px solid var(--fg);
     outline-offset: 1px;
   }
@@ -158,7 +156,7 @@
     border-radius: 2px;
   }
 
-  &:focus-visible {
+  &:where(:focus-visible) {
     outline: none;
 
     &::-webkit-slider-thumb {
@@ -193,7 +191,7 @@
   background: var(--bg);
   color: var(--fg);
 
-  &[open] {
+  &:where([open]) {
     display: flex;
     flex-direction: column;
   }
@@ -202,8 +200,7 @@
     background: var(--bg-backdrop);
   }
 
-  .dialog-head,
-  .dialog-foot {
+  :where(.dialog-head, .dialog-foot) {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -212,11 +209,11 @@
     flex-shrink: 0;
   }
 
-  .dialog-head {
+  :where(.dialog-head) {
     border-bottom: 1px solid var(--border);
   }
 
-  .dialog-body {
+  :where(.dialog-body) {
     overflow: auto;
     padding: var(--sp-3);
     display: flex;
@@ -224,7 +221,7 @@
     gap: var(--sp-3);
   }
 
-  .dialog-foot {
+  :where(.dialog-foot) {
     border-top: 1px solid var(--border);
     font-size: var(--text-sm);
   }
@@ -235,7 +232,7 @@
   color: var(--fg-muted);
   user-select: none;
 
-  &:hover {
+  &:where(:hover) {
     color: var(--fg);
   }
 }

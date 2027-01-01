@@ -10,12 +10,28 @@
   }
 
   .row-summary {
+    position: relative;
     display: grid;
     grid-template-columns: auto var(--thumb-w) 1fr auto auto;
     align-items: center;
     gap: var(--sp-2);
     padding: var(--sp-1) var(--sp-3);
     min-height: 62px;
+
+    &:has(.row-trigger:hover) {
+      background: var(--bg-hover);
+    }
+
+    &:has(.row-trigger:focus-visible) {
+      outline: 1px solid var(--fg);
+      outline-offset: -1px;
+    }
+
+    > input[type="checkbox"],
+    > .row-actions {
+      position: relative;
+      z-index: 1;
+    }
   }
 
   .signal-slot {
@@ -28,7 +44,6 @@
     background: var(--bg-stage);
     border: 1px solid var(--border);
     border-radius: var(--radius);
-    cursor: pointer;
 
     video {
       width: 100%;
@@ -55,10 +70,10 @@
     min-width: 0;
     padding: var(--sp-1) 0;
 
-    &:focus-visible {
-      outline: 1px solid var(--fg);
-      outline-offset: 2px;
-      border-radius: var(--radius);
+    &::before {
+      content: "";
+      position: absolute;
+      inset: 0;
     }
   }
 

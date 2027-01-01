@@ -170,7 +170,7 @@ export const SourceRow = component((props: SourceRowProps) => {
           @change=${(e: Event) => source.setArmed((e.target as HTMLInputElement).checked)}
         />
 
-        <div class="signal-slot" @click=${(e: MouseEvent) => props.onToggleExpand(e.shiftKey)}>
+        <div class="signal-slot">
           ${
             isVisual
               ? html`
@@ -193,6 +193,7 @@ export const SourceRow = component((props: SourceRowProps) => {
         <button
           type="button"
           class="row-trigger"
+          aria-expanded=${observe(isExpanded$.pipe(map(String)))}
           @click=${(e: MouseEvent) => props.onToggleExpand(e.shiftKey)}
           title="Click to expand or collapse controls (Shift+Click to keep multiple open)"
         >

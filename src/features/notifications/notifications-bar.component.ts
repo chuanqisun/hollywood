@@ -64,7 +64,7 @@ export const NotificationsBar = component((props: NotificationsBarProps) => {
       const latest = items[0] ?? null;
       if (!latest) {
         return html`
-          <button type="button" class="status-btn muted" title="Click to expand notification history" @click=${toggle}>
+          <button type="button" class="status-btn muted" aria-expanded=${String(expanded)} title="Click to expand notification history" @click=${toggle}>
             <span>${expanded ? "▾" : "▴"}</span>
             <span>Ready</span>
           </button>
@@ -74,6 +74,7 @@ export const NotificationsBar = component((props: NotificationsBarProps) => {
         <button
           type="button"
           class=${latest.kind === "error" ? "status-btn is-error" : "status-btn"}
+          aria-expanded=${String(expanded)}
           title=${`${latest.text} — click to ${expanded ? "collapse" : "expand"} message history (${items.length})`}
           @click=${toggle}
         >

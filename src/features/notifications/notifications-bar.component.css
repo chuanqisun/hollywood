@@ -5,30 +5,28 @@
 
   .bar-row {
     display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--sp-3);
-    padding: var(--sp-1) var(--sp-3);
-    min-height: 30px;
   }
 
   .status-btn {
     all: unset;
+    box-sizing: border-box;
     cursor: pointer;
-    display: inline-flex;
+    display: flex;
     align-items: center;
     gap: var(--sp-1);
-    font: inherit;
+    width: 100%;
     min-width: 0;
-    flex: 1;
+    min-height: 30px;
+    padding: var(--sp-1) var(--sp-3);
+    font: inherit;
 
     &:hover {
-      text-decoration: underline;
+      background: var(--bg-hover);
     }
 
     &:focus-visible {
       outline: 1px solid var(--fg);
-      outline-offset: 2px;
+      outline-offset: -1px;
     }
 
     &.is-error {
