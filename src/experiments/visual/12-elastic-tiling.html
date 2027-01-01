@@ -1,0 +1,4726 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>12 · Elastic Split-Pane Tiler — Multi-Source Recorder</title>
+    <style>
+      :root {
+        --bg: #0e1013;
+        --surface: #15181d;
+        --surface-hover: #1b2028;
+        --surface-active: #202630;
+        --canvas-bg: #090b0d;
+        --ink: #e6eaf0;
+        --ink-2: #b8c0cc;
+        --muted: #86909e;
+        --faint: #525b68;
+        --gutter: #222730;
+        --border: #222730;
+        --border-hi: #303846;
+
+        --rec: #ef4444;
+        --rec-bg: rgba(239, 68, 68, 0.14);
+        --rec-border: rgba(239, 68, 68, 0.55);
+
+        --ok: #22c55e;
+        --ok-bg: rgba(34, 197, 94, 0.13);
+        --ok-border: rgba(34, 197, 94, 0.45);
+
+        --warn: #f59e0b;
+        --warn-bg: rgba(245, 158, 11, 0.14);
+        --warn-border: rgba(245, 158, 11, 0.5);
+
+        --focus: #38bdf8;
+        --focus-bg: rgba(56, 189, 248, 0.14);
+        --focus-fill: rgba(56, 189, 248, 0.22);
+        --focus-border: rgba(56, 189, 248, 0.6);
+
+        --sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Helvetica, Arial, sans-serif;
+        --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      }
+
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+        box-shadow: none;
+      }
+
+      html,
+      body {
+        width: 100%;
+        height: 100%;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: var(--sans);
+        font-size: 12px;
+        line-height: 1.25;
+        overflow: hidden;
+        user-select: none;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      body.cursor-col,
+      body.cursor-col * {
+        cursor: col-resize !important;
+      }
+
+      body.cursor-row,
+      body.cursor-row * {
+        cursor: row-resize !important;
+      }
+
+      body.cursor-ew,
+      body.cursor-ew * {
+        cursor: ew-resize !important;
+      }
+
+      body.cursor-grabbing,
+      body.cursor-grabbing * {
+        cursor: grabbing !important;
+      }
+
+      a {
+        color: inherit;
+        text-decoration: none;
+      }
+
+      button {
+        font: inherit;
+        color: inherit;
+        background: transparent;
+        border: none;
+        cursor: pointer;
+        padding: 0;
+        outline: none;
+      }
+
+      button:focus-visible,
+      a:focus-visible {
+        outline: 1px solid var(--focus);
+        outline-offset: -1px;
+      }
+
+      button:disabled {
+        opacity: 0.42;
+        cursor: not-allowed;
+      }
+
+      .mono {
+        font-family: var(--mono);
+        font-variant-numeric: tabular-nums;
+      }
+
+      /* ── Application Shell ─────────────────────────────────────── */
+      .app {
+        display: flex;
+        flex-direction: column;
+        width: 100vw;
+        height: 100vh;
+        background: var(--bg);
+      }
+
+      /* ── Top Telemetry & Transport Bar (34px) ──────────────────── */
+      .topbar {
+        flex: 0 0 34px;
+        height: 34px;
+        background: var(--surface);
+        border-bottom: 1px solid var(--border);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0 6px;
+        gap: 6px;
+        overflow: hidden;
+        white-space: nowrap;
+      }
+
+      .tb-section {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        min-width: 0;
+      }
+
+      .tb-center {
+        flex: 1 1 auto;
+        justify-content: center;
+        gap: 6px;
+        overflow: hidden;
+      }
+
+      .tb-sep {
+        width: 1px;
+        height: 15px;
+        background: var(--border-hi);
+        flex: 0 0 1px;
+      }
+
+      .back-link {
+        font-family: var(--mono);
+        font-size: 10.5px;
+        color: var(--muted);
+        padding: 2px 5px;
+        border: 1px solid transparent;
+        border-radius: 2px;
+      }
+
+      .back-link:hover {
+        color: var(--ink);
+        background: var(--surface-hover);
+        border-color: var(--border);
+      }
+
+      .brand {
+        font-family: var(--mono);
+        font-size: 10.5px;
+        font-weight: 600;
+        letter-spacing: 0.03em;
+        color: var(--ink);
+        padding-right: 2px;
+      }
+
+      .brand-num {
+        color: var(--focus);
+      }
+
+      .seg-group {
+        display: inline-flex;
+        align-items: center;
+        border: 1px solid var(--border);
+        background: var(--bg);
+        border-radius: 2px;
+        overflow: hidden;
+      }
+
+      .seg-btn {
+        height: 22px;
+        padding: 0 5px;
+        font-size: 10px;
+        font-weight: 500;
+        color: var(--muted);
+        border-right: 1px solid var(--border);
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
+      }
+
+      .seg-btn:last-child {
+        border-right: none;
+      }
+
+      .seg-btn:hover {
+        color: var(--ink);
+        background: var(--surface-hover);
+      }
+
+      .seg-btn.active {
+        color: var(--focus);
+        background: var(--focus-bg);
+      }
+
+      .seg-btn.warn-active {
+        color: var(--warn);
+        background: var(--warn-bg);
+      }
+
+      .seg-key {
+        font-family: var(--mono);
+        font-size: 9px;
+        color: var(--faint);
+      }
+
+      .seg-btn.active .seg-key {
+        color: var(--focus);
+      }
+
+      .add-btn {
+        height: 22px;
+        padding: 0 5px;
+        font-family: var(--mono);
+        font-size: 10px;
+        color: var(--ink-2);
+        background: var(--bg);
+        border: 1px solid var(--border);
+        border-radius: 2px;
+        display: inline-flex;
+        align-items: center;
+      }
+
+      .add-btn:hover {
+        color: var(--ink);
+        border-color: var(--focus);
+        background: var(--focus-bg);
+      }
+
+      /* Telemetry Strip */
+      .telem-spark {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        height: 22px;
+        padding: 0 5px;
+        background: var(--bg);
+        border: 1px solid var(--border);
+        border-radius: 2px;
+      }
+
+      .spark-canvas {
+        display: block;
+        width: 48px;
+        height: 16px;
+      }
+
+      .telem-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
+        font-family: var(--mono);
+        font-variant-numeric: tabular-nums;
+        font-size: 10px;
+        color: var(--muted);
+      }
+
+      .telem-val {
+        color: var(--ink);
+        font-weight: 600;
+      }
+
+      .telem-val.ok {
+        color: var(--ok);
+      }
+      .telem-val.warn {
+        color: var(--warn);
+      }
+      .telem-val.rec {
+        color: var(--rec);
+      }
+      .telem-val.focus {
+        color: var(--focus);
+      }
+
+      .preview-ctl {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+      }
+
+      .preview-label {
+        font-family: var(--mono);
+        font-size: 9.5px;
+        letter-spacing: 0.03em;
+        color: var(--muted);
+      }
+
+      /* Transport Right */
+      .timecode {
+        font-family: var(--mono);
+        font-variant-numeric: tabular-nums;
+        font-size: 11.5px;
+        font-weight: 600;
+        letter-spacing: 0.02em;
+        color: var(--ink);
+        padding: 0 4px;
+        min-width: 82px;
+        text-align: right;
+      }
+
+      .timecode.is-rec {
+        color: var(--rec);
+      }
+
+      .snap-btn {
+        height: 24px;
+        padding: 0 6px;
+        font-family: var(--mono);
+        font-size: 10px;
+        font-weight: 600;
+        color: var(--ink);
+        background: var(--bg);
+        border: 1px solid var(--border-hi);
+        border-radius: 2px;
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
+      }
+
+      .snap-btn:hover {
+        border-color: var(--focus);
+        color: var(--focus);
+        background: var(--focus-bg);
+      }
+
+      .rec-btn {
+        height: 24px;
+        padding: 0 8px;
+        font-family: var(--mono);
+        font-size: 10.5px;
+        font-weight: 700;
+        letter-spacing: 0.02em;
+        color: var(--ink);
+        background: var(--rec-bg);
+        border: 1px solid var(--rec-border);
+        border-radius: 2px;
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+      }
+
+      @media (max-width: 1420px) {
+        .seg-key,
+        .tb-key-hint {
+          display: none;
+        }
+        .brand-full {
+          display: none;
+        }
+      }
+
+      @media (max-width: 1240px) {
+        .preview-label {
+          display: none;
+        }
+        .telem-write-lbl {
+          display: none;
+        }
+      }
+
+      .rec-btn:hover:not(:disabled) {
+        background: var(--rec);
+        border-color: var(--rec);
+        color: #0e1013;
+      }
+
+      .rec-btn.is-rec {
+        background: var(--rec);
+        border-color: var(--rec);
+        color: #0e1013;
+      }
+
+      .rec-dot {
+        font-size: 10px;
+        line-height: 1;
+        color: var(--rec);
+      }
+
+      .rec-btn:hover:not(:disabled) .rec-dot,
+      .rec-btn.is-rec .rec-dot {
+        color: #0e1013;
+      }
+
+      .zoom-pill {
+        display: none;
+        height: 22px;
+        padding: 0 6px;
+        font-family: var(--mono);
+        font-size: 10px;
+        font-weight: 600;
+        color: var(--focus);
+        background: var(--focus-bg);
+        border: 1px solid var(--focus-border);
+        border-radius: 2px;
+        align-items: center;
+        gap: 4px;
+      }
+
+      .zoom-pill.visible {
+        display: inline-flex;
+      }
+
+      /* ── Elastic Tiled Workspace ───────────────────────────────── */
+      .workspace {
+        flex: 1 1 auto;
+        min-height: 0;
+        width: 100%;
+        position: relative;
+        display: flex;
+        background: var(--bg);
+        overflow: hidden;
+      }
+
+      .split-node {
+        display: flex;
+        min-width: 0;
+        min-height: 0;
+        width: 100%;
+        height: 100%;
+      }
+
+      .split-h {
+        flex-direction: row;
+      }
+
+      .split-v {
+        flex-direction: column;
+      }
+
+      .split-child {
+        display: flex;
+        min-width: 0;
+        min-height: 0;
+        overflow: hidden;
+      }
+
+      /* 5px Elastic Draggable Gutter */
+      .gutter {
+        position: relative;
+        background: var(--bg);
+        flex: 0 0 5px;
+        z-index: 4;
+      }
+
+      .gutter::after {
+        content: "";
+        position: absolute;
+        background: var(--gutter);
+      }
+
+      .gutter-h {
+        width: 5px;
+        cursor: col-resize;
+      }
+
+      .gutter-h::after {
+        top: 0;
+        bottom: 0;
+        left: 2px;
+        width: 1px;
+      }
+
+      .gutter-v {
+        height: 5px;
+        cursor: row-resize;
+      }
+
+      .gutter-v::after {
+        left: 0;
+        right: 0;
+        top: 2px;
+        height: 1px;
+      }
+
+      .gutter:hover,
+      .gutter.dragging {
+        background: rgba(56, 189, 248, 0.12);
+      }
+
+      .gutter:hover::after,
+      .gutter.dragging::after {
+        background: var(--focus);
+      }
+
+      /* ── Pane / Tile Frame (Zero Nested Boxes) ─────────────────── */
+      .tile {
+        position: relative;
+        width: 100%;
+        height: 100%;
+        min-width: 0;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+        background: var(--canvas-bg);
+        overflow: hidden;
+        container-type: inline-size;
+      }
+
+      .tile.is-audio-pane {
+        background: var(--surface);
+      }
+
+      .tile.drag-source {
+        opacity: 0.55;
+      }
+
+      .tile.drag-target::after {
+        content: "DROP TO SWAP";
+        position: absolute;
+        inset: 0;
+        border: 2px solid var(--focus);
+        background: rgba(56, 189, 248, 0.08);
+        color: var(--focus);
+        font-family: var(--mono);
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        display: flex;
+        align-items: flex-start;
+        justify-content: flex-end;
+        padding: 28px 10px;
+        pointer-events: none;
+        z-index: 20;
+      }
+
+      /* Flush 22px Tile Header */
+      .tile-header {
+        flex: 0 0 22px;
+        height: 22px;
+        background: var(--surface);
+        border-bottom: 1px solid var(--border);
+        display: flex;
+        align-items: center;
+        padding: 0 4px;
+        gap: 4px;
+        min-width: 0;
+        overflow: hidden;
+      }
+
+      .tile.is-recording-armed .tile-header {
+        border-bottom-color: rgba(239, 68, 68, 0.35);
+      }
+
+      .arm-btn {
+        flex: 0 0 18px;
+        width: 18px;
+        height: 18px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 11px;
+        line-height: 1;
+        border-radius: 2px;
+        color: var(--faint);
+      }
+
+      .arm-btn:hover:not(:disabled) {
+        background: var(--surface-hover);
+        color: var(--ink);
+      }
+
+      .arm-btn.armed {
+        color: var(--ok);
+      }
+
+      .arm-btn.armed.recording {
+        color: var(--rec);
+      }
+
+      .tile-drag-zone {
+        flex: 1 1 auto;
+        min-width: 0;
+        height: 22px;
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        cursor: grab;
+        overflow: hidden;
+      }
+
+      .tile-drag-zone:hover .drag-grip {
+        color: var(--focus);
+      }
+
+      .drag-grip {
+        font-family: var(--mono);
+        font-size: 10px;
+        letter-spacing: -1px;
+        color: var(--faint);
+        flex: 0 0 auto;
+      }
+
+      .tile-title {
+        font-family: var(--mono);
+        font-size: 10.5px;
+        font-weight: 600;
+        letter-spacing: 0.04em;
+        color: var(--ink);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .tile-state-tag {
+        flex: 0 0 auto;
+        font-family: var(--mono);
+        font-size: 9px;
+        font-weight: 700;
+        letter-spacing: 0.05em;
+        padding: 1px 4px;
+        border-radius: 1px;
+        display: none;
+      }
+
+      .tile-state-tag.tag-rec {
+        display: inline-block;
+        color: var(--rec);
+        background: var(--rec-bg);
+      }
+
+      .tile-state-tag.tag-warn {
+        display: inline-block;
+        color: var(--warn);
+        background: var(--warn-bg);
+      }
+
+      .tile-telem {
+        flex: 0 0 auto;
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        font-family: var(--mono);
+        font-variant-numeric: tabular-nums;
+        font-size: 10px;
+        color: var(--muted);
+        white-space: nowrap;
+        padding-right: 2px;
+      }
+
+      .tile-telem .t-strong {
+        color: var(--ink-2);
+      }
+
+      .tile-telem .t-ok {
+        color: var(--ok);
+      }
+
+      .tile-telem .t-mb {
+        color: var(--ink);
+        min-width: 44px;
+        text-align: right;
+      }
+
+      .tile-icon-btn {
+        flex: 0 0 18px;
+        width: 18px;
+        height: 18px;
+        font-family: var(--mono);
+        font-size: 11px;
+        color: var(--muted);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: 2px;
+      }
+
+      .tile-icon-btn:hover:not(:disabled) {
+        color: var(--ink);
+        background: var(--surface-hover);
+      }
+
+      .tile-icon-btn.active {
+        color: var(--focus);
+        background: var(--focus-bg);
+      }
+
+      .tile-icon-btn.close-btn:hover:not(:disabled) {
+        color: var(--rec);
+        background: var(--rec-bg);
+      }
+
+      /* Responsive hiding of secondary telemetry inside narrow tiles */
+      @container (max-width: 470px) {
+        .tile-telem .t-res,
+        .tile-telem .t-drop,
+        .tile-telem .t-sep-opt {
+          display: none;
+        }
+      }
+
+      @container (max-width: 310px) {
+        .tile-telem .t-fps,
+        .tile-telem .t-rate,
+        .tile-telem .t-sep-mid {
+          display: none;
+        }
+      }
+
+      /* Edge-to-Edge Canvas Viewport */
+      .tile-viewport {
+        flex: 1 1 auto;
+        min-height: 0;
+        position: relative;
+        background: var(--canvas-bg);
+        overflow: hidden;
+      }
+
+      .tile-canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+        cursor: crosshair;
+      }
+
+      .tile-viewport.screen-vp .tile-canvas {
+        cursor: default;
+      }
+
+      .vp-hud-ev {
+        position: absolute;
+        top: 8px;
+        right: 8px;
+        padding: 2px 6px;
+        background: #0e1013;
+        border: 1px solid var(--focus);
+        color: var(--focus);
+        font-family: var(--mono);
+        font-variant-numeric: tabular-nums;
+        font-size: 10.5px;
+        font-weight: 600;
+        pointer-events: none;
+        display: none;
+      }
+
+      .vp-hud-ev.visible {
+        display: block;
+      }
+
+      /* Flush Bottom 26px Inline Direct-Control Strip */
+      .tile-controls {
+        flex: 0 0 26px;
+        height: 26px;
+        background: var(--surface);
+        border-top: 1px solid var(--border);
+        display: flex;
+        align-items: center;
+        padding: 0 4px;
+        gap: 3px;
+        overflow: hidden;
+        min-width: 0;
+      }
+
+      .ctl-spacer {
+        flex: 1 1 auto;
+        min-width: 2px;
+      }
+
+      /* Zero-Skeuomorphism Proportional-Fill Scrub / Click-to-Type Cell */
+      .scrub-cell {
+        position: relative;
+        height: 20px;
+        min-width: 64px;
+        flex: 0 1 88px;
+        background: var(--bg);
+        border: 1px solid var(--border);
+        border-radius: 2px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0 5px;
+        gap: 4px;
+        cursor: ew-resize;
+        overflow: hidden;
+      }
+
+      .scrub-cell:hover {
+        border-color: var(--border-hi);
+      }
+
+      .scrub-cell.scrubbing,
+      .scrub-cell.editing {
+        border-color: var(--focus);
+      }
+
+      .scrub-fill {
+        position: absolute;
+        left: 0;
+        top: 0;
+        bottom: 0;
+        background: rgba(134, 144, 158, 0.14);
+        border-right: 1px solid rgba(134, 144, 158, 0.35);
+        pointer-events: none;
+        width: 50%;
+      }
+
+      .scrub-cell:hover .scrub-fill,
+      .scrub-cell.scrubbing .scrub-fill {
+        background: var(--focus-fill);
+        border-right-color: var(--focus);
+      }
+
+      .scrub-cell.is-warn .scrub-fill {
+        background: var(--warn-bg);
+        border-right-color: var(--warn);
+      }
+
+      .scrub-label {
+        position: relative;
+        z-index: 1;
+        font-family: var(--mono);
+        font-size: 9.5px;
+        font-weight: 600;
+        color: var(--muted);
+        letter-spacing: 0.03em;
+        pointer-events: none;
+      }
+
+      .scrub-val {
+        position: relative;
+        z-index: 1;
+        font-family: var(--mono);
+        font-variant-numeric: tabular-nums;
+        font-size: 10.5px;
+        font-weight: 600;
+        color: var(--ink);
+        text-align: right;
+        white-space: nowrap;
+        pointer-events: none;
+      }
+
+      .scrub-input {
+        position: relative;
+        z-index: 2;
+        width: 48px;
+        height: 16px;
+        background: var(--canvas-bg);
+        border: 1px solid var(--focus);
+        color: var(--ink);
+        font-family: var(--mono);
+        font-variant-numeric: tabular-nums;
+        font-size: 10.5px;
+        font-weight: 600;
+        text-align: right;
+        padding: 0 3px;
+        outline: none;
+      }
+
+      /* Flat Binary / Enum Toggle Buttons */
+      .ctl-btn {
+        flex: 0 0 auto;
+        height: 20px;
+        padding: 0 5px;
+        font-family: var(--mono);
+        font-variant-numeric: tabular-nums;
+        font-size: 10px;
+        font-weight: 600;
+        color: var(--muted);
+        background: var(--bg);
+        border: 1px solid var(--border);
+        border-radius: 2px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        white-space: nowrap;
+      }
+
+      .ctl-btn:hover {
+        color: var(--ink);
+        border-color: var(--border-hi);
+        background: var(--surface-hover);
+      }
+
+      .ctl-btn.on {
+        color: var(--focus);
+        background: var(--focus-bg);
+        border-color: var(--focus-border);
+      }
+
+      .ctl-btn.on-ok {
+        color: var(--ok);
+        background: var(--ok-bg);
+        border-color: var(--ok-border);
+      }
+
+      .ctl-btn.on-warn {
+        color: var(--warn);
+        background: var(--warn-bg);
+        border-color: var(--warn-border);
+      }
+
+      .ctl-btn.on-rec {
+        color: var(--rec);
+        background: var(--rec-bg);
+        border-color: var(--rec-border);
+      }
+
+      .ctl-pair {
+        display: inline-flex;
+        align-items: center;
+        flex: 0 1 112px;
+        min-width: 82px;
+      }
+
+      .ctl-pair .scrub-cell {
+        flex: 1 1 auto;
+        min-width: 58px;
+        border-top-right-radius: 0;
+        border-bottom-right-radius: 0;
+        border-right: none;
+      }
+
+      .ctl-pair .ctl-btn {
+        border-top-left-radius: 0;
+        border-bottom-left-radius: 0;
+        padding: 0 4px;
+      }
+
+      @container (max-width: 390px) {
+        .scrub-cell {
+          min-width: 50px;
+          padding: 0 3px;
+        }
+        .scrub-label {
+          font-size: 9px;
+        }
+        .scrub-val {
+          font-size: 9.5px;
+        }
+        .ctl-btn {
+          padding: 0 4px;
+          font-size: 9.5px;
+        }
+      }
+
+      /* ── Simultaneous Audio Matrix Pane ────────────────────────── */
+      .audio-head-btn {
+        height: 17px;
+        padding: 0 5px;
+        font-family: var(--mono);
+        font-size: 9.5px;
+        font-weight: 600;
+        color: var(--ink-2);
+        background: var(--bg);
+        border: 1px solid var(--border);
+        border-radius: 2px;
+        flex: 0 0 auto;
+      }
+
+      .audio-head-btn:hover {
+        color: var(--focus);
+        border-color: var(--focus);
+        background: var(--focus-bg);
+      }
+
+      .audio-cols-hdr {
+        flex: 0 0 18px;
+        height: 18px;
+        background: #12151a;
+        border-bottom: 1px solid var(--border);
+        display: grid;
+        grid-template-columns: 22px 104px minmax(90px, 1fr) 64px 96px auto 52px 18px;
+        align-items: center;
+        padding: 0 6px;
+        gap: 6px;
+        font-family: var(--mono);
+        font-size: 9px;
+        font-weight: 600;
+        letter-spacing: 0.06em;
+        color: var(--faint);
+        text-transform: uppercase;
+      }
+
+      .audio-cols-hdr .r {
+        text-align: right;
+      }
+
+      .audio-rows {
+        flex: 1 1 auto;
+        min-height: 0;
+        overflow-y: auto;
+        overflow-x: hidden;
+        background: var(--bg);
+      }
+
+      .audio-row {
+        display: grid;
+        grid-template-columns: 22px 104px minmax(90px, 1fr) 64px 96px auto 52px 18px;
+        align-items: center;
+        padding: 0 6px;
+        gap: 6px;
+        height: 32px;
+        border-bottom: 1px solid #191d24;
+        background: var(--bg);
+      }
+
+      .audio-row:hover {
+        background: #12151a;
+      }
+
+      .audio-row.muted {
+        opacity: 0.72;
+      }
+
+      .audio-label-box {
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        line-height: 1.1;
+      }
+
+      .audio-name {
+        font-family: var(--mono);
+        font-size: 10.5px;
+        font-weight: 600;
+        color: var(--ink);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .audio-sub {
+        font-family: var(--mono);
+        font-size: 9px;
+        color: var(--muted);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .meter-wrap {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        min-width: 0;
+        height: 20px;
+      }
+
+      .meter-canvas {
+        flex: 1 1 auto;
+        min-width: 60px;
+        width: 100%;
+        height: 16px;
+        display: block;
+        background: #090b0d;
+        border: 1px solid var(--border);
+      }
+
+      .clip-pill {
+        flex: 0 0 auto;
+        height: 16px;
+        min-width: 24px;
+        padding: 0 4px;
+        font-family: var(--mono);
+        font-variant-numeric: tabular-nums;
+        font-size: 9px;
+        font-weight: 700;
+        color: var(--faint);
+        background: #090b0d;
+        border: 1px solid var(--border);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: 1px;
+      }
+
+      .clip-pill.has-clip {
+        color: var(--rec);
+        background: var(--rec-bg);
+        border-color: var(--rec-border);
+      }
+
+      .audio-dbfs {
+        font-family: var(--mono);
+        font-variant-numeric: tabular-nums;
+        font-size: 10.5px;
+        font-weight: 600;
+        color: var(--ink-2);
+        text-align: right;
+        white-space: nowrap;
+      }
+
+      .audio-dbfs.warn {
+        color: var(--warn);
+      }
+      .audio-dbfs.clip {
+        color: var(--rec);
+      }
+      .audio-dbfs.muted {
+        color: var(--faint);
+      }
+
+      .audio-gain-cell {
+        width: 100%;
+        min-width: 0;
+        flex: none;
+      }
+
+      .audio-toggles {
+        display: flex;
+        align-items: center;
+        gap: 2px;
+        justify-content: flex-end;
+      }
+
+      .audio-toggles .ctl-btn {
+        height: 19px;
+        padding: 0 4px;
+        font-size: 9.5px;
+      }
+
+      .audio-mb {
+        font-family: var(--mono);
+        font-variant-numeric: tabular-nums;
+        font-size: 10px;
+        color: var(--muted);
+        text-align: right;
+        white-space: nowrap;
+      }
+
+      .audio-mb.active {
+        color: var(--ink);
+      }
+
+      @container (max-width: 600px) {
+        .audio-cols-hdr,
+        .audio-row {
+          grid-template-columns: 20px 84px minmax(70px, 1fr) 56px 80px auto 44px 16px;
+          gap: 4px;
+          padding: 0 4px;
+        }
+        .audio-sub {
+          display: none;
+        }
+      }
+
+      @container (max-width: 470px) {
+        .audio-cols-hdr,
+        .audio-row {
+          grid-template-columns: 20px 76px minmax(56px, 1fr) 50px 70px auto 16px;
+        }
+        .audio-mb,
+        .audio-cols-hdr .col-mb {
+          display: none;
+        }
+      }
+
+      /* ── Bottom Compact Verified-Take Bar ──────────────────────── */
+      .take-bar {
+        display: none;
+        flex: 0 0 auto;
+        min-height: 34px;
+        background: var(--surface);
+        border-top: 1px solid var(--border-hi);
+        padding: 4px 8px;
+        align-items: center;
+        gap: 8px;
+        overflow: hidden;
+      }
+
+      .take-bar.visible {
+        display: flex;
+      }
+
+      .take-badge {
+        flex: 0 0 auto;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-family: var(--mono);
+        font-variant-numeric: tabular-nums;
+        font-size: 10.5px;
+        font-weight: 600;
+        color: var(--ink);
+        white-space: nowrap;
+      }
+
+      .take-verified {
+        color: var(--ok);
+        background: var(--ok-bg);
+        border: 1px solid var(--ok-border);
+        padding: 1px 5px;
+        border-radius: 2px;
+        font-size: 9.5px;
+        font-weight: 700;
+      }
+
+      .take-select-btn {
+        height: 20px;
+        padding: 0 5px;
+        font-family: var(--mono);
+        font-size: 10px;
+        color: var(--muted);
+        background: var(--bg);
+        border: 1px solid var(--border);
+        border-radius: 2px;
+      }
+
+      .take-select-btn.active {
+        color: var(--focus);
+        border-color: var(--focus);
+        background: var(--focus-bg);
+      }
+
+      .take-scroll {
+        flex: 1 1 auto;
+        min-width: 0;
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        overflow-x: auto;
+        scrollbar-width: none;
+      }
+
+      .take-scroll::-webkit-scrollbar {
+        display: none;
+      }
+
+      .stem-chip {
+        flex: 0 0 auto;
+        height: 22px;
+        padding: 0 6px;
+        background: var(--bg);
+        border: 1px solid var(--border);
+        border-radius: 2px;
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        font-family: var(--mono);
+        font-variant-numeric: tabular-nums;
+        font-size: 10px;
+        color: var(--ink-2);
+      }
+
+      .stem-chip:hover {
+        border-color: var(--focus);
+        color: var(--ink);
+      }
+
+      .stem-chip .stem-kind {
+        color: var(--ok);
+        font-weight: 700;
+        font-size: 9px;
+      }
+
+      .stem-chip .stem-size {
+        color: var(--muted);
+      }
+
+      .snap-thumb-btn {
+        flex: 0 0 auto;
+        position: relative;
+        height: 24px;
+        padding: 1px;
+        background: var(--bg);
+        border: 1px solid var(--border-hi);
+        border-radius: 2px;
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding-right: 5px;
+      }
+
+      .snap-thumb-btn:hover {
+        border-color: var(--focus);
+      }
+
+      .snap-thumb-img {
+        display: block;
+        width: 36px;
+        height: 20px;
+        object-fit: cover;
+        background: var(--canvas-bg);
+      }
+
+      .snap-thumb-lbl {
+        font-family: var(--mono);
+        font-size: 9.5px;
+        color: var(--ink-2);
+      }
+
+      .take-actions {
+        flex: 0 0 auto;
+        display: flex;
+        align-items: center;
+        gap: 4px;
+      }
+
+      /* ── Floating Gutter Ratio & Drag-Swap Ghost (Zero Shadow) ── */
+      .floating-hud {
+        position: fixed;
+        z-index: 90;
+        pointer-events: none;
+        display: none;
+        padding: 2px 7px;
+        background: var(--surface);
+        border: 1px solid var(--focus);
+        color: var(--focus);
+        font-family: var(--mono);
+        font-variant-numeric: tabular-nums;
+        font-size: 10.5px;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+        white-space: nowrap;
+      }
+
+      .floating-hud.visible {
+        display: block;
+      }
+
+      /* ── Snapshot Lightbox Inspector (Flat, Zero Backdrop Filter) ── */
+      .modal-scrim {
+        position: fixed;
+        inset: 0;
+        z-index: 100;
+        background: rgba(9, 11, 13, 0.92);
+        display: none;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+      }
+
+      .modal-scrim.visible {
+        display: flex;
+      }
+
+      .modal-panel {
+        max-width: 820px;
+        width: 100%;
+        background: var(--surface);
+        border: 1px solid var(--border-hi);
+        display: flex;
+        flex-direction: column;
+      }
+
+      .modal-header {
+        height: 30px;
+        padding: 0 10px;
+        border-bottom: 1px solid var(--border);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-family: var(--mono);
+        font-size: 11px;
+      }
+
+      .modal-body {
+        background: var(--canvas-bg);
+        padding: 12px;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+      }
+
+      .modal-body img {
+        max-width: 100%;
+        max-height: 68vh;
+        border: 1px solid var(--border);
+        display: block;
+      }
+
+      .modal-footer {
+        height: 32px;
+        padding: 0 10px;
+        border-top: 1px solid var(--border);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-family: var(--mono);
+        font-size: 10.5px;
+        color: var(--muted);
+      }
+
+      /* Inline status toast (flat, crisp, bottom-right above take bar) */
+      .status-toast {
+        position: fixed;
+        right: 10px;
+        bottom: 42px;
+        z-index: 80;
+        padding: 4px 8px;
+        background: var(--surface);
+        border: 1px solid var(--border-hi);
+        color: var(--ink);
+        font-family: var(--mono);
+        font-size: 10.5px;
+        display: none;
+        pointer-events: none;
+      }
+
+      .status-toast.visible {
+        display: block;
+      }
+
+      .status-toast.ok {
+        border-color: var(--ok);
+        color: var(--ok);
+      }
+
+      .status-toast.warn {
+        border-color: var(--warn);
+        color: var(--warn);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="app">
+      <!-- TOP TELEMETRY & TRANSPORT BAR (34px) -->
+      <header class="topbar">
+        <div class="tb-section tb-left">
+          <a href="../../../" class="back-link" title="Return to Index">← Index</a>
+          <span class="brand"><span class="brand-num">12</span><span class="brand-full"> · ELASTIC TILER</span></span>
+          <span class="tb-sep"></span>
+          <div class="seg-group" id="preset-group" role="group" aria-label="Layout Ratio Presets">
+            <button class="seg-btn active" data-preset="balanced" title="Balanced split [1]"><span class="seg-key">1</span>Balanced</button>
+            <button class="seg-btn" data-preset="screen-lead" title="Screen Lead split [2]"><span class="seg-key">2</span>Screen Lead</button>
+            <button class="seg-btn" data-preset="dual-cam" title="Dual Cam split [3]"><span class="seg-key">3</span>Dual Cam</button>
+            <button class="seg-btn" data-preset="audio-heavy" title="Audio Heavy split [4]"><span class="seg-key">4</span>Audio Heavy</button>
+          </div>
+          <span class="tb-sep"></span>
+          <button class="add-btn" id="btn-add-cam" title="Add camera feed (auto-splits largest tile)">+Cam</button>
+          <button class="add-btn" id="btn-add-scr" title="Add screen capture feed (auto-splits largest tile)">+Scr</button>
+          <button class="add-btn" id="btn-add-mic" title="Add microphone channel to Audio Matrix">+Mic</button>
+          <button class="add-btn" id="btn-add-sys" title="Add system audio bus to Audio Matrix">+Sys</button>
+        </div>
+
+        <div class="tb-section tb-center">
+          <div class="telem-spark" title="Live render frame-timing stability (nominal 16.6ms / 60Hz)">
+            <canvas id="spark-canvas" class="spark-canvas" width="120" height="32"></canvas>
+            <span id="telem-framems" class="telem-val ok mono">16.6ms</span>
+          </div>
+          <span class="telem-chip">ENC:<span id="telem-enc" class="telem-val ok">HW</span></span>
+          <span class="telem-chip">DROP:<span id="telem-drop" class="telem-val ok">0</span></span>
+          <span class="telem-chip">QUEUE:<span id="telem-queue" class="telem-val ok">0</span></span>
+          <span class="telem-chip"><span class="telem-write-lbl">WRITE:</span><span id="telem-write" class="telem-val">324.0 MB/min</span></span>
+          <span class="tb-sep"></span>
+          <div class="preview-ctl" title="Control visual canvas redraw budget during recording">
+            <span class="preview-label">REC PREVIEW:</span>
+            <div class="seg-group" id="rec-preview-group" role="group" aria-label="Recording Preview Mode">
+              <button class="seg-btn active" data-mode="live" title="Full 60fps canvas preview during recording">Live</button>
+              <button class="seg-btn" data-mode="15fps" title="Throttle visual preview to 15fps while recording">15fps</button>
+              <button class="seg-btn" data-mode="off" title="Pause visual canvas redraws while recording for maximum encode headroom">Off</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="tb-section tb-right">
+          <button id="zoom-pill" class="zoom-pill" title="Restore tiled layout [Esc]">⤡ ZOOMED [ESC]</button>
+          <span id="timecode" class="timecode">00:00:00.00</span>
+          <button id="btn-snap-all" class="snap-btn" title="Capture lossless PNG stills from all visual feeds [P]">
+            ◎ SNAP<span class="tb-key-hint"> [P]</span>
+          </button>
+          <button id="btn-rec" class="rec-btn" title="Start / Stop multi-stem recording [Space]">
+            <span class="rec-dot">●</span><span id="btn-rec-label">REC 5</span><span class="tb-key-hint">[Space]</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- FULL-VIEWPORT ELASTIC TILED WORKSPACE -->
+      <main id="workspace" class="workspace" aria-label="Elastic Tiled Monitor Workspace"></main>
+
+      <!-- BOTTOM COMPACT VERIFIED-TAKE BAR -->
+      <footer id="take-bar" class="take-bar" aria-label="Verified Takes and Snapshots">
+        <div class="take-badge" id="take-badge"></div>
+        <div class="take-scroll" id="take-chips"></div>
+        <div class="take-actions">
+          <button class="ctl-btn" id="btn-copy-manifest" title="Copy verified JSON take manifest to clipboard">COPY MANIFEST</button>
+          <button class="ctl-btn" id="btn-dl-manifest" title="Download JSON take manifest">JSON ↓</button>
+          <button class="tile-icon-btn close-btn" id="btn-hide-takebar" title="Dismiss take bar">×</button>
+        </div>
+      </footer>
+    </div>
+
+    <!-- FLOATING GUTTER / SWAP HUD -->
+    <div id="floating-hud" class="floating-hud"></div>
+    <div id="status-toast" class="status-toast"></div>
+
+    <!-- SNAPSHOT LIGHTBOX INSPECTOR -->
+    <div id="snap-modal" class="modal-scrim" role="dialog" aria-modal="true" aria-label="Snapshot Inspector">
+      <div class="modal-panel">
+        <div class="modal-header">
+          <span id="modal-title" class="mono">SNAPSHOT</span>
+          <div style="display: flex; gap: 6px; align-items: center">
+            <a id="modal-dl" class="ctl-btn on" download="snapshot.png">DOWNLOAD PNG</a>
+            <button id="modal-close" class="ctl-btn">CLOSE [ESC]</button>
+          </div>
+        </div>
+        <div class="modal-body">
+          <img id="modal-img" alt="Captured video frame snapshot" />
+        </div>
+        <div class="modal-footer">
+          <span id="modal-meta"></span>
+          <span id="modal-time"></span>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      (function () {
+        "use strict";
+
+        /* ══════════════════════════════════════════════════════════════
+         1. STATE & DATA MODEL
+         ══════════════════════════════════════════════════════════════ */
+        const PRESETS = {
+          balanced: { root: 0.56, left: 0.68, right: 0.5 },
+          "screen-lead": { root: 0.72, left: 0.74, right: 0.5 },
+          "dual-cam": { root: 0.4, left: 0.62, right: 0.5 },
+          "audio-heavy": { root: 0.56, left: 0.46, right: 0.5 },
+        };
+
+        let nextChannelNum = 7;
+        let nextSplitUid = 10;
+        let extraCamIdx = 0;
+        let extraScrIdx = 0;
+        let extraMicIdx = 0;
+        let extraSysIdx = 0;
+
+        const EXTRA_CAM_NAMES = ["CAM_C · WIDE", "CAM_D · MACRO", "CAM_E · DESK", "CAM_F · SIDE"];
+        const EXTRA_SCR_NAMES = ["SCREEN_2 · DOCS", "SCREEN_3 · TERM", "SCREEN_4 · BROWSER"];
+        const EXTRA_MIC_NAMES = ["MIC_3 · LAV", "MIC_4 · AMBIENT", "MIC_5 · DESK"];
+        const EXTRA_SYS_NAMES = ["SYS_2 · DAW", "SYS_3 · CALL", "SYS_4 · BROWSER"];
+
+        const state = {
+          recording: false,
+          recStartMs: 0,
+          recElapsedMs: 0,
+          recPreview: "live", // 'live' | '15fps' | 'off'
+          activePreset: "balanced",
+          zoomedPaneId: null,
+          droppedFrames: 0,
+          encodeQueue: 0,
+
+          visualSources: [
+            {
+              id: "src-screen-1",
+              num: "01",
+              title: "01 SCREEN · IDE",
+              kind: "screen",
+              scene: "ide",
+              armed: true,
+              width: 1920,
+              height: 1080,
+              fps: 60,
+              bitrateMbps: 14.2,
+              liveMbps: 14.2,
+              bytesWritten: 0,
+              drops: 0,
+              cursorOn: true,
+              hint: "TEXT", // TEXT | MOTION | DETAIL
+              audRoute: "SPLIT", // SPLIT | MUX | NONE
+              flipH: false,
+              flipV: false,
+              rotate: 0,
+              flashUntil: 0,
+              previewSlateDrawn: false,
+            },
+            {
+              id: "src-cam-1",
+              num: "02",
+              title: "02 CAM_A · FACE",
+              kind: "camera",
+              scene: "face",
+              armed: true,
+              width: 1920,
+              height: 1080,
+              fps: 60,
+              bitrateMbps: 12.6,
+              liveMbps: 12.6,
+              bytesWritten: 0,
+              drops: 0,
+              focusMode: "M", // M | A
+              focusDist: 1.25, // 0.30 .. 5.00m
+              subjectDist: 1.25,
+              ev: 0.0, // -2.0 .. +2.0
+              iso: 400, // 100 .. 6400
+              wb: 5600, // 2800 .. 8500K
+              flipH: false,
+              flipV: false,
+              rotate: 0,
+              flashUntil: 0,
+              focusReticle: null, // { x, y, dist, until }
+              previewSlateDrawn: false,
+            },
+            {
+              id: "src-cam-2",
+              num: "03",
+              title: "03 CAM_B · OVERHEAD",
+              kind: "camera",
+              scene: "overhead",
+              armed: true,
+              width: 1920,
+              height: 1080,
+              fps: 60,
+              bitrateMbps: 11.8,
+              liveMbps: 11.8,
+              bytesWritten: 0,
+              drops: 0,
+              focusMode: "A",
+              focusDist: 0.85,
+              subjectDist: 0.85,
+              ev: 0.0,
+              iso: 400,
+              wb: 5400,
+              flipH: false,
+              flipV: false,
+              rotate: 0,
+              flashUntil: 0,
+              focusReticle: null,
+              previewSlateDrawn: false,
+            },
+          ],
+
+          audioSources: [
+            {
+              id: "aud-mic-1",
+              num: "04",
+              title: "04 MIC_1",
+              sub: "SHURE SM7B · MONO",
+              kind: "mic",
+              channels: 1,
+              armed: true,
+              bitrateMbps: 2.304,
+              bytesWritten: 0,
+              gainDb: 0.0,
+              nr: true,
+              aec: false,
+              agc: false,
+              mon: true,
+              mute: false,
+              rmsL: -18,
+              rmsR: -18,
+              peakL: -13.4,
+              peakR: -13.4,
+              holdL: -12.0,
+              holdR: -12.0,
+              holdTimeL: 0,
+              holdTimeR: 0,
+              clips: 0,
+              phase: 0.4,
+            },
+            {
+              id: "aud-mic-2",
+              num: "05",
+              title: "05 MIC_2",
+              sub: "BOOM COND · MONO",
+              kind: "mic",
+              channels: 1,
+              armed: false,
+              bitrateMbps: 2.304,
+              bytesWritten: 0,
+              gainDb: 0.0,
+              nr: true,
+              aec: true,
+              agc: false,
+              mon: false,
+              mute: false,
+              rmsL: -34,
+              rmsR: -34,
+              peakL: -29.2,
+              peakR: -29.2,
+              holdL: -27.5,
+              holdR: -27.5,
+              holdTimeL: 0,
+              holdTimeR: 0,
+              clips: 0,
+              phase: 2.1,
+            },
+            {
+              id: "aud-sys-1",
+              num: "06",
+              title: "06 SYS_OUT",
+              sub: "APP LOOPBACK · ST",
+              kind: "sys",
+              channels: 2,
+              armed: true,
+              bitrateMbps: 2.304,
+              bytesWritten: 0,
+              gainDb: 0.0,
+              restrict: true,
+              suppress: false,
+              mon: true,
+              mute: false,
+              rmsL: -21,
+              rmsR: -22,
+              peakL: -15.8,
+              peakR: -16.4,
+              holdL: -14.0,
+              holdR: -14.8,
+              holdTimeL: 0,
+              holdTimeR: 0,
+              clips: 0,
+              phase: 4.3,
+            },
+          ],
+
+          takes: [],
+          selectedTakeIdx: -1,
+          snapshots: [],
+          takeBarDismissed: false,
+        };
+
+        /* Recursive Binary Split Tree */
+        let layoutTree = {
+          type: "split",
+          id: "sp-root",
+          dir: "h",
+          ratio: PRESETS.balanced.root,
+          a: {
+            type: "split",
+            id: "sp-left",
+            dir: "v",
+            ratio: PRESETS.balanced.left,
+            a: { type: "leaf", paneId: "src-screen-1" },
+            b: { type: "leaf", paneId: "pane-audio" },
+          },
+          b: {
+            type: "split",
+            id: "sp-right",
+            dir: "v",
+            ratio: PRESETS.balanced.right,
+            a: { type: "leaf", paneId: "src-cam-1" },
+            b: { type: "leaf", paneId: "src-cam-2" },
+          },
+        };
+
+        /* Persistent DOM Maps (avoid canvas recreation on swap/split/zoom) */
+        const paneDomMap = new Map(); // paneId -> { tileEl, ...refs }
+        const audioRowDomMap = new Map(); // audioId -> { rowEl, ...refs }
+
+        /* Cached Top-Level Elements */
+        const elWorkspace = document.getElementById("workspace");
+        const elSparkCanvas = document.getElementById("spark-canvas");
+        const sparkCtx = elSparkCanvas.getContext("2d");
+        const elFrameMs = document.getElementById("telem-framems");
+        const elEnc = document.getElementById("telem-enc");
+        const elDrop = document.getElementById("telem-drop");
+        const elQueue = document.getElementById("telem-queue");
+        const elWrite = document.getElementById("telem-write");
+        const elTimecode = document.getElementById("timecode");
+        const elBtnRec = document.getElementById("btn-rec");
+        const elBtnRecLabel = document.getElementById("btn-rec-label");
+        const elZoomPill = document.getElementById("zoom-pill");
+        const elFloatingHud = document.getElementById("floating-hud");
+        const elToast = document.getElementById("status-toast");
+        const elTakeBar = document.getElementById("take-bar");
+        const elTakeBadge = document.getElementById("take-badge");
+        const elTakeChips = document.getElementById("take-chips");
+
+        const elModal = document.getElementById("snap-modal");
+        const elModalTitle = document.getElementById("modal-title");
+        const elModalImg = document.getElementById("modal-img");
+        const elModalDl = document.getElementById("modal-dl");
+        const elModalMeta = document.getElementById("modal-meta");
+        const elModalTime = document.getElementById("modal-time");
+
+        let toastTimer = null;
+        function showToast(msg, tone) {
+          elToast.textContent = msg;
+          elToast.className = "status-toast visible" + (tone ? " " + tone : "");
+          if (toastTimer) clearTimeout(toastTimer);
+          toastTimer = setTimeout(function () {
+            elToast.className = "status-toast";
+          }, 2000);
+        }
+
+        /* ══════════════════════════════════════════════════════════════
+         2. HELPERS & FORMATTING
+         ══════════════════════════════════════════════════════════════ */
+        function clamp(v, lo, hi) {
+          return v < lo ? lo : v > hi ? hi : v;
+        }
+
+        function fmtTimecode(ms) {
+          const totalCs = Math.floor(ms / 10);
+          const cs = totalCs % 100;
+          const totalSec = Math.floor(totalCs / 100);
+          const s = totalSec % 60;
+          const m = Math.floor(totalSec / 60) % 60;
+          const h = Math.floor(totalSec / 3600);
+          return String(h).padStart(2, "0") + ":" + String(m).padStart(2, "0") + ":" + String(s).padStart(2, "0") + "." + String(cs).padStart(2, "0");
+        }
+
+        function fmtMB(bytes) {
+          const mb = bytes / (1024 * 1024);
+          if (mb >= 1000) return (mb / 1024).toFixed(2) + " GB";
+          return mb.toFixed(1) + " MB";
+        }
+
+        function fmtSigned(val, decimals) {
+          const n = Number(val);
+          const s = Math.abs(n) < 1e-6 ? (0).toFixed(decimals) : n.toFixed(decimals);
+          return (n >= -1e-6 ? "+" : "") + s;
+        }
+
+        function getVisualById(id) {
+          return state.visualSources.find(function (s) {
+            return s.id === id;
+          });
+        }
+
+        function getAudioById(id) {
+          return state.audioSources.find(function (s) {
+            return s.id === id;
+          });
+        }
+
+        function countArmed() {
+          let n = 0;
+          for (let i = 0; i < state.visualSources.length; i++) if (state.visualSources[i].armed) n++;
+          for (let i = 0; i < state.audioSources.length; i++) if (state.audioSources[i].armed) n++;
+          return n;
+        }
+
+        function totalArmedMbps() {
+          let mbps = 0;
+          for (let i = 0; i < state.visualSources.length; i++) {
+            if (state.visualSources[i].armed) mbps += state.visualSources[i].liveMbps;
+          }
+          for (let i = 0; i < state.audioSources.length; i++) {
+            if (state.audioSources[i].armed) mbps += state.audioSources[i].bitrateMbps;
+          }
+          return mbps;
+        }
+
+        function totalAudioMonitoredMbps() {
+          let mbps = 0;
+          for (let i = 0; i < state.audioSources.length; i++) {
+            mbps += state.audioSources[i].bitrateMbps;
+          }
+          return mbps;
+        }
+
+        function updateTransportSummary() {
+          const armed = countArmed();
+          elBtnRec.disabled = !state.recording && armed === 0;
+          if (state.recording) {
+            elBtnRec.classList.add("is-rec");
+            elBtnRecLabel.textContent = "STOP " + armed;
+            elTimecode.classList.add("is-rec");
+          } else {
+            elBtnRec.classList.remove("is-rec");
+            elBtnRecLabel.textContent = "REC " + armed;
+            elTimecode.classList.remove("is-rec");
+          }
+          const mbPerMin = totalArmedMbps() * 7.5; // Mb/s * 60 / 8 = MB/min
+          elWrite.textContent = mbPerMin.toFixed(1) + " MB/min";
+
+          const audioPane = paneDomMap.get("pane-audio");
+          if (audioPane && audioPane.rateEl) {
+            audioPane.rateEl.textContent = totalAudioMonitoredMbps().toFixed(1) + " Mb/s · 48kHz PCM WAV";
+          }
+        }
+
+        /* ══════════════════════════════════════════════════════════════
+         3. FLAT SCRUB / CLICK-TO-TYPE NUMERIC CONTROL FACTORY
+         ══════════════════════════════════════════════════════════════ */
+        function createScrubCell(opts) {
+          // opts: { label, min, max, step, defaultVal, getVal, setVal, format, parse, extraClass, onBeforeChange }
+          const cell = document.createElement("div");
+          cell.className = "scrub-cell" + (opts.extraClass ? " " + opts.extraClass : "");
+          cell.title = opts.label + ": Drag left/right (Shift=fine) · Scroll · Click to type · Double-click to reset";
+
+          const fill = document.createElement("div");
+          fill.className = "scrub-fill";
+          const lbl = document.createElement("span");
+          lbl.className = "scrub-label";
+          lbl.textContent = opts.label;
+          const valSpan = document.createElement("span");
+          valSpan.className = "scrub-val";
+
+          cell.appendChild(fill);
+          cell.appendChild(lbl);
+          cell.appendChild(valSpan);
+
+          let editing = false;
+
+          function refresh() {
+            const v = opts.getVal();
+            const pct = clamp((v - opts.min) / (opts.max - opts.min), 0, 1) * 100;
+            fill.style.width = pct.toFixed(1) + "%";
+            valSpan.textContent = opts.format(v);
+            if (opts.isWarn && opts.isWarn(v)) {
+              cell.classList.add("is-warn");
+            } else {
+              cell.classList.remove("is-warn");
+            }
+          }
+
+          function commitValue(raw) {
+            const stepped = Math.round(raw / opts.step) * opts.step;
+            const clamped = clamp(Number(stepped.toFixed(4)), opts.min, opts.max);
+            if (opts.onBeforeChange) opts.onBeforeChange(clamped);
+            opts.setVal(clamped);
+            refresh();
+          }
+
+          function startTyping() {
+            if (editing) return;
+            editing = true;
+            cell.classList.add("editing");
+            valSpan.style.display = "none";
+
+            const inp = document.createElement("input");
+            inp.type = "text";
+            inp.className = "scrub-input";
+            inp.value = String(opts.getVal());
+            cell.appendChild(inp);
+            inp.focus();
+            inp.select();
+
+            let closed = false;
+            function finish(apply) {
+              if (closed) return;
+              closed = true;
+              editing = false;
+              cell.classList.remove("editing");
+              if (apply) {
+                const parsed = opts.parse ? opts.parse(inp.value) : parseFloat(inp.value);
+                if (!Number.isNaN(parsed)) commitValue(parsed);
+              }
+              if (inp.parentNode === cell) cell.removeChild(inp);
+              valSpan.style.display = "";
+              refresh();
+            }
+
+            inp.addEventListener("keydown", function (e) {
+              e.stopPropagation();
+              if (e.key === "Enter") {
+                e.preventDefault();
+                finish(true);
+              } else if (e.key === "Escape") {
+                e.preventDefault();
+                finish(false);
+              }
+            });
+            inp.addEventListener("blur", function () {
+              finish(true);
+            });
+          }
+
+          let lastClickTime = 0;
+
+          cell.addEventListener("pointerdown", function (e) {
+            if (e.button !== 0 || editing) return;
+            e.preventDefault();
+            e.stopPropagation();
+
+            const startX = e.clientX;
+            const startVal = opts.getVal();
+            const range = opts.max - opts.min;
+            let moved = false;
+
+            function onMove(ev) {
+              const dx = ev.clientX - startX;
+              if (!moved && Math.abs(dx) >= 3) {
+                moved = true;
+                cell.classList.add("scrubbing");
+                document.body.classList.add("cursor-ew");
+              }
+              if (moved) {
+                const sensitivity = ev.shiftKey ? 0.2 : 1.0;
+                const delta = (dx / 130) * range * sensitivity;
+                commitValue(startVal + delta);
+              }
+            }
+
+            function onUp() {
+              window.removeEventListener("pointermove", onMove);
+              window.removeEventListener("pointerup", onUp);
+              cell.classList.remove("scrubbing");
+              document.body.classList.remove("cursor-ew");
+              if (!moved) {
+                const now = performance.now();
+                if (now - lastClickTime < 250) {
+                  lastClickTime = 0;
+                  commitValue(opts.defaultVal);
+                } else {
+                  lastClickTime = now;
+                  setTimeout(function () {
+                    if (lastClickTime === now) {
+                      lastClickTime = 0;
+                      startTyping();
+                    }
+                  }, 210);
+                }
+              }
+            }
+
+            window.addEventListener("pointermove", onMove);
+            window.addEventListener("pointerup", onUp);
+          });
+
+          cell.addEventListener(
+            "wheel",
+            function (e) {
+              if (editing) return;
+              e.preventDefault();
+              e.stopPropagation();
+              const dir = e.deltaY < 0 ? 1 : -1;
+              const mult = e.shiftKey ? 5 : 1;
+              commitValue(opts.getVal() + dir * opts.step * mult);
+            },
+            { passive: false },
+          );
+
+          refresh();
+          return { el: cell, refresh: refresh };
+        }
+
+        /* ══════════════════════════════════════════════════════════════
+         4. BINARY SPLIT-PANE TREE OPERATIONS
+         ══════════════════════════════════════════════════════════════ */
+        function findSplitById(node, id) {
+          if (!node) return null;
+          if (node.type === "split") {
+            if (node.id === id) return node;
+            return findSplitById(node.a, id) || findSplitById(node.b, id);
+          }
+          return null;
+        }
+
+        function findLeaf(node, paneId) {
+          if (!node) return null;
+          if (node.type === "leaf") return node.paneId === paneId ? node : null;
+          return findLeaf(node.a, paneId) || findLeaf(node.b, paneId);
+        }
+
+        function swapLeavesInTree(tree, paneIdA, paneIdB) {
+          if (paneIdA === paneIdB) return false;
+          const leafA = findLeaf(tree, paneIdA);
+          const leafB = findLeaf(tree, paneIdB);
+          if (!leafA || !leafB) return false;
+          leafA.paneId = paneIdB;
+          leafB.paneId = paneIdA;
+          return true;
+        }
+
+        function splitLeafInTree(node, targetPaneId, newPaneId, dir) {
+          if (node.type === "leaf") {
+            if (node.paneId === targetPaneId) {
+              return {
+                type: "split",
+                id: "sp-" + nextSplitUid++,
+                dir: dir,
+                ratio: targetPaneId === "pane-audio" ? 0.68 : 0.5,
+                a: targetPaneId === "pane-audio" ? { type: "leaf", paneId: newPaneId } : node,
+                b: targetPaneId === "pane-audio" ? node : { type: "leaf", paneId: newPaneId },
+              };
+            }
+            return node;
+          }
+          node.a = splitLeafInTree(node.a, targetPaneId, newPaneId, dir);
+          node.b = splitLeafInTree(node.b, targetPaneId, newPaneId, dir);
+          return node;
+        }
+
+        function removeLeafFromTree(node, paneId) {
+          if (!node) return null;
+          if (node.type === "leaf") {
+            return node.paneId === paneId ? null : node;
+          }
+          const nextA = removeLeafFromTree(node.a, paneId);
+          const nextB = removeLeafFromTree(node.b, paneId);
+          if (!nextA) return nextB;
+          if (!nextB) return nextA;
+          node.a = nextA;
+          node.b = nextB;
+          return node;
+        }
+
+        function chooseLargestVisualPaneId() {
+          let bestId = null;
+          let bestArea = -1;
+          let bestRect = null;
+          for (let i = 0; i < state.visualSources.length; i++) {
+            const id = state.visualSources[i].id;
+            const entry = paneDomMap.get(id);
+            if (entry && entry.tileEl) {
+              const rect = entry.tileEl.getBoundingClientRect();
+              const area = rect.width * rect.height;
+              if (area > bestArea) {
+                bestArea = area;
+                bestId = id;
+                bestRect = rect;
+              }
+            }
+          }
+          if (!bestId) {
+            return { paneId: "pane-audio", dir: "v" };
+          }
+          const dir = bestRect && bestRect.width >= bestRect.height * 1.2 ? "h" : "v";
+          return { paneId: bestId, dir: dir };
+        }
+
+        function buildBalancedStack(paneIds, dir) {
+          if (paneIds.length === 0) return null;
+          if (paneIds.length === 1) return { type: "leaf", paneId: paneIds[0] };
+          const mid = Math.ceil(paneIds.length / 2);
+          const left = buildBalancedStack(paneIds.slice(0, mid), dir === "v" ? "h" : "v");
+          const right = buildBalancedStack(paneIds.slice(mid), dir === "v" ? "h" : "v");
+          return {
+            type: "split",
+            id: "sp-" + nextSplitUid++,
+            dir: dir,
+            ratio: mid / paneIds.length,
+            a: left,
+            b: right,
+          };
+        }
+
+        function applyPreset(presetKey) {
+          const cfg = PRESETS[presetKey];
+          if (!cfg) return;
+          state.activePreset = presetKey;
+          state.zoomedPaneId = null;
+          updatePresetButtons();
+          updateZoomUI();
+
+          const root = findSplitById(layoutTree, "sp-root");
+          const left = findSplitById(layoutTree, "sp-left");
+          const right = findSplitById(layoutTree, "sp-right");
+
+          if (root && left && right && layoutTree === root) {
+            root.ratio = cfg.root;
+            left.ratio = cfg.left;
+            right.ratio = cfg.right;
+          } else {
+            // Cleanly reconstruct tree keeping all active visual sources + audio matrix
+            const visuals = state.visualSources.map(function (s) {
+              return s.id;
+            });
+            if (visuals.length === 0) {
+              layoutTree = { type: "leaf", paneId: "pane-audio" };
+            } else if (visuals.length === 1) {
+              layoutTree = {
+                type: "split",
+                id: "sp-left",
+                dir: "v",
+                ratio: cfg.left,
+                a: { type: "leaf", paneId: visuals[0] },
+                b: { type: "leaf", paneId: "pane-audio" },
+              };
+            } else {
+              const leadId = visuals[0];
+              const rest = visuals.slice(1);
+              const rightSubtree =
+                rest.length === 1
+                  ? { type: "leaf", paneId: rest[0] }
+                  : {
+                      type: "split",
+                      id: "sp-right",
+                      dir: "v",
+                      ratio: cfg.right,
+                      a: { type: "leaf", paneId: rest[0] },
+                      b: buildBalancedStack(rest.slice(1), "h"),
+                    };
+              layoutTree = {
+                type: "split",
+                id: "sp-root",
+                dir: "h",
+                ratio: cfg.root,
+                a: {
+                  type: "split",
+                  id: "sp-left",
+                  dir: "v",
+                  ratio: cfg.left,
+                  a: { type: "leaf", paneId: leadId },
+                  b: { type: "leaf", paneId: "pane-audio" },
+                },
+                b: rightSubtree,
+              };
+            }
+          }
+          renderWorkspace();
+        }
+
+        function updatePresetButtons() {
+          const btns = document.querySelectorAll("#preset-group .seg-btn");
+          for (let i = 0; i < btns.length; i++) {
+            btns[i].classList.toggle("active", btns[i].dataset.preset === state.activePreset);
+          }
+        }
+
+        function updateZoomUI() {
+          elZoomPill.classList.toggle("visible", Boolean(state.zoomedPaneId));
+          paneDomMap.forEach(function (entry, paneId) {
+            if (entry.zoomBtn) {
+              const z = state.zoomedPaneId === paneId;
+              entry.zoomBtn.classList.toggle("active", z);
+              entry.zoomBtn.textContent = z ? "⤡" : "⤢";
+              entry.zoomBtn.title = z ? "Restore tiled layout [Esc]" : "Maximize pane";
+            }
+          });
+        }
+
+        function toggleZoom(paneId) {
+          state.zoomedPaneId = state.zoomedPaneId === paneId ? null : paneId;
+          updateZoomUI();
+          renderWorkspace();
+        }
+
+        /* ══════════════════════════════════════════════════════════════
+         5. PANE DOM BUILDERS (VISUAL TILE & AUDIO MATRIX)
+         ══════════════════════════════════════════════════════════════ */
+        function attachDragToSwap(dragZoneEl, paneId) {
+          dragZoneEl.addEventListener("pointerdown", function (e) {
+            if (e.button !== 0 || state.zoomedPaneId) return;
+            e.preventDefault();
+
+            const startX = e.clientX;
+            const startY = e.clientY;
+            let dragging = false;
+            let currentTargetId = null;
+
+            const sourceEntry = paneDomMap.get(paneId);
+            const label = paneId === "pane-audio" ? "AUDIO MATRIX" : getVisualById(paneId) ? getVisualById(paneId).title : paneId;
+
+            function clearTargets() {
+              paneDomMap.forEach(function (entry) {
+                entry.tileEl.classList.remove("drag-target");
+              });
+            }
+
+            function hitTestPane(x, y) {
+              let found = null;
+              paneDomMap.forEach(function (entry, id) {
+                if (id === paneId) return;
+                if (!entry.tileEl.isConnected) return;
+                const r = entry.tileEl.getBoundingClientRect();
+                if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) {
+                  found = id;
+                }
+              });
+              return found;
+            }
+
+            function onMove(ev) {
+              if (!dragging && Math.hypot(ev.clientX - startX, ev.clientY - startY) > 6) {
+                dragging = true;
+                document.body.classList.add("cursor-grabbing");
+                if (sourceEntry) sourceEntry.tileEl.classList.add("drag-source");
+                elFloatingHud.textContent = "SWAP: " + label;
+                elFloatingHud.classList.add("visible");
+              }
+              if (dragging) {
+                elFloatingHud.style.left = ev.clientX + 12 + "px";
+                elFloatingHud.style.top = ev.clientY + 12 + "px";
+                const targetId = hitTestPane(ev.clientX, ev.clientY);
+                if (targetId !== currentTargetId) {
+                  clearTargets();
+                  currentTargetId = targetId;
+                  if (targetId && paneDomMap.has(targetId)) {
+                    paneDomMap.get(targetId).tileEl.classList.add("drag-target");
+                  }
+                }
+              }
+            }
+
+            function onUp() {
+              window.removeEventListener("pointermove", onMove);
+              window.removeEventListener("pointerup", onUp);
+              document.body.classList.remove("cursor-grabbing");
+              elFloatingHud.classList.remove("visible");
+              if (sourceEntry) sourceEntry.tileEl.classList.remove("drag-source");
+              clearTargets();
+
+              if (dragging && currentTargetId && currentTargetId !== paneId) {
+                if (swapLeavesInTree(layoutTree, paneId, currentTargetId)) {
+                  renderWorkspace();
+                  showToast("SWAPPED PANES", "ok");
+                }
+              }
+            }
+
+            window.addEventListener("pointermove", onMove);
+            window.addEventListener("pointerup", onUp);
+          });
+        }
+
+        function createVisualTile(src) {
+          const tile = document.createElement("section");
+          tile.className = "tile";
+          tile.dataset.paneId = src.id;
+
+          /* ── Flush 22px Header ── */
+          const header = document.createElement("div");
+          header.className = "tile-header";
+
+          const armBtn = document.createElement("button");
+          armBtn.className = "arm-btn" + (src.armed ? " armed" : "");
+          armBtn.textContent = src.armed ? "●" : "○";
+          armBtn.title = "Arm / Disarm stem for recording";
+          armBtn.addEventListener("click", function () {
+            if (state.recording) {
+              showToast("ARM STATE LOCKED DURING RECORDING", "warn");
+              return;
+            }
+            src.armed = !src.armed;
+            syncVisualArmUI(src);
+            updateTransportSummary();
+          });
+
+          const dragZone = document.createElement("div");
+          dragZone.className = "tile-drag-zone";
+          dragZone.title = "Drag header onto another tile to swap positions";
+
+          const grip = document.createElement("span");
+          grip.className = "drag-grip";
+          grip.textContent = "⋮⋮";
+
+          const titleEl = document.createElement("span");
+          titleEl.className = "tile-title";
+          titleEl.textContent = src.title;
+
+          const stateTag = document.createElement("span");
+          stateTag.className = "tile-state-tag";
+
+          dragZone.appendChild(grip);
+          dragZone.appendChild(titleEl);
+          dragZone.appendChild(stateTag);
+          attachDragToSwap(dragZone, src.id);
+
+          const telem = document.createElement("div");
+          telem.className = "tile-telem";
+
+          const tRes = document.createElement("span");
+          tRes.className = "t-res";
+          tRes.textContent = src.width + "×" + src.height;
+
+          const sep1 = document.createElement("span");
+          sep1.className = "t-sep-opt";
+          sep1.textContent = "·";
+
+          const tFps = document.createElement("span");
+          tFps.className = "t-fps t-strong";
+          tFps.textContent = src.fps.toFixed(1) + " fps";
+
+          const sep2 = document.createElement("span");
+          sep2.className = "t-sep-opt";
+          sep2.textContent = "·";
+
+          const tDrop = document.createElement("span");
+          tDrop.className = "t-drop t-ok";
+          tDrop.textContent = "0 drop";
+
+          const sep3 = document.createElement("span");
+          sep3.className = "t-sep-mid";
+          sep3.textContent = "·";
+
+          const tRate = document.createElement("span");
+          tRate.className = "t-rate";
+          tRate.textContent = src.bitrateMbps.toFixed(1) + " Mb/s";
+
+          const sep4 = document.createElement("span");
+          sep4.className = "t-sep-mid";
+          sep4.textContent = "·";
+
+          const tMb = document.createElement("span");
+          tMb.className = "t-mb";
+          tMb.textContent = "0.0 MB";
+
+          telem.appendChild(tRes);
+          telem.appendChild(sep1);
+          telem.appendChild(tFps);
+          telem.appendChild(sep2);
+          telem.appendChild(tDrop);
+          telem.appendChild(sep3);
+          telem.appendChild(tRate);
+          telem.appendChild(sep4);
+          telem.appendChild(tMb);
+
+          const zoomBtn = document.createElement("button");
+          zoomBtn.className = "tile-icon-btn";
+          zoomBtn.textContent = "⤢";
+          zoomBtn.title = "Maximize pane";
+          zoomBtn.addEventListener("click", function () {
+            toggleZoom(src.id);
+          });
+
+          const closeBtn = document.createElement("button");
+          closeBtn.className = "tile-icon-btn close-btn";
+          closeBtn.textContent = "×";
+          closeBtn.title = "Remove feed and reclaim space";
+          closeBtn.addEventListener("click", function () {
+            removeVisualSource(src.id);
+          });
+
+          header.appendChild(armBtn);
+          header.appendChild(dragZone);
+          header.appendChild(telem);
+          header.appendChild(zoomBtn);
+          header.appendChild(closeBtn);
+
+          /* ── Edge-to-Edge Procedural Canvas Viewport ── */
+          const viewport = document.createElement("div");
+          viewport.className = "tile-viewport" + (src.kind === "screen" ? " screen-vp" : "");
+
+          const canvas = document.createElement("canvas");
+          canvas.className = "tile-canvas";
+          const ctx = canvas.getContext("2d", { alpha: false });
+
+          const evHud = document.createElement("div");
+          evHud.className = "vp-hud-ev";
+
+          viewport.appendChild(canvas);
+          viewport.appendChild(evHud);
+
+          /* ── Flush Bottom 26px Inline Direct-Control Strip ── */
+          const controls = document.createElement("div");
+          controls.className = "tile-controls";
+
+          const ctlRefs = {};
+
+          if (src.kind === "camera") {
+            // Focus Scrub + [A]/[M] Toggle
+            const focPair = document.createElement("div");
+            focPair.className = "ctl-pair";
+
+            const focCell = createScrubCell({
+              label: "FOC",
+              min: 0.3,
+              max: 5.0,
+              step: 0.05,
+              defaultVal: src.subjectDist,
+              getVal: function () {
+                return src.focusDist;
+              },
+              setVal: function (v) {
+                src.focusDist = v;
+              },
+              onBeforeChange: function () {
+                if (src.focusMode !== "M") {
+                  src.focusMode = "M";
+                  syncFocusModeBtn();
+                }
+              },
+              format: function (v) {
+                return v >= 4.95 ? "∞" : v.toFixed(2) + "m";
+              },
+            });
+
+            const focModeBtn = document.createElement("button");
+            focModeBtn.className = "ctl-btn";
+            function syncFocusModeBtn() {
+              focModeBtn.textContent = src.focusMode;
+              focModeBtn.title = src.focusMode === "A" ? "Focus: AUTO (click for Manual)" : "Focus: MANUAL (click for Auto)";
+              focModeBtn.classList.toggle("on-ok", src.focusMode === "A");
+              focModeBtn.classList.toggle("on", src.focusMode === "M");
+            }
+            focModeBtn.addEventListener("click", function () {
+              src.focusMode = src.focusMode === "A" ? "M" : "A";
+              if (src.focusMode === "A") {
+                src.focusDist = src.subjectDist;
+                focCell.refresh();
+              }
+              syncFocusModeBtn();
+            });
+            syncFocusModeBtn();
+
+            focPair.appendChild(focCell.el);
+            focPair.appendChild(focModeBtn);
+            controls.appendChild(focPair);
+            ctlRefs.focCell = focCell;
+            ctlRefs.syncFocusModeBtn = syncFocusModeBtn;
+
+            // EV Scrub
+            const evCell = createScrubCell({
+              label: "EV",
+              min: -2.0,
+              max: 2.0,
+              step: 0.1,
+              defaultVal: 0.0,
+              getVal: function () {
+                return src.ev;
+              },
+              setVal: function (v) {
+                src.ev = v;
+              },
+              format: function (v) {
+                return fmtSigned(v, 1);
+              },
+              isWarn: function (v) {
+                return Math.abs(v) >= 1.5;
+              },
+            });
+            controls.appendChild(evCell.el);
+            ctlRefs.evCell = evCell;
+
+            // ISO Scrub
+            const isoCell = createScrubCell({
+              label: "ISO",
+              min: 100,
+              max: 6400,
+              step: 100,
+              defaultVal: 400,
+              getVal: function () {
+                return src.iso;
+              },
+              setVal: function (v) {
+                src.iso = Math.round(v);
+              },
+              format: function (v) {
+                return String(Math.round(v));
+              },
+              isWarn: function (v) {
+                return v >= 3200;
+              },
+            });
+            controls.appendChild(isoCell.el);
+            ctlRefs.isoCell = isoCell;
+
+            // WB Scrub
+            const wbCell = createScrubCell({
+              label: "WB",
+              min: 2800,
+              max: 8500,
+              step: 100,
+              defaultVal: 5600,
+              getVal: function () {
+                return src.wb;
+              },
+              setVal: function (v) {
+                src.wb = Math.round(v);
+              },
+              format: function (v) {
+                return Math.round(v) + "K";
+              },
+            });
+            controls.appendChild(wbCell.el);
+            ctlRefs.wbCell = wbCell;
+
+            // Direct-on-canvas interaction: Click to pull focus, Shift+Drag to adjust EV
+            canvas.title = "Click to pull focus · Shift+Drag to adjust Exposure (EV)";
+            canvas.addEventListener("pointerdown", function (e) {
+              if (e.button !== 0) return;
+              if (e.shiftKey) {
+                e.preventDefault();
+                const startY = e.clientY;
+                const startX = e.clientX;
+                const startEv = src.ev;
+                evHud.classList.add("visible");
+                evHud.textContent = "EV " + fmtSigned(src.ev, 1);
+                document.body.classList.add("cursor-ew");
+
+                function onMove(ev) {
+                  const delta = (startY - ev.clientY + (ev.clientX - startX) * 0.5) / 70;
+                  const next = clamp(Math.round((startEv + delta) * 10) / 10, -2.0, 2.0);
+                  src.ev = next;
+                  evCell.refresh();
+                  evHud.textContent = "EV " + fmtSigned(src.ev, 1);
+                }
+                function onUp() {
+                  window.removeEventListener("pointermove", onMove);
+                  window.removeEventListener("pointerup", onUp);
+                  document.body.classList.remove("cursor-ew");
+                  evHud.classList.remove("visible");
+                }
+                window.addEventListener("pointermove", onMove);
+                window.addEventListener("pointerup", onUp);
+                return;
+              }
+
+              // Click-to-pull focus!
+              const r = canvas.getBoundingClientRect();
+              const nx = clamp((e.clientX - r.left) / r.width, 0, 1);
+              const ny = clamp((e.clientY - r.top) / r.height, 0, 1);
+              // Distance map: center subject is at subjectDist; edges map slightly deeper/closer
+              const distFromCenter = Math.hypot(nx - 0.5, ny - 0.52);
+              let targetDist = src.subjectDist;
+              if (distFromCenter > 0.24) {
+                targetDist = clamp(Math.round((src.subjectDist + (distFromCenter - 0.2) * 3.8) * 20) / 20, 0.3, 5.0);
+              }
+              src.focusMode = "M";
+              src.focusDist = targetDist;
+              src.focusReticle = {
+                x: nx,
+                y: ny,
+                dist: targetDist,
+                until: performance.now() + 1400,
+              };
+              focCell.refresh();
+              syncFocusModeBtn();
+            });
+          } else {
+            // Screen Capture Controls: FPS 60 · CUR:ON · HINT:TEXT · AUD:SPLIT
+            const FPS_LIST = [30, 60, 120];
+            const fpsBtn = document.createElement("button");
+            fpsBtn.className = "ctl-btn on";
+            function syncFpsBtn() {
+              fpsBtn.textContent = "FPS " + src.fps;
+              src.bitrateMbps = src.fps === 120 ? 22.4 : src.fps === 60 ? 14.2 : 8.4;
+              src.liveMbps = src.bitrateMbps;
+              tFps.textContent = src.fps.toFixed(1) + " fps";
+              tRate.textContent = src.bitrateMbps.toFixed(1) + " Mb/s";
+              updateTransportSummary();
+            }
+            fpsBtn.addEventListener("click", function () {
+              const idx = (FPS_LIST.indexOf(src.fps) + 1) % FPS_LIST.length;
+              src.fps = FPS_LIST[idx];
+              syncFpsBtn();
+            });
+            fpsBtn.title = "Cycle capture framerate (30 / 60 / 120 fps)";
+            fpsBtn.textContent = "FPS " + src.fps;
+
+            const curBtn = document.createElement("button");
+            curBtn.className = "ctl-btn" + (src.cursorOn ? " on-ok" : "");
+            curBtn.textContent = src.cursorOn ? "CUR:ON" : "CUR:OFF";
+            curBtn.title = "Include system mouse cursor in capture";
+            curBtn.addEventListener("click", function () {
+              src.cursorOn = !src.cursorOn;
+              curBtn.textContent = src.cursorOn ? "CUR:ON" : "CUR:OFF";
+              curBtn.classList.toggle("on-ok", src.cursorOn);
+            });
+
+            const HINTS = ["TEXT", "MOTION", "DETAIL"];
+            const hintBtn = document.createElement("button");
+            hintBtn.className = "ctl-btn";
+            hintBtn.textContent = "HINT:" + src.hint;
+            hintBtn.title = "Encoder content hint (TEXT / MOTION / DETAIL)";
+            hintBtn.addEventListener("click", function () {
+              src.hint = HINTS[(HINTS.indexOf(src.hint) + 1) % HINTS.length];
+              hintBtn.textContent = "HINT:" + src.hint;
+              hintBtn.classList.toggle("on", src.hint !== "TEXT");
+            });
+
+            const ROUTES = ["SPLIT", "MUX", "NONE"];
+            const audBtn = document.createElement("button");
+            audBtn.className = "ctl-btn on";
+            audBtn.textContent = "AUD:" + src.audRoute;
+            audBtn.title = "Display audio routing (SPLIT separate WAV / MUX / NONE)";
+            audBtn.addEventListener("click", function () {
+              src.audRoute = ROUTES[(ROUTES.indexOf(src.audRoute) + 1) % ROUTES.length];
+              audBtn.textContent = "AUD:" + src.audRoute;
+              audBtn.classList.toggle("on", src.audRoute !== "NONE");
+            });
+
+            controls.appendChild(fpsBtn);
+            controls.appendChild(curBtn);
+            controls.appendChild(hintBtn);
+            controls.appendChild(audBtn);
+          }
+
+          const spacer = document.createElement("div");
+          spacer.className = "ctl-spacer";
+          controls.appendChild(spacer);
+
+          // Shared Transform & Snap Toggles: [H] [V] [↻0°] [◎]
+          const flipHBtn = document.createElement("button");
+          flipHBtn.className = "ctl-btn";
+          flipHBtn.textContent = "H";
+          flipHBtn.title = "Mirror horizontally";
+          flipHBtn.addEventListener("click", function () {
+            src.flipH = !src.flipH;
+            flipHBtn.classList.toggle("on", src.flipH);
+          });
+
+          const flipVBtn = document.createElement("button");
+          flipVBtn.className = "ctl-btn";
+          flipVBtn.textContent = "V";
+          flipVBtn.title = "Flip vertically";
+          flipVBtn.addEventListener("click", function () {
+            src.flipV = !src.flipV;
+            flipVBtn.classList.toggle("on", src.flipV);
+          });
+
+          const rotBtn = document.createElement("button");
+          rotBtn.className = "ctl-btn";
+          rotBtn.textContent = "↻0°";
+          rotBtn.title = "Rotate 90° clockwise";
+          rotBtn.addEventListener("click", function () {
+            src.rotate = (src.rotate + 90) % 360;
+            rotBtn.textContent = "↻" + src.rotate + "°";
+            rotBtn.classList.toggle("on", src.rotate !== 0);
+          });
+
+          const snapBtn = document.createElement("button");
+          snapBtn.className = "ctl-btn";
+          snapBtn.textContent = "◎";
+          snapBtn.title = "Capture PNG snapshot of this feed";
+          snapBtn.addEventListener("click", function () {
+            captureSnapshot([src]);
+          });
+
+          controls.appendChild(flipHBtn);
+          controls.appendChild(flipVBtn);
+          controls.appendChild(rotBtn);
+          controls.appendChild(snapBtn);
+
+          tile.appendChild(header);
+          tile.appendChild(viewport);
+          tile.appendChild(controls);
+
+          const entry = {
+            tileEl: tile,
+            armBtn: armBtn,
+            closeBtn: closeBtn,
+            zoomBtn: zoomBtn,
+            stateTag: stateTag,
+            tFps: tFps,
+            tDrop: tDrop,
+            tRate: tRate,
+            tMb: tMb,
+            canvas: canvas,
+            ctx: ctx,
+            viewport: viewport,
+            ctlRefs: ctlRefs,
+          };
+          paneDomMap.set(src.id, entry);
+          syncVisualArmUI(src);
+          return entry;
+        }
+
+        function syncVisualArmUI(src) {
+          const entry = paneDomMap.get(src.id);
+          if (!entry) return;
+          entry.armBtn.textContent = src.armed ? "●" : "○";
+          entry.armBtn.classList.toggle("armed", src.armed);
+          entry.armBtn.classList.toggle("recording", state.recording && src.armed);
+          entry.tileEl.classList.toggle("is-recording-armed", state.recording && src.armed);
+          entry.closeBtn.disabled = state.recording && src.armed;
+          entry.closeBtn.title = state.recording && src.armed ? "Armed stem locked during active recording" : "Remove feed and reclaim space";
+        }
+
+        /* ── Audio Matrix Pane ── */
+        function createAudioMatrixPane() {
+          const tile = document.createElement("section");
+          tile.className = "tile is-audio-pane";
+          tile.dataset.paneId = "pane-audio";
+
+          const header = document.createElement("div");
+          header.className = "tile-header";
+
+          const dragZone = document.createElement("div");
+          dragZone.className = "tile-drag-zone";
+          dragZone.title = "Drag header onto another tile to swap positions";
+
+          const grip = document.createElement("span");
+          grip.className = "drag-grip";
+          grip.textContent = "⋮⋮";
+
+          const titleEl = document.createElement("span");
+          titleEl.className = "tile-title";
+          titleEl.textContent = "AUDIO BUSES · ALL MONITORED";
+
+          dragZone.appendChild(grip);
+          dragZone.appendChild(titleEl);
+          attachDragToSwap(dragZone, "pane-audio");
+
+          const rateEl = document.createElement("span");
+          rateEl.className = "tile-telem mono";
+          rateEl.textContent = totalAudioMonitoredMbps().toFixed(1) + " Mb/s · 48kHz PCM WAV";
+
+          const addMicBtn = document.createElement("button");
+          addMicBtn.className = "audio-head-btn";
+          addMicBtn.textContent = "+Mic";
+          addMicBtn.title = "Append microphone row to Audio Matrix";
+          addMicBtn.addEventListener("click", addMicSource);
+
+          const addSysBtn = document.createElement("button");
+          addSysBtn.className = "audio-head-btn";
+          addSysBtn.textContent = "+Sys";
+          addSysBtn.title = "Append system audio bus to Audio Matrix";
+          addSysBtn.addEventListener("click", addSysSource);
+
+          const zoomBtn = document.createElement("button");
+          zoomBtn.className = "tile-icon-btn";
+          zoomBtn.textContent = "⤢";
+          zoomBtn.title = "Maximize Audio Matrix";
+          zoomBtn.addEventListener("click", function () {
+            toggleZoom("pane-audio");
+          });
+
+          header.appendChild(dragZone);
+          header.appendChild(rateEl);
+          header.appendChild(addMicBtn);
+          header.appendChild(addSysBtn);
+          header.appendChild(zoomBtn);
+
+          const colsHdr = document.createElement("div");
+          colsHdr.className = "audio-cols-hdr";
+          colsHdr.innerHTML =
+            "<span>ARM</span>" +
+            "<span>BUS</span>" +
+            "<span>METER · RMS / PEAK · CLIP</span>" +
+            '<span class="r">dBFS</span>' +
+            "<span>GAIN</span>" +
+            '<span class="r">DSP / MONITOR</span>' +
+            '<span class="r col-mb">STEM</span>' +
+            "<span></span>";
+
+          const rowsWrap = document.createElement("div");
+          rowsWrap.className = "audio-rows";
+
+          tile.appendChild(header);
+          tile.appendChild(colsHdr);
+          tile.appendChild(rowsWrap);
+
+          const entry = {
+            tileEl: tile,
+            rateEl: rateEl,
+            rowsWrap: rowsWrap,
+            zoomBtn: zoomBtn,
+          };
+          paneDomMap.set("pane-audio", entry);
+
+          for (let i = 0; i < state.audioSources.length; i++) {
+            rowsWrap.appendChild(createAudioRow(state.audioSources[i]));
+          }
+          return entry;
+        }
+
+        function createAudioRow(aud) {
+          const row = document.createElement("div");
+          row.className = "audio-row" + (aud.mute ? " muted" : "");
+          row.dataset.audioId = aud.id;
+
+          // Arm toggle
+          const armBtn = document.createElement("button");
+          armBtn.className = "arm-btn" + (aud.armed ? " armed" : "");
+          armBtn.textContent = aud.armed ? "●" : "○";
+          armBtn.title = "Arm / Disarm WAV stem for recording";
+          armBtn.addEventListener("click", function () {
+            if (state.recording) {
+              showToast("ARM STATE LOCKED DURING RECORDING", "warn");
+              return;
+            }
+            aud.armed = !aud.armed;
+            syncAudioArmUI(aud);
+            updateTransportSummary();
+          });
+
+          // Label
+          const labelBox = document.createElement("div");
+          labelBox.className = "audio-label-box";
+          const nameEl = document.createElement("span");
+          nameEl.className = "audio-name";
+          nameEl.textContent = aud.title;
+          const subEl = document.createElement("span");
+          subEl.className = "audio-sub";
+          subEl.textContent = aud.sub;
+          labelBox.appendChild(nameEl);
+          labelBox.appendChild(subEl);
+
+          // Flat Canvas Meter + Clip Counter
+          const meterWrap = document.createElement("div");
+          meterWrap.className = "meter-wrap";
+
+          const meterCanvas = document.createElement("canvas");
+          meterCanvas.className = "meter-canvas";
+          meterCanvas.width = 240;
+          meterCanvas.height = 16;
+          const meterCtx = meterCanvas.getContext("2d", { alpha: false });
+
+          const clipBtn = document.createElement("button");
+          clipBtn.className = "clip-pill";
+          clipBtn.textContent = "0";
+          clipBtn.title = "Clip count (click to reset)";
+          clipBtn.addEventListener("click", function () {
+            aud.clips = 0;
+            clipBtn.textContent = "0";
+            clipBtn.classList.remove("has-clip");
+          });
+
+          meterWrap.appendChild(meterCanvas);
+          meterWrap.appendChild(clipBtn);
+
+          // dBFS readout
+          const dbfsEl = document.createElement("span");
+          dbfsEl.className = "audio-dbfs";
+          dbfsEl.textContent = "-13.4 dB";
+
+          // Flat Scrub/Type GAIN cell
+          const gainCell = createScrubCell({
+            label: "GN",
+            min: -24.0,
+            max: 24.0,
+            step: 0.5,
+            defaultVal: 0.0,
+            extraClass: "audio-gain-cell",
+            getVal: function () {
+              return aud.gainDb;
+            },
+            setVal: function (v) {
+              aud.gainDb = v;
+            },
+            format: function (v) {
+              return fmtSigned(v, 1) + "dB";
+            },
+            isWarn: function (v) {
+              return v >= 12.0;
+            },
+          });
+
+          // DSP / Monitor / Mute Plain Text Toggles
+          const toggles = document.createElement("div");
+          toggles.className = "audio-toggles";
+
+          function makeToggle(text, prop, onClass, title, onChange) {
+            const b = document.createElement("button");
+            b.className = "ctl-btn" + (aud[prop] ? " " + onClass : "");
+            b.textContent = text;
+            b.title = title;
+            b.addEventListener("click", function () {
+              aud[prop] = !aud[prop];
+              b.classList.toggle(onClass, aud[prop]);
+              if (onChange) onChange();
+            });
+            return b;
+          }
+
+          if (aud.kind === "mic") {
+            toggles.appendChild(makeToggle("NR", "nr", "on", "Noise Reduction"));
+            toggles.appendChild(makeToggle("AEC", "aec", "on", "Acoustic Echo Cancellation"));
+            toggles.appendChild(makeToggle("AGC", "agc", "on", "Automatic Gain Control"));
+          } else {
+            toggles.appendChild(makeToggle("RESTRICT", "restrict", "on", "Restrict capture to target app audio"));
+            toggles.appendChild(makeToggle("SUPPRESS", "suppress", "on", "Suppress local mic bleed"));
+          }
+          toggles.appendChild(makeToggle("MON", "mon", "on-ok", "Live headphone monitoring"));
+          toggles.appendChild(
+            makeToggle("MUTE", "mute", "on-rec", "Mute bus", function () {
+              row.classList.toggle("muted", aud.mute);
+            }),
+          );
+
+          // Stem MB
+          const mbEl = document.createElement("span");
+          mbEl.className = "audio-mb";
+          mbEl.textContent = "0.0 MB";
+
+          // Remove button
+          const rmBtn = document.createElement("button");
+          rmBtn.className = "tile-icon-btn close-btn";
+          rmBtn.textContent = "×";
+          rmBtn.title = "Remove audio channel";
+          rmBtn.addEventListener("click", function () {
+            removeAudioSource(aud.id);
+          });
+
+          row.appendChild(armBtn);
+          row.appendChild(labelBox);
+          row.appendChild(meterWrap);
+          row.appendChild(dbfsEl);
+          row.appendChild(gainCell.el);
+          row.appendChild(toggles);
+          row.appendChild(mbEl);
+          row.appendChild(rmBtn);
+
+          audioRowDomMap.set(aud.id, {
+            rowEl: row,
+            armBtn: armBtn,
+            meterCanvas: meterCanvas,
+            meterCtx: meterCtx,
+            clipBtn: clipBtn,
+            dbfsEl: dbfsEl,
+            mbEl: mbEl,
+            rmBtn: rmBtn,
+          });
+          syncAudioArmUI(aud);
+          return row;
+        }
+
+        function syncAudioArmUI(aud) {
+          const entry = audioRowDomMap.get(aud.id);
+          if (!entry) return;
+          entry.armBtn.textContent = aud.armed ? "●" : "○";
+          entry.armBtn.classList.toggle("armed", aud.armed);
+          entry.armBtn.classList.toggle("recording", state.recording && aud.armed);
+          entry.rmBtn.disabled = state.audioSources.length <= 1 || (state.recording && aud.armed);
+        }
+
+        /* ══════════════════════════════════════════════════════════════
+         6. WORKSPACE TREE RENDERER & ELASTIC GUTTER RESIZING
+         ══════════════════════════════════════════════════════════════ */
+        function renderNode(node) {
+          if (node.type === "leaf") {
+            let entry = paneDomMap.get(node.paneId);
+            if (!entry) {
+              if (node.paneId === "pane-audio") {
+                entry = createAudioMatrixPane();
+              } else {
+                const src = getVisualById(node.paneId);
+                if (src) entry = createVisualTile(src);
+              }
+            }
+            return entry ? entry.tileEl : document.createElement("div");
+          }
+
+          const wrap = document.createElement("div");
+          wrap.className = "split-node " + (node.dir === "h" ? "split-h" : "split-v");
+
+          const childA = document.createElement("div");
+          childA.className = "split-child";
+          childA.style.flex = node.ratio.toFixed(4) + " 1 0px";
+          childA.appendChild(renderNode(node.a));
+
+          const gutter = document.createElement("div");
+          gutter.className = "gutter " + (node.dir === "h" ? "gutter-h" : "gutter-v");
+          gutter.title = "Drag to resize · Double-click to equalize 50/50";
+
+          const childB = document.createElement("div");
+          childB.className = "split-child";
+          childB.style.flex = (1 - node.ratio).toFixed(4) + " 1 0px";
+          childB.appendChild(renderNode(node.b));
+
+          // Live Elastic Gutter Drag
+          gutter.addEventListener("pointerdown", function (e) {
+            if (e.button !== 0) return;
+            e.preventDefault();
+            if (document.activeElement && document.activeElement.tagName === "INPUT") {
+              document.activeElement.blur();
+            }
+
+            const rect = wrap.getBoundingClientRect();
+            const isH = node.dir === "h";
+            const span = (isH ? rect.width : rect.height) - 5;
+            if (span <= 40) return;
+
+            const minPx = isH ? 180 : 108;
+            const minRatio = clamp(minPx / span, 0.14, 0.42);
+            const maxRatio = 1 - minRatio;
+
+            gutter.classList.add("dragging");
+            document.body.classList.add(isH ? "cursor-col" : "cursor-row");
+            elFloatingHud.classList.add("visible");
+
+            function updateRatio(clientX, clientY) {
+              const pos = isH ? clientX - rect.left - 2.5 : clientY - rect.top - 2.5;
+              const r = clamp(pos / span, minRatio, maxRatio);
+              node.ratio = r;
+              childA.style.flexGrow = r.toFixed(4);
+              childB.style.flexGrow = (1 - r).toFixed(4);
+
+              const pA = Math.round(r * 100);
+              const pB = 100 - pA;
+              elFloatingHud.textContent = pA + "% : " + pB + "%";
+              elFloatingHud.style.left = clientX + 12 + "px";
+              elFloatingHud.style.top = clientY + 12 + "px";
+
+              if (state.activePreset !== null) {
+                state.activePreset = null;
+                updatePresetButtons();
+              }
+            }
+
+            updateRatio(e.clientX, e.clientY);
+
+            function onMove(ev) {
+              updateRatio(ev.clientX, ev.clientY);
+            }
+
+            function onUp() {
+              window.removeEventListener("pointermove", onMove);
+              window.removeEventListener("pointerup", onUp);
+              gutter.classList.remove("dragging");
+              document.body.classList.remove("cursor-col", "cursor-row");
+              elFloatingHud.classList.remove("visible");
+            }
+
+            window.addEventListener("pointermove", onMove);
+            window.addEventListener("pointerup", onUp);
+          });
+
+          // Double-click gutter to equalize 50/50
+          gutter.addEventListener("dblclick", function (e) {
+            e.preventDefault();
+            node.ratio = 0.5;
+            childA.style.flexGrow = "0.5000";
+            childB.style.flexGrow = "0.5000";
+            state.activePreset = null;
+            updatePresetButtons();
+            showToast("SPLIT EQUALIZED 50% : 50%", "ok");
+          });
+
+          wrap.appendChild(childA);
+          wrap.appendChild(gutter);
+          wrap.appendChild(childB);
+          return wrap;
+        }
+
+        function renderWorkspace() {
+          // Detach existing nodes safely without destroying persisted pane DOM elements
+          while (elWorkspace.firstChild) {
+            elWorkspace.removeChild(elWorkspace.firstChild);
+          }
+          if (state.zoomedPaneId) {
+            let entry = paneDomMap.get(state.zoomedPaneId);
+            if (entry) {
+              elWorkspace.appendChild(entry.tileEl);
+              return;
+            }
+            state.zoomedPaneId = null;
+            updateZoomUI();
+          }
+          elWorkspace.appendChild(renderNode(layoutTree));
+          // Mark slate flag dirty so paused recording slates redraw cleanly to new dimensions
+          for (let i = 0; i < state.visualSources.length; i++) {
+            state.visualSources[i].previewSlateDrawn = false;
+          }
+        }
+
+        /* ══════════════════════════════════════════════════════════════
+         7. DYNAMIC SOURCE MANAGEMENT (+Cam, +Scr, +Mic, +Sys, Close)
+         ══════════════════════════════════════════════════════════════ */
+        function addCameraSource() {
+          const num = String(nextChannelNum++).padStart(2, "0");
+          const label = EXTRA_CAM_NAMES[extraCamIdx % EXTRA_CAM_NAMES.length];
+          const scenes = ["wide", "overhead", "face"];
+          const scene = scenes[extraCamIdx % scenes.length];
+          extraCamIdx++;
+
+          const src = {
+            id: "src-cam-" + num,
+            num: num,
+            title: num + " " + label,
+            kind: "camera",
+            scene: scene,
+            armed: !state.recording,
+            width: 1920,
+            height: 1080,
+            fps: 60,
+            bitrateMbps: 11.4,
+            liveMbps: 11.4,
+            bytesWritten: 0,
+            drops: 0,
+            focusMode: "A",
+            focusDist: 1.5,
+            subjectDist: 1.5,
+            ev: 0.0,
+            iso: 400,
+            wb: 5600,
+            flipH: false,
+            flipV: false,
+            rotate: 0,
+            flashUntil: 0,
+            focusReticle: null,
+            previewSlateDrawn: false,
+          };
+
+          const target = chooseLargestVisualPaneId();
+          state.visualSources.push(src);
+          createVisualTile(src);
+          layoutTree = splitLeafInTree(layoutTree, target.paneId, src.id, target.dir);
+          state.zoomedPaneId = null;
+          state.activePreset = null;
+          updatePresetButtons();
+          updateZoomUI();
+          renderWorkspace();
+          updateTransportSummary();
+          showToast("ADDED " + src.title, "ok");
+        }
+
+        function addScreenSource() {
+          const num = String(nextChannelNum++).padStart(2, "0");
+          const label = EXTRA_SCR_NAMES[extraScrIdx % EXTRA_SCR_NAMES.length];
+          const scene = extraScrIdx % 2 === 0 ? "docs" : "ide";
+          extraScrIdx++;
+
+          const src = {
+            id: "src-scr-" + num,
+            num: num,
+            title: num + " " + label,
+            kind: "screen",
+            scene: scene,
+            armed: !state.recording,
+            width: 1920,
+            height: 1080,
+            fps: 60,
+            bitrateMbps: 12.8,
+            liveMbps: 12.8,
+            bytesWritten: 0,
+            drops: 0,
+            cursorOn: true,
+            hint: "TEXT",
+            audRoute: "SPLIT",
+            flipH: false,
+            flipV: false,
+            rotate: 0,
+            flashUntil: 0,
+            previewSlateDrawn: false,
+          };
+
+          const target = chooseLargestVisualPaneId();
+          state.visualSources.push(src);
+          createVisualTile(src);
+          layoutTree = splitLeafInTree(layoutTree, target.paneId, src.id, target.dir);
+          state.zoomedPaneId = null;
+          state.activePreset = null;
+          updatePresetButtons();
+          updateZoomUI();
+          renderWorkspace();
+          updateTransportSummary();
+          showToast("ADDED " + src.title, "ok");
+        }
+
+        function removeVisualSource(id) {
+          const src = getVisualById(id);
+          if (!src) return;
+          if (state.recording && src.armed) {
+            showToast("CANNOT CLOSE ARMED FEED WHILE RECORDING", "warn");
+            return;
+          }
+          state.visualSources = state.visualSources.filter(function (s) {
+            return s.id !== id;
+          });
+          layoutTree = removeLeafFromTree(layoutTree, id) || { type: "leaf", paneId: "pane-audio" };
+          paneDomMap.delete(id);
+          if (state.zoomedPaneId === id) {
+            state.zoomedPaneId = null;
+            updateZoomUI();
+          }
+          state.activePreset = null;
+          updatePresetButtons();
+          renderWorkspace();
+          updateTransportSummary();
+          showToast("REMOVED " + src.title + " · SPACE RECLAIMED", "ok");
+        }
+
+        function addMicSource() {
+          const num = String(nextChannelNum++).padStart(2, "0");
+          const label = EXTRA_MIC_NAMES[extraMicIdx % EXTRA_MIC_NAMES.length];
+          extraMicIdx++;
+
+          const aud = {
+            id: "aud-mic-" + num,
+            num: num,
+            title: num + " " + label.split(" · ")[0],
+            sub: (label.split(" · ")[1] || "INPUT") + " · MONO",
+            kind: "mic",
+            channels: 1,
+            armed: !state.recording,
+            bitrateMbps: 2.304,
+            bytesWritten: 0,
+            gainDb: 0.0,
+            nr: true,
+            aec: false,
+            agc: false,
+            mon: true,
+            mute: false,
+            rmsL: -24,
+            rmsR: -24,
+            peakL: -18,
+            peakR: -18,
+            holdL: -18,
+            holdR: -18,
+            holdTimeL: 0,
+            holdTimeR: 0,
+            clips: 0,
+            phase: Math.random() * 6.28,
+          };
+          state.audioSources.push(aud);
+          const audioPane = paneDomMap.get("pane-audio");
+          if (audioPane) {
+            audioPane.rowsWrap.appendChild(createAudioRow(aud));
+            audioPane.rowsWrap.scrollTop = audioPane.rowsWrap.scrollHeight;
+          }
+          syncAllAudioArmUI();
+          updateTransportSummary();
+          showToast("ADDED " + aud.title + " TO AUDIO MATRIX", "ok");
+        }
+
+        function addSysSource() {
+          const num = String(nextChannelNum++).padStart(2, "0");
+          const label = EXTRA_SYS_NAMES[extraSysIdx % EXTRA_SYS_NAMES.length];
+          extraSysIdx++;
+
+          const aud = {
+            id: "aud-sys-" + num,
+            num: num,
+            title: num + " " + label.split(" · ")[0],
+            sub: (label.split(" · ")[1] || "BUS") + " · ST",
+            kind: "sys",
+            channels: 2,
+            armed: !state.recording,
+            bitrateMbps: 2.304,
+            bytesWritten: 0,
+            gainDb: 0.0,
+            restrict: true,
+            suppress: false,
+            mon: true,
+            mute: false,
+            rmsL: -22,
+            rmsR: -23,
+            peakL: -16,
+            peakR: -17,
+            holdL: -16,
+            holdR: -17,
+            holdTimeL: 0,
+            holdTimeR: 0,
+            clips: 0,
+            phase: Math.random() * 6.28,
+          };
+          state.audioSources.push(aud);
+          const audioPane = paneDomMap.get("pane-audio");
+          if (audioPane) {
+            audioPane.rowsWrap.appendChild(createAudioRow(aud));
+            audioPane.rowsWrap.scrollTop = audioPane.rowsWrap.scrollHeight;
+          }
+          syncAllAudioArmUI();
+          updateTransportSummary();
+          showToast("ADDED " + aud.title + " TO AUDIO MATRIX", "ok");
+        }
+
+        function removeAudioSource(id) {
+          if (state.audioSources.length <= 1) return;
+          const aud = getAudioById(id);
+          if (!aud) return;
+          if (state.recording && aud.armed) {
+            showToast("CANNOT REMOVE ARMED AUDIO STEM WHILE RECORDING", "warn");
+            return;
+          }
+          state.audioSources = state.audioSources.filter(function (a) {
+            return a.id !== id;
+          });
+          const entry = audioRowDomMap.get(id);
+          if (entry && entry.rowEl.parentNode) {
+            entry.rowEl.parentNode.removeChild(entry.rowEl);
+          }
+          audioRowDomMap.delete(id);
+          syncAllAudioArmUI();
+          updateTransportSummary();
+          showToast("REMOVED " + aud.title, "ok");
+        }
+
+        function syncAllAudioArmUI() {
+          for (let i = 0; i < state.audioSources.length; i++) {
+            syncAudioArmUI(state.audioSources[i]);
+          }
+        }
+
+        function syncAllVisualArmUI() {
+          for (let i = 0; i < state.visualSources.length; i++) {
+            syncVisualArmUI(state.visualSources[i]);
+          }
+        }
+
+        /* ══════════════════════════════════════════════════════════════
+         8. RECORDING, SNAPSHOTS & VERIFIED TAKE BAR
+         ══════════════════════════════════════════════════════════════ */
+        function toggleRecording() {
+          if (!state.recording) {
+            const armedCount = countArmed();
+            if (armedCount === 0) {
+              showToast("ARM AT LEAST ONE SOURCE TO RECORD", "warn");
+              return;
+            }
+            state.recording = true;
+            state.recStartMs = performance.now();
+            state.recElapsedMs = 0;
+            state.droppedFrames = 0;
+            state.encodeQueue = 0;
+            for (let i = 0; i < state.visualSources.length; i++) {
+              state.visualSources[i].bytesWritten = 0;
+              state.visualSources[i].drops = 0;
+              state.visualSources[i].previewSlateDrawn = false;
+            }
+            for (let i = 0; i < state.audioSources.length; i++) {
+              state.audioSources[i].bytesWritten = 0;
+            }
+            syncAllVisualArmUI();
+            syncAllAudioArmUI();
+            updatePreviewStateTags();
+            updateTransportSummary();
+            showToast("RECORDING " + armedCount + " PARALLEL STEMS (HW ENC)", "ok");
+          } else {
+            state.recording = false;
+            const durationMs = Math.max(250, performance.now() - state.recStartMs);
+            state.recElapsedMs = 0;
+            elTimecode.textContent = "00:00:00.00";
+
+            // Build verified take record
+            const stems = [];
+            let totalBytes = 0;
+            for (let i = 0; i < state.visualSources.length; i++) {
+              const s = state.visualSources[i];
+              if (!s.armed) continue;
+              const slug = s.title
+                .toLowerCase()
+                .replace(/[^a-z0-9]+/g, "_")
+                .replace(/^_|_$/g, "");
+              const bytes = Math.max(s.bytesWritten, (s.bitrateMbps / 8) * 1024 * 1024 * (durationMs / 1000));
+              totalBytes += bytes;
+              stems.push({
+                id: s.id,
+                file: slug + ".mp4",
+                kind: "VIDEO",
+                codec: "HEVC/HW 4:2:0",
+                spec: s.width + "×" + s.height + " @ " + s.fps + "fps",
+                bitrateMbps: Number(s.bitrateMbps.toFixed(1)),
+                bytes: Math.round(bytes),
+                droppedFrames: s.drops,
+              });
+            }
+            for (let i = 0; i < state.audioSources.length; i++) {
+              const a = state.audioSources[i];
+              if (!a.armed) continue;
+              const slug = a.title
+                .toLowerCase()
+                .replace(/[^a-z0-9]+/g, "_")
+                .replace(/^_|_$/g, "");
+              const bytes = Math.max(a.bytesWritten, (a.bitrateMbps / 8) * 1024 * 1024 * (durationMs / 1000));
+              totalBytes += bytes;
+              stems.push({
+                id: a.id,
+                file: slug + ".wav",
+                kind: "AUDIO",
+                codec: "PCM 24-bit 48kHz",
+                spec: a.channels === 2 ? "Stereo" : "Mono",
+                bitrateMbps: Number(a.bitrateMbps.toFixed(2)),
+                bytes: Math.round(bytes),
+                clips: a.clips,
+              });
+            }
+
+            const takeNum = state.takes.length + 1;
+            const digest =
+              ((takeNum * 2654435761 + Math.round(totalBytes)) >>> 0).toString(16).padStart(8, "0") +
+              ((Date.now() & 0xffffffff) >>> 0).toString(16).padStart(8, "0");
+
+            const take = {
+              number: takeNum,
+              label: "TAKE #" + String(takeNum).padStart(2, "0"),
+              timestamp: new Date().toISOString(),
+              durationMs: Math.round(durationMs),
+              durationTc: fmtTimecode(durationMs),
+              droppedFrames: state.droppedFrames,
+              encoder: "HW (Zero-Copy NV12)",
+              recPreviewMode: state.recPreview,
+              totalBytes: Math.round(totalBytes),
+              sha256Prefix: digest,
+              stems: stems,
+            };
+
+            state.takes.push(take);
+            state.selectedTakeIdx = state.takes.length - 1;
+            state.takeBarDismissed = false;
+
+            syncAllVisualArmUI();
+            syncAllAudioArmUI();
+            updatePreviewStateTags();
+            updateTransportSummary();
+            renderTakeBar();
+            showToast(take.label + " VERIFIED · 0 DROPPED · " + stems.length + " STEMS", "ok");
+          }
+        }
+
+        function captureSnapshot(sourceList) {
+          const now = performance.now();
+          const isoTs = new Date().toISOString();
+          const tc = state.recording ? fmtTimecode(now - state.recStartMs) : fmtTimecode(0);
+          let captured = 0;
+
+          for (let i = 0; i < sourceList.length; i++) {
+            const src = sourceList[i];
+            const entry = paneDomMap.get(src.id);
+            if (!entry || !entry.canvas) continue;
+
+            // Ensure canvas has fresh live image (even if REC PREVIEW was off)
+            drawVisualSource(src, entry, now, true);
+            let dataUrl = "";
+            try {
+              dataUrl = entry.canvas.toDataURL("image/png");
+            } catch (err) {
+              continue;
+            }
+
+            src.flashUntil = now + 130;
+            src.previewSlateDrawn = false;
+            captured++;
+
+            const slug = src.title
+              .toLowerCase()
+              .replace(/[^a-z0-9]+/g, "_")
+              .replace(/^_|_$/g, "");
+            const snapNum = state.snapshots.length + 1;
+            state.snapshots.push({
+              id: "snap-" + snapNum,
+              file: "still_" + String(snapNum).padStart(2, "0") + "_" + slug + ".png",
+              sourceTitle: src.title,
+              spec:
+                src.width +
+                "×" +
+                src.height +
+                (src.kind === "camera" ? " · EV " + fmtSigned(src.ev, 1) + " · ISO " + src.iso + " · " + src.wb + "K" : " · " + src.fps + "fps · " + src.hint),
+              timecode: tc,
+              timestamp: isoTs,
+              dataUrl: dataUrl,
+            });
+          }
+
+          if (captured > 0) {
+            state.takeBarDismissed = false;
+            renderTakeBar();
+            showToast("CAPTURED " + captured + " PNG STILL" + (captured > 1 ? "S" : ""), "ok");
+          }
+        }
+
+        function buildManifestObject() {
+          const take = state.selectedTakeIdx >= 0 ? state.takes[state.selectedTakeIdx] : null;
+          return {
+            schema: "recorder.elastic-tiler.manifest.v1",
+            exportedAt: new Date().toISOString(),
+            activeTake: take,
+            allTakesCount: state.takes.length,
+            snapshots: state.snapshots.map(function (s) {
+              return {
+                file: s.file,
+                source: s.sourceTitle,
+                spec: s.spec,
+                timecode: s.timecode,
+                timestamp: s.timestamp,
+              };
+            }),
+          };
+        }
+
+        function renderTakeBar() {
+          const hasContent = (state.takes.length > 0 || state.snapshots.length > 0) && !state.takeBarDismissed;
+          elTakeBar.classList.toggle("visible", hasContent);
+          if (!hasContent) return;
+
+          elTakeBadge.innerHTML = "";
+          elTakeChips.innerHTML = "";
+
+          const take = state.selectedTakeIdx >= 0 ? state.takes[state.selectedTakeIdx] : null;
+
+          if (take) {
+            if (state.takes.length > 1) {
+              for (let i = 0; i < state.takes.length; i++) {
+                const btn = document.createElement("button");
+                btn.className = "take-select-btn" + (i === state.selectedTakeIdx ? " active" : "");
+                btn.textContent = "#" + String(state.takes[i].number).padStart(2, "0");
+                btn.addEventListener(
+                  "click",
+                  (function (idx) {
+                    return function () {
+                      state.selectedTakeIdx = idx;
+                      renderTakeBar();
+                    };
+                  })(i),
+                );
+                elTakeBadge.appendChild(btn);
+              }
+            }
+
+            const ver = document.createElement("span");
+            ver.className = "take-verified";
+            ver.textContent = "VERIFIED " + take.droppedFrames + " DROPPED";
+
+            const info = document.createElement("span");
+            info.textContent = take.label + " · " + take.stems.length + " PARALLEL STEMS · " + take.durationTc + " · " + fmtMB(take.totalBytes);
+
+            elTakeBadge.appendChild(info);
+            elTakeBadge.appendChild(ver);
+
+            for (let i = 0; i < take.stems.length; i++) {
+              const st = take.stems[i];
+              const chip = document.createElement("button");
+              chip.className = "stem-chip";
+              chip.title = st.file + " · " + st.codec + " · " + st.spec + " (click to copy stem spec)";
+              chip.innerHTML =
+                '<span class="stem-kind">' +
+                (st.kind === "VIDEO" ? "VID" : "WAV") +
+                "</span>" +
+                "<span>" +
+                st.file +
+                "</span>" +
+                '<span class="stem-size">' +
+                fmtMB(st.bytes) +
+                "</span>";
+              chip.addEventListener(
+                "click",
+                (function (stem) {
+                  return function () {
+                    const txt = stem.file + " | " + stem.codec + " | " + stem.spec + " | " + fmtMB(stem.bytes);
+                    if (navigator.clipboard && navigator.clipboard.writeText) {
+                      navigator.clipboard.writeText(txt).catch(function () {});
+                    }
+                    showToast("STEM: " + txt, "ok");
+                  };
+                })(st),
+              );
+              elTakeChips.appendChild(chip);
+            }
+          } else {
+            const info = document.createElement("span");
+            info.textContent = "STILL CAPTURES · " + state.snapshots.length + " PNG";
+            elTakeBadge.appendChild(info);
+          }
+
+          // Append clickable PNG snapshot thumbnails (newest first or chronological)
+          for (let i = state.snapshots.length - 1; i >= 0; i--) {
+            const snap = state.snapshots[i];
+            const btn = document.createElement("button");
+            btn.className = "snap-thumb-btn";
+            btn.title = "Inspect " + snap.file + " (" + snap.spec + ")";
+
+            const img = document.createElement("img");
+            img.className = "snap-thumb-img";
+            img.src = snap.dataUrl;
+            img.alt = snap.file;
+
+            const lbl = document.createElement("span");
+            lbl.className = "snap-thumb-lbl";
+            lbl.textContent = snap.sourceTitle.slice(0, 8);
+
+            btn.appendChild(img);
+            btn.appendChild(lbl);
+            btn.addEventListener(
+              "click",
+              (function (s) {
+                return function () {
+                  openSnapModal(s);
+                };
+              })(snap),
+            );
+            elTakeChips.appendChild(btn);
+          }
+        }
+
+        function openSnapModal(snap) {
+          elModalTitle.textContent = snap.file + " · " + snap.sourceTitle;
+          elModalImg.src = snap.dataUrl;
+          elModalDl.href = snap.dataUrl;
+          elModalDl.download = snap.file;
+          elModalMeta.textContent = snap.spec;
+          elModalTime.textContent = "TC " + snap.timecode + " · " + snap.timestamp;
+          elModal.classList.add("visible");
+        }
+
+        function closeSnapModal() {
+          elModal.classList.remove("visible");
+        }
+
+        function updatePreviewStateTags() {
+          for (let i = 0; i < state.visualSources.length; i++) {
+            const src = state.visualSources[i];
+            const entry = paneDomMap.get(src.id);
+            if (!entry) continue;
+            const tag = entry.stateTag;
+            if (state.recording) {
+              if (state.recPreview === "off") {
+                tag.textContent = "PREV OFF";
+                tag.className = "tile-state-tag tag-warn";
+              } else if (state.recPreview === "15fps") {
+                tag.textContent = "PREV 15fps";
+                tag.className = "tile-state-tag tag-warn";
+              } else if (src.armed) {
+                tag.textContent = "REC";
+                tag.className = "tile-state-tag tag-rec";
+              } else {
+                tag.className = "tile-state-tag";
+              }
+            } else {
+              tag.className = "tile-state-tag";
+            }
+            src.previewSlateDrawn = false;
+          }
+        }
+
+        /* ══════════════════════════════════════════════════════════════
+         9. LIGHTWEIGHT PROCEDURAL VIDEO & METER RENDERERS
+         ══════════════════════════════════════════════════════════════ */
+        // Pre-generate tiny lightweight grain stamp for high-ISO simulation (zero per-pixel loops per frame)
+        const grainStamp = document.createElement("canvas");
+        grainStamp.width = 64;
+        grainStamp.height = 64;
+        (function buildGrainStamp() {
+          const gctx = grainStamp.getContext("2d");
+          const img = gctx.createImageData(64, 64);
+          let seed = 1337;
+          for (let i = 0; i < img.data.length; i += 4) {
+            seed = (seed * 16807) % 2147483647;
+            const v = (seed & 255) > 128 ? 255 : 0;
+            img.data[i] = v;
+            img.data[i + 1] = v;
+            img.data[i + 2] = v;
+            img.data[i + 3] = 28;
+          }
+          gctx.putImageData(img, 0, 0);
+        })();
+
+        function ensureCanvasSize(canvas, viewport) {
+          const rect = viewport.getBoundingClientRect();
+          if (rect.width < 4 || rect.height < 4) return null;
+          // Cap internal canvas resolution for peak recording efficiency (~760px max width)
+          const scale = Math.min(window.devicePixelRatio || 1, 1.25);
+          let w = Math.round(rect.width * scale);
+          let h = Math.round(rect.height * scale);
+          if (w > 760) {
+            h = Math.round(h * (760 / w));
+            w = 760;
+          }
+          w = Math.max(64, w);
+          h = Math.max(48, h);
+          if (canvas.width !== w || canvas.height !== h) {
+            canvas.width = w;
+            canvas.height = h;
+            return { w: w, h: h, resized: true };
+          }
+          return { w: w, h: h, resized: false };
+        }
+
+        function drawPausedSlate(src, ctx, w, h) {
+          ctx.fillStyle = "#090B0D";
+          ctx.fillRect(0, 0, w, h);
+
+          // Subtle technical crosshair grid
+          ctx.strokeStyle = "#151920";
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(w * 0.5, 16);
+          ctx.lineTo(w * 0.5, h - 16);
+          ctx.moveTo(16, h * 0.5);
+          ctx.lineTo(w - 16, h * 0.5);
+          ctx.stroke();
+
+          // Crisp center status frame
+          const bw = Math.min(w - 28, 310);
+          const bh = 68;
+          const bx = Math.round((w - bw) * 0.5);
+          const by = Math.round((h - bh) * 0.5);
+
+          ctx.fillStyle = "#12151B";
+          ctx.fillRect(bx, by, bw, bh);
+          ctx.strokeStyle = src.armed ? "#EF4444" : "#F59E0B";
+          ctx.lineWidth = 1;
+          ctx.strokeRect(bx + 0.5, by + 0.5, bw - 1, bh - 1);
+
+          ctx.textAlign = "center";
+          ctx.fillStyle = "#F59E0B";
+          ctx.font = "700 11px ui-monospace, SFMono-Regular, Menlo, monospace";
+          ctx.fillText("PREVIEW PAUSED · ZERO CANVAS LOAD", w * 0.5, by + 23);
+
+          ctx.fillStyle = "#E6EAF0";
+          ctx.font = "600 10.5px ui-monospace, SFMono-Regular, Menlo, monospace";
+          ctx.fillText((src.armed ? "● HW ENCODING " : "○ STANDBY ") + src.width + "×" + src.height + " @ " + src.fps + ".0 fps", w * 0.5, by + 41);
+
+          ctx.fillStyle = "#86909E";
+          ctx.font = "10px ui-monospace, SFMono-Regular, Menlo, monospace";
+          ctx.fillText("SWITCH REC PREVIEW TO LIVE OR 15FPS TO RESUME", w * 0.5, by + 56);
+          ctx.textAlign = "left";
+        }
+
+        const CODE_LINES = [
+          { k: "kw", txt: "struct ", v: "EncodePipeline {" },
+          { k: "tp", txt: "  hw_surface_t ", v: "nv12_ring[4];" },
+          { k: "tp", txt: "  atomic_u32   ", v: "dropped_frames; // 0" },
+          { k: "tp", txt: "  pcm_bus_t    ", v: "wav_48k[3];" },
+          { k: "cm", txt: "  // Zero-copy GPU -> NVENC DMA", v: "" },
+          { k: "fn", txt: "  int ", v: "submit_frame(uint64_t pts_ns) {" },
+          { k: "id", txt: "    if ", v: "(queue_depth() == 0) lock_ts(pts_ns);" },
+          { k: "id", txt: "    return ", v: "hw_encode_async(&nv12_ring[idx]);" },
+          { k: "id", txt: "  }", v: "" },
+          { k: "id", txt: "};", v: "" },
+        ];
+
+        function drawScreenScene(src, ctx, w, h, tSec) {
+          const isDocs = src.scene === "docs";
+          ctx.fillStyle = isDocs ? "#111419" : "#0B0E12";
+          ctx.fillRect(0, 0, w, h);
+
+          // Window chrome bar
+          const topH = Math.max(16, Math.round(h * 0.075));
+          ctx.fillStyle = "#151921";
+          ctx.fillRect(0, 0, w, topH);
+          ctx.fillStyle = "#222834";
+          ctx.fillRect(0, topH, w, 1);
+
+          // Tabs
+          ctx.fillStyle = "#1D232E";
+          ctx.fillRect(6, 3, Math.min(120, w * 0.28), topH - 3);
+          ctx.fillStyle = "#38BDF8";
+          ctx.fillRect(6, 3, Math.min(120, w * 0.28), 1.5);
+
+          ctx.fillStyle = "#D4DBE6";
+          ctx.font = "600 " + Math.max(8, Math.round(topH * 0.45)) + "px ui-monospace, Menlo, monospace";
+          ctx.fillText(isDocs ? "architecture.md" : "pipeline_hw.cc", 12, topH - 5);
+
+          // Left sidebar
+          const sideW = Math.round(w * 0.17);
+          ctx.fillStyle = "#0F1218";
+          ctx.fillRect(0, topH + 1, sideW, h - topH - 1);
+          ctx.fillStyle = "#1D222C";
+          ctx.fillRect(sideW, topH + 1, 1, h - topH - 1);
+
+          for (let i = 0; i < 8; i++) {
+            const y = topH + 12 + i * Math.max(11, h * 0.048);
+            if (y > h - 14) break;
+            ctx.fillStyle = i === 2 ? "#232B38" : "transparent";
+            if (i === 2) ctx.fillRect(3, y - 8, sideW - 6, 11);
+            ctx.fillStyle = i === 2 ? "#38BDF8" : "#586272";
+            ctx.fillRect(10 + (i % 2) * 6, y - 4, Math.max(16, sideW * (0.42 + ((i * 19) % 30) / 100)), 3);
+          }
+
+          // Main editor pane + bottom terminal split
+          const edX = sideW + 8;
+          const edW = w - edX - 8;
+          const termY = Math.round(h * 0.72);
+          const lineH = Math.max(11, Math.round((termY - topH - 16) / 10));
+          const fontSize = clamp(Math.round(lineH * 0.62), 8, 13);
+
+          ctx.font = fontSize + "px ui-monospace, Menlo, Consolas, monospace";
+
+          // Hint contrast modulation
+          const textAlpha = src.hint === "DETAIL" ? 1.0 : src.hint === "MOTION" ? 0.85 : 0.94;
+          ctx.globalAlpha = textAlpha;
+
+          for (let i = 0; i < CODE_LINES.length; i++) {
+            const y = topH + 14 + i * lineH;
+            if (y > termY - 6) break;
+
+            // Active line highlight
+            const activeLine = Math.floor(tSec * 0.9) % CODE_LINES.length;
+            if (i === activeLine) {
+              ctx.fillStyle = "#141922";
+              ctx.fillRect(sideW + 1, y - fontSize + 2, w - sideW - 2, lineH);
+            }
+
+            // Line number
+            ctx.fillStyle = "#475160";
+            ctx.fillText(String(i + 1).padStart(2, " "), edX, y);
+
+            const item = CODE_LINES[i];
+            const codeX = edX + fontSize * 2.1;
+            ctx.fillStyle = item.k === "kw" ? "#38BDF8" : item.k === "tp" ? "#22C55E" : item.k === "cm" ? "#626D7D" : item.k === "fn" ? "#F59E0B" : "#CBD5E1";
+            ctx.fillText(item.txt, codeX, y);
+
+            if (item.v) {
+              const kwWidth = ctx.measureText(item.txt).width;
+              ctx.fillStyle = "#DCE3EC";
+              ctx.fillText(item.v, codeX + kwWidth, y);
+            }
+          }
+
+          // Blinking typing cursor inside code
+          const caretLine = 7;
+          const caretY = topH + 14 + caretLine * lineH;
+          if (Math.floor(tSec * 2) % 2 === 0 && caretY < termY - 4) {
+            ctx.fillStyle = "#38BDF8";
+            ctx.fillRect(edX + fontSize * 2.1 + Math.min(edW - 30, 178), caretY - fontSize + 2, 2, fontSize);
+          }
+
+          ctx.globalAlpha = 1.0;
+
+          // Bottom Terminal Log
+          ctx.fillStyle = "#090B0E";
+          ctx.fillRect(sideW + 1, termY, w - sideW - 1, h - termY);
+          ctx.fillStyle = "#222730";
+          ctx.fillRect(sideW + 1, termY, w - sideW - 1, 1);
+
+          const termFont = Math.max(8, fontSize - 1);
+          ctx.font = termFont + "px ui-monospace, Menlo, monospace";
+          const frameNum = Math.floor(tSec * src.fps);
+          const logRows = [
+            "[hw-enc] nvenc_hevc: frame=" + frameNum + " pts=" + tSec.toFixed(3) + "s q=0 drop=0",
+            "[audio ] pcm_48k: sync_drift=+0.002ms ring_fill=12%",
+            "[disk  ] write_ok: direct_io aligned 4K · hint=" + src.hint,
+          ];
+          for (let i = 0; i < logRows.length; i++) {
+            const ly = termY + 13 + i * (termFont + 4);
+            if (ly > h - 4) break;
+            ctx.fillStyle = i === 0 ? "#22C55E" : "#86909E";
+            ctx.fillText(logRows[i], edX, ly);
+          }
+
+          // Mini live oscilloscope bar inside IDE right corner
+          const gx = w - Math.min(108, w * 0.22);
+          const gy = topH + 12;
+          const gw = w - gx - 10;
+          const gh = 34;
+          if (gw > 44 && termY - topH > 60) {
+            ctx.fillStyle = "#0E1117";
+            ctx.fillRect(gx, gy, gw, gh);
+            ctx.strokeStyle = "#222730";
+            ctx.strokeRect(gx + 0.5, gy + 0.5, gw - 1, gh - 1);
+            ctx.strokeStyle = "#22C55E";
+            ctx.beginPath();
+            for (let x = 0; x < gw - 4; x += 3) {
+              const val = Math.sin(tSec * 5 + x * 0.14) * 5 + Math.cos(tSec * 2.1 + x * 0.07) * 3;
+              const py = gy + gh * 0.5 + val;
+              if (x === 0) ctx.moveTo(gx + 2 + x, py);
+              else ctx.lineTo(gx + 2 + x, py);
+            }
+            ctx.stroke();
+          }
+
+          // Software Mouse Cursor (controlled by CUR:ON / CUR:OFF!)
+          if (src.cursorOn) {
+            const cx = edX + edW * (0.48 + 0.26 * Math.sin(tSec * 0.55));
+            const cy = topH + (termY - topH) * (0.45 + 0.24 * Math.cos(tSec * 0.72));
+            ctx.fillStyle = "#E6EAF0";
+            ctx.strokeStyle = "#090B0D";
+            ctx.lineWidth = 1.2;
+            ctx.beginPath();
+            ctx.moveTo(cx, cy);
+            ctx.lineTo(cx, cy + 12);
+            ctx.lineTo(cx + 3.5, cy + 9);
+            ctx.lineTo(cx + 8.5, cy + 9);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+          }
+        }
+
+        function drawCameraScene(src, ctx, w, h, tSec) {
+          // Compute Exposure + ISO gain multiplier & Kelvin color balance
+          const evMul = Math.pow(2, src.ev * 0.45) * (0.86 + Math.log2(src.iso / 100) * 0.08);
+          const defocus = Math.abs(src.focusDist - src.subjectDist);
+
+          // Apply crisp blur only when noticeably out of focus
+          if (defocus > 0.08) {
+            const blurPx = clamp(defocus * 2.4, 0.5, 6.5);
+            ctx.filter = "blur(" + blurPx.toFixed(1) + "px)";
+          } else {
+            ctx.filter = "none";
+          }
+
+          // Background studio gradient (flat stepped tones)
+          ctx.fillStyle = src.scene === "overhead" ? "#14171C" : "#11151B";
+          ctx.fillRect(0, 0, w, h);
+
+          if (src.scene === "overhead") {
+            // ── Overhead Workbench / Cutting Mat Scene (Aspect-Safe Uniform Scale) ──
+            const u = Math.min(w / 16, h / 9);
+            const ox = (w - u * 16) * 0.5;
+            const oy = (h - u * 9) * 0.5;
+
+            ctx.strokeStyle = "#1D242E";
+            ctx.lineWidth = 1;
+            const step = Math.max(16, Math.round(u * 0.9));
+            ctx.beginPath();
+            for (let x = step; x < w; x += step) {
+              ctx.moveTo(x + 0.5, 0);
+              ctx.lineTo(x + 0.5, h);
+            }
+            for (let y = step; y < h; y += step) {
+              ctx.moveTo(0, y + 0.5);
+              ctx.lineTo(w, y + 0.5);
+            }
+            ctx.stroke();
+
+            // Hardware PCB / Audio Interface on desk
+            const px = Math.round(ox + u * 2.0);
+            const py = Math.round(oy + u * 1.9);
+            const pw = Math.round(u * 6.4);
+            const ph = Math.round(u * 5.0);
+            ctx.fillStyle = "#1B2822";
+            ctx.fillRect(px, py, pw, ph);
+            ctx.strokeStyle = "#2E5A44";
+            ctx.lineWidth = 1.5;
+            ctx.strokeRect(px, py, pw, ph);
+
+            // PCB traces & IC chip
+            ctx.fillStyle = "#12151A";
+            ctx.fillRect(px + pw * 0.28, py + ph * 0.28, pw * 0.36, ph * 0.36);
+            ctx.strokeStyle = "#4B8366";
+            ctx.lineWidth = 1;
+            for (let i = 0; i < 6; i++) {
+              const tx = px + pw * 0.31 + i * (pw * 0.06);
+              ctx.beginPath();
+              ctx.moveTo(tx, py + ph * 0.28);
+              ctx.lineTo(tx, py + 6);
+              ctx.moveTo(tx, py + ph * 0.64);
+              ctx.lineTo(tx, py + ph - 6);
+              ctx.stroke();
+            }
+
+            // Engineering Notebook on right side
+            const nx = Math.round(ox + u * 9.5);
+            const ny = Math.round(oy + u * 1.4);
+            const nw = Math.round(u * 4.8);
+            const nh = Math.round(u * 6.0);
+            ctx.fillStyle = "#262B34";
+            ctx.fillRect(nx, ny, nw, nh);
+            ctx.strokeStyle = "#3B4454";
+            ctx.strokeRect(nx, ny, nw, nh);
+
+            ctx.strokeStyle = "#363E4B";
+            const lineStep = Math.max(8, Math.round(u * 0.45));
+            for (let y = ny + lineStep; y < ny + nh - 8; y += lineStep) {
+              ctx.beginPath();
+              ctx.moveTo(nx + u * 0.4, y);
+              ctx.lineTo(nx + nw - u * 0.4, y);
+              ctx.stroke();
+            }
+
+            // Animated stylus / probe pointing across PCB & notebook
+            const tipX = ox + u * (7.2 + 2.6 * Math.sin(tSec * 0.9));
+            const tipY = oy + u * (4.4 + 1.3 * Math.cos(tSec * 1.15));
+            ctx.strokeStyle = "#CBD5E1";
+            ctx.lineWidth = Math.max(2.5, u * 0.16);
+            ctx.beginPath();
+            ctx.moveTo(tipX, tipY);
+            ctx.lineTo(tipX + u * 3.2, tipY + u * 2.4);
+            ctx.stroke();
+            ctx.fillStyle = "#38BDF8";
+            ctx.fillRect(tipX - 2, tipY - 2, 4, 4);
+          } else {
+            // ── Studio Face / Wide Camera Scene (Aspect-Safe Uniform Scale) ──
+            const u = Math.min(w / 16, h / 9);
+            const ox = (w - u * 16) * 0.5;
+            const oy = (h - u * 9) * 0.5;
+
+            // Acoustic wall panels backdrop
+            ctx.fillStyle = "#161B23";
+            const panelW = w * 0.18;
+            for (let i = 0; i < 4; i++) {
+              ctx.fillRect(w * 0.08 + i * (panelW + 10), h * 0.08, panelW, h * 0.56);
+            }
+
+            // Subtle key-light plane on wall
+            ctx.fillStyle = "#1C222D";
+            ctx.fillRect(w * 0.08, h * 0.08, w * 0.42, h * 0.56);
+
+            // Desk plane
+            const deskY = oy + u * 7.2;
+            ctx.fillStyle = "#1A1E25";
+            ctx.fillRect(0, deskY, w, h - deskY);
+            ctx.fillStyle = "#2A313E";
+            ctx.fillRect(0, deskY, w, 1.5);
+
+            // Calibrated subject silhouette with subtle natural breathing & turn
+            const swayX = Math.sin(tSec * 0.75) * u * 0.18;
+            const breathY = Math.sin(tSec * 1.35) * u * 0.08;
+            const cx = w * (src.scene === "wide" ? 0.46 : 0.5) + swayX;
+            const scaleSub = src.scene === "wide" ? 0.8 : 1.0;
+
+            // Shoulders / torso
+            ctx.fillStyle = "#252C38";
+            ctx.beginPath();
+            ctx.ellipse(cx, oy + u * 7.6 + breathY, u * 3.4 * scaleSub, u * 2.5 * scaleSub, 0, Math.PI, 0);
+            ctx.fill();
+
+            // Key-light shoulder rim
+            ctx.strokeStyle = "#4B586E";
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.ellipse(cx, oy + u * 7.6 + breathY, u * 3.4 * scaleSub, u * 2.5 * scaleSub, 0, Math.PI * 1.08, Math.PI * 1.52);
+            ctx.stroke();
+
+            // Neck
+            ctx.fillStyle = "#6A5B52";
+            ctx.fillRect(cx - u * 0.5 * scaleSub, oy + u * 4.65 + breathY, u * 1.0 * scaleSub, u * 0.95 * scaleSub);
+
+            // Head (true anatomical oval proportions preserved at any tile aspect ratio!)
+            const headRx = u * 1.15 * scaleSub;
+            const headRy = u * 1.45 * scaleSub;
+            const headY = oy + u * 3.55 + breathY;
+            ctx.fillStyle = "#8C766A";
+            ctx.beginPath();
+            ctx.ellipse(cx, headY, headRx, headRy, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Key-light cheek highlight
+            ctx.fillStyle = "#A68E80";
+            ctx.beginPath();
+            ctx.ellipse(cx - headRx * 0.28, headY - headRy * 0.05, headRx * 0.46, headRy * 0.72, -0.1, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Studio microphone arm silhouette in foreground bottom-left
+            ctx.strokeStyle = "#0F1216";
+            ctx.lineWidth = Math.max(4, u * 0.24);
+            ctx.beginPath();
+            ctx.moveTo(ox + u * 0.6, h);
+            ctx.lineTo(ox + u * 4.2, oy + u * 6.2);
+            ctx.stroke();
+            ctx.fillStyle = "#202630";
+            ctx.fillRect(ox + u * 3.9, oy + u * 5.75, u * 1.15, u * 0.72);
+          }
+
+          // Studio Color Checker Chart (bottom-right) so WB & EV are objectively inspectable!
+          const sw = Math.max(8, Math.round(w * 0.025));
+          const chartX = w - sw * 6 - 10;
+          const chartY = h - sw * 2 - 10;
+          const patches = ["#C85A4A", "#D69E54", "#5CA86B", "#4B82C4", "#8B62B8", "#E2E6EC", "#1F242C", "#4D5563", "#828B99", "#B6BECB", "#DC2626", "#22C55E"];
+          ctx.fillStyle = "#0B0D10";
+          ctx.fillRect(chartX - 2, chartY - 2, sw * 6 + 4, sw * 2 + 4);
+          for (let i = 0; i < 12; i++) {
+            ctx.fillStyle = patches[i];
+            ctx.fillRect(chartX + (i % 6) * sw, chartY + Math.floor(i / 6) * sw, sw - 1, sw - 1);
+          }
+
+          // Reset blur before color/exposure/HUD overlays
+          ctx.filter = "none";
+
+          // Exposure EV + ISO brightness overlay
+          if (evMul > 1.02) {
+            ctx.fillStyle = "rgba(255, 255, 255, " + clamp((evMul - 1) * 0.34, 0, 0.58).toFixed(3) + ")";
+            ctx.fillRect(0, 0, w, h);
+          } else if (evMul < 0.98) {
+            ctx.fillStyle = "rgba(0, 0, 0, " + clamp((1 - evMul) * 0.78, 0, 0.75).toFixed(3) + ")";
+            ctx.fillRect(0, 0, w, h);
+          }
+
+          // White Balance Kelvin shift (5600K neutral)
+          const wbNorm = (src.wb - 5600) / 2900; // -1 warm .. +1 cool
+          if (wbNorm < -0.04) {
+            ctx.fillStyle = "rgba(255, 166, 68, " + clamp(-wbNorm * 0.24, 0, 0.28).toFixed(3) + ")";
+            ctx.fillRect(0, 0, w, h);
+          } else if (wbNorm > 0.04) {
+            ctx.fillStyle = "rgba(72, 168, 255, " + clamp(wbNorm * 0.24, 0, 0.28).toFixed(3) + ")";
+            ctx.fillRect(0, 0, w, h);
+          }
+
+          // High-ISO subtle noise stamp (zero per-pixel cost)
+          if (src.iso >= 1600) {
+            const alpha = clamp(((src.iso - 1200) / 5200) * 0.45, 0.06, 0.45);
+            ctx.save();
+            ctx.globalAlpha = alpha;
+            const ox = -Math.floor((tSec * 97) % 64);
+            const oy = -Math.floor((tSec * 131) % 64);
+            for (let x = ox; x < w; x += 64) {
+              for (let y = oy; y < h; y += 64) {
+                ctx.drawImage(grainStamp, x, y);
+              }
+            }
+            ctx.restore();
+          }
+        }
+
+        function drawVisualSource(src, entry, nowMs, forceDraw) {
+          const dims = ensureCanvasSize(entry.canvas, entry.viewport);
+          if (!dims) return;
+          const w = dims.w;
+          const h = dims.h;
+          const ctx = entry.ctx;
+
+          // REC PREVIEW: Off while recording -> draw slate ONCE, then 0 draw calls!
+          if (!forceDraw && state.recording && state.recPreview === "off" && nowMs >= src.flashUntil) {
+            if (!src.previewSlateDrawn || dims.resized) {
+              drawPausedSlate(src, ctx, w, h);
+              src.previewSlateDrawn = true;
+            }
+            return;
+          }
+          src.previewSlateDrawn = false;
+
+          const tSec = nowMs * 0.001;
+
+          ctx.save();
+          // Apply Flip H / V and Rotate 0/90/180/270 around center
+          ctx.translate(w * 0.5, h * 0.5);
+          if (src.rotate !== 0) {
+            ctx.rotate((src.rotate * Math.PI) / 180);
+          }
+          if (src.flipH || src.flipV) {
+            ctx.scale(src.flipH ? -1 : 1, src.flipV ? -1 : 1);
+          }
+          const swapAxes = src.rotate === 90 || src.rotate === 270;
+          const rw = swapAxes ? h : w;
+          const rh = swapAxes ? w : h;
+          ctx.translate(-rw * 0.5, -rh * 0.5);
+
+          if (src.kind === "screen") {
+            drawScreenScene(src, ctx, rw, rh, tSec);
+          } else {
+            drawCameraScene(src, ctx, rw, rh, tSec);
+          }
+          ctx.restore();
+
+          // Subtle crisp corner technical OSD (never transformed by flip/rotate)
+          ctx.fillStyle = "rgba(14, 16, 19, 0.78)";
+          ctx.fillRect(6, 6, 84, 16);
+          ctx.fillStyle = state.recording && src.armed ? "#EF4444" : "#86909E";
+          ctx.font = "600 9.5px ui-monospace, Menlo, monospace";
+          const osdTc = state.recording ? fmtTimecode(nowMs - state.recStartMs) : "CH " + src.num + " LIVE";
+          ctx.fillText(osdTc, 10, 17);
+
+          if (state.recording && state.recPreview === "15fps") {
+            ctx.fillStyle = "rgba(14, 16, 19, 0.85)";
+            ctx.fillRect(w - 88, 6, 82, 16);
+            ctx.strokeStyle = "#F59E0B";
+            ctx.lineWidth = 1;
+            ctx.strokeRect(w - 87.5, 6.5, 81, 15);
+            ctx.fillStyle = "#F59E0B";
+            ctx.fillText("15fps PREV", w - 81, 17);
+          }
+
+          // Focus-pull reticle overlay (on camera canvas click)
+          if (src.focusReticle && nowMs < src.focusReticle.until) {
+            const rx = Math.round(src.focusReticle.x * w);
+            const ry = Math.round(src.focusReticle.y * h);
+            const sz = 18;
+            ctx.strokeStyle = "#38BDF8";
+            ctx.lineWidth = 1.5;
+            ctx.strokeRect(rx - sz, ry - sz, sz * 2, sz * 2);
+            ctx.beginPath();
+            ctx.moveTo(rx - 4, ry);
+            ctx.lineTo(rx + 4, ry);
+            ctx.moveTo(rx, ry - 4);
+            ctx.lineTo(rx, ry + 4);
+            ctx.stroke();
+
+            ctx.fillStyle = "#0E1013";
+            ctx.fillRect(rx - 22, ry + sz + 3, 44, 14);
+            ctx.fillStyle = "#38BDF8";
+            ctx.font = "700 9.5px ui-monospace, Menlo, monospace";
+            ctx.textAlign = "center";
+            ctx.fillText(src.focusReticle.dist.toFixed(2) + "m", rx, ry + sz + 13);
+            ctx.textAlign = "left";
+          }
+
+          // Crisp 2-frame shutter flash on snapshot
+          if (nowMs < src.flashUntil) {
+            ctx.fillStyle = "rgba(230, 234, 240, 0.55)";
+            ctx.fillRect(0, 0, w, h);
+            ctx.strokeStyle = "#E6EAF0";
+            ctx.lineWidth = 2;
+            ctx.strokeRect(1, 1, w - 2, h - 2);
+          }
+        }
+
+        /* ── Crisp Flat Audio Bar Meter Renderer ── */
+        function dbToNorm(db) {
+          return clamp((db + 60) / 60, 0, 1);
+        }
+
+        function drawAudioMeter(aud, entry) {
+          const canvas = entry.meterCanvas;
+          const ctx = entry.meterCtx;
+          const rect = canvas.getBoundingClientRect();
+          const w = Math.max(80, Math.round(rect.width));
+          const h = 16;
+          if (canvas.width !== w || canvas.height !== h) {
+            canvas.width = w;
+            canvas.height = h;
+          }
+
+          ctx.fillStyle = "#090B0D";
+          ctx.fillRect(0, 0, w, h);
+
+          // Subtle dB grid ticks (-48, -36, -24, -12, -6)
+          ctx.fillStyle = "#1B2028";
+          const ticks = [-48, -36, -24, -12, -6];
+          for (let i = 0; i < ticks.length; i++) {
+            const tx = Math.round(dbToNorm(ticks[i]) * w);
+            ctx.fillRect(tx, 0, 1, h);
+          }
+
+          function drawBar(y, bh, rmsDb, peakDb, holdDb) {
+            const rmsPx = Math.round(dbToNorm(rmsDb) * w);
+            const peakPx = Math.round(dbToNorm(peakDb) * w);
+            const holdPx = Math.round(dbToNorm(holdDb) * w);
+
+            const xWarn = Math.round(dbToNorm(-12) * w);
+            const xClip = Math.round(dbToNorm(-3) * w);
+
+            // Peak envelope (dimmer flat bar behind RMS)
+            if (peakPx > 0) {
+              ctx.fillStyle = "rgba(34, 197, 94, 0.35)";
+              ctx.fillRect(0, y, Math.min(peakPx, xWarn), bh);
+              if (peakPx > xWarn) {
+                ctx.fillStyle = "rgba(245, 158, 11, 0.42)";
+                ctx.fillRect(xWarn, y, Math.min(peakPx, xClip) - xWarn, bh);
+              }
+              if (peakPx > xClip) {
+                ctx.fillStyle = "rgba(239, 68, 68, 0.50)";
+                ctx.fillRect(xClip, y, peakPx - xClip, bh);
+              }
+            }
+
+            // Solid RMS core bar
+            if (rmsPx > 0) {
+              ctx.fillStyle = "#22C55E";
+              ctx.fillRect(0, y, Math.min(rmsPx, xWarn), bh);
+              if (rmsPx > xWarn) {
+                ctx.fillStyle = "#F59E0B";
+                ctx.fillRect(xWarn, y, Math.min(rmsPx, xClip) - xWarn, bh);
+              }
+              if (rmsPx > xClip) {
+                ctx.fillStyle = "#EF4444";
+                ctx.fillRect(xClip, y, rmsPx - xClip, bh);
+              }
+            }
+
+            // Crisp 2px Peak-Hold tick
+            if (holdPx > 2) {
+              ctx.fillStyle = holdDb > -3 ? "#EF4444" : holdDb > -12 ? "#F59E0B" : "#E6EAF0";
+              ctx.fillRect(Math.min(w - 2, holdPx - 1), y, 2, bh);
+            }
+          }
+
+          if (aud.channels === 2) {
+            drawBar(2, 5, aud.rmsL, aud.peakL, aud.holdL);
+            drawBar(9, 5, aud.rmsR, aud.peakR, aud.holdR);
+          } else {
+            drawBar(3, 10, aud.rmsL, aud.peakL, aud.holdL);
+          }
+        }
+
+        /* ── Live Frame-Timing Stability Sparkline ── */
+        const SPARK_LEN = 60;
+        const frameTimes = new Float32Array(SPARK_LEN);
+        frameTimes.fill(16.67);
+        let sparkCursor = 0;
+
+        function pushFrameTime(dtMs) {
+          // Clamp background-tab resume spikes while preserving real frame jitter
+          const sample = clamp(dtMs, 4.0, 42.0);
+          frameTimes[sparkCursor] = sample;
+          sparkCursor = (sparkCursor + 1) % SPARK_LEN;
+        }
+
+        function drawSparkline() {
+          const w = elSparkCanvas.width;
+          const h = elSparkCanvas.height;
+          sparkCtx.fillStyle = "#090B0D";
+          sparkCtx.fillRect(0, 0, w, h);
+
+          // 16.67ms nominal horizontal guide line (range 0..33.3ms -> mid-height)
+          const nomY = Math.round(h - (16.67 / 33.34) * h) + 0.5;
+          sparkCtx.strokeStyle = "#242A34";
+          sparkCtx.lineWidth = 1;
+          sparkCtx.beginPath();
+          sparkCtx.moveTo(0, nomY);
+          sparkCtx.lineTo(w, nomY);
+          sparkCtx.stroke();
+
+          // Sparkline trace
+          sparkCtx.beginPath();
+          let sum = 0;
+          let maxV = 0;
+          for (let i = 0; i < SPARK_LEN; i++) {
+            const val = frameTimes[(sparkCursor + i) % SPARK_LEN];
+            sum += val;
+            if (val > maxV) maxV = val;
+            const x = (i / (SPARK_LEN - 1)) * w;
+            const y = clamp(h - (val / 33.34) * h, 2, h - 2);
+            if (i === 0) sparkCtx.moveTo(x, y);
+            else sparkCtx.lineTo(x, y);
+          }
+          const avg = sum / SPARK_LEN;
+          sparkCtx.strokeStyle = avg > 22 ? "#EF4444" : avg > 18.8 ? "#F59E0B" : "#22C55E";
+          sparkCtx.lineWidth = 1.5;
+          sparkCtx.stroke();
+
+          return avg;
+        }
+
+        /* ══════════════════════════════════════════════════════════════
+         10. UNIFIED LOW-OVERHEAD ANIMATION & TELEMETRY LOOP
+         ══════════════════════════════════════════════════════════════ */
+        let lastRafMs = performance.now();
+        let lastVisualDrawMs = 0;
+        let lastTextTickMs = 0;
+        let lastSparkDrawMs = 0;
+
+        function simulateAudioLevels(nowMs, dtSec) {
+          const t = nowMs * 0.001;
+          for (let i = 0; i < state.audioSources.length; i++) {
+            const a = state.audioSources[i];
+            if (a.mute) {
+              a.rmsL = -60;
+              a.rmsR = -60;
+              a.peakL = -60;
+              a.peakR = -60;
+              a.holdL = Math.max(-60, a.holdL - dtSec * 30);
+              a.holdR = Math.max(-60, a.holdR - dtSec * 30);
+              continue;
+            }
+
+            const p = a.phase;
+            let baseL, baseR;
+            if (a.kind === "mic") {
+              // Realistic speech syllable gating + pauses
+              const gate = Math.sin(t * 1.15 + p) * 0.5 + 0.5;
+              const syll = Math.pow(Math.abs(Math.sin(t * 6.4 + p * 2.3)), 1.4);
+              const talking = a.num === "04" ? gate > 0.22 : gate > 0.68;
+              const floor = a.nr ? -52 : -41;
+              const raw = talking ? -26 + syll * 14.5 + Math.sin(t * 17 + p) * 2.4 : floor + Math.sin(t * 9 + p) * 1.5;
+              baseL = raw;
+              baseR = raw;
+            } else {
+              // Crisp stereo system/app bus
+              const pulse = 0.5 + 0.5 * Math.sin(t * 2.4 + p);
+              const modL = Math.sin(t * 5.2 + p) * 4.5 + Math.cos(t * 11.7) * 2.2;
+              const modR = Math.cos(t * 4.8 + p) * 4.5 + Math.sin(t * 10.3) * 2.2;
+              const atten = a.suppress ? -5.0 : 0;
+              baseL = -23 + pulse * 8.5 + modL + atten;
+              baseR = -23.5 + pulse * 8.5 + modR + atten;
+            }
+
+            // Apply AGC compression + user GAIN
+            let lvlL = baseL + a.gainDb;
+            let lvlR = baseR + a.gainDb;
+            if (a.agc) {
+              lvlL = -16 + (lvlL + 16) * 0.35;
+              lvlR = -16 + (lvlR + 16) * 0.35;
+            }
+
+            const pkL = clamp(lvlL + 3.4, -60, 0.5);
+            const pkR = clamp(lvlR + 3.4, -60, 0.5);
+
+            // Fast attack, smooth ballistic decay
+            a.rmsL = lvlL > a.rmsL ? lvlL : a.rmsL + (lvlL - a.rmsL) * Math.min(1, dtSec * 12);
+            a.rmsR = lvlR > a.rmsR ? lvlR : a.rmsR + (lvlR - a.rmsR) * Math.min(1, dtSec * 12);
+            a.peakL = pkL > a.peakL ? pkL : a.peakL + (pkL - a.peakL) * Math.min(1, dtSec * 14);
+            a.peakR = pkR > a.peakR ? pkR : a.peakR + (pkR - a.peakR) * Math.min(1, dtSec * 14);
+
+            if (a.peakL >= a.holdL) {
+              a.holdL = a.peakL;
+              a.holdTimeL = nowMs + 750;
+            } else if (nowMs > a.holdTimeL) {
+              a.holdL = Math.max(-60, a.holdL - dtSec * 22);
+            }
+
+            if (a.peakR >= a.holdR) {
+              a.holdR = a.peakR;
+              a.holdTimeR = nowMs + 750;
+            } else if (nowMs > a.holdTimeR) {
+              a.holdR = Math.max(-60, a.holdR - dtSec * 22);
+            }
+
+            if (pkL >= -0.2 || pkR >= -0.2) {
+              if (!a._clippedLast) {
+                a.clips++;
+                a._clippedLast = true;
+              }
+            } else {
+              a._clippedLast = false;
+            }
+          }
+        }
+
+        function frameLoop(nowMs) {
+          const dtMs = nowMs - lastRafMs;
+          lastRafMs = nowMs;
+          const dtSec = clamp(dtMs * 0.001, 0.001, 0.1);
+
+          pushFrameTime(dtMs);
+
+          // 1. Update Recording Accumulators & Timecode
+          if (state.recording) {
+            state.recElapsedMs = nowMs - state.recStartMs;
+            elTimecode.textContent = fmtTimecode(state.recElapsedMs);
+
+            for (let i = 0; i < state.visualSources.length; i++) {
+              const s = state.visualSources[i];
+              if (s.armed) {
+                const jitter = 1 + Math.sin(nowMs * 0.002 + i * 1.7) * 0.025;
+                s.liveMbps = s.bitrateMbps * jitter;
+                s.bytesWritten += (s.liveMbps / 8) * 1024 * 1024 * dtSec;
+              }
+            }
+            for (let i = 0; i < state.audioSources.length; i++) {
+              const a = state.audioSources[i];
+              if (a.armed) {
+                a.bytesWritten += (a.bitrateMbps / 8) * 1024 * 1024 * dtSec;
+              }
+            }
+          }
+
+          // 2. Render Visual Canvases (respecting REC PREVIEW & Zoom visibility!)
+          let shouldDrawVisuals = true;
+          if (state.recording && state.recPreview === "15fps") {
+            if (nowMs - lastVisualDrawMs < 66.67) {
+              shouldDrawVisuals = false;
+            }
+          }
+
+          if (shouldDrawVisuals) {
+            lastVisualDrawMs = nowMs;
+            for (let i = 0; i < state.visualSources.length; i++) {
+              const src = state.visualSources[i];
+              if (state.zoomedPaneId && state.zoomedPaneId !== src.id) continue;
+              const entry = paneDomMap.get(src.id);
+              if (entry && entry.tileEl.isConnected) {
+                drawVisualSource(src, entry, nowMs, false);
+              }
+            }
+          }
+
+          // 3. Simulate & Render Simultaneous Audio Matrix Meters
+          simulateAudioLevels(nowMs, dtSec);
+          const audioVisible = !state.zoomedPaneId || state.zoomedPaneId === "pane-audio";
+          if (audioVisible) {
+            for (let i = 0; i < state.audioSources.length; i++) {
+              const a = state.audioSources[i];
+              const entry = audioRowDomMap.get(a.id);
+              if (entry && entry.rowEl.isConnected) {
+                drawAudioMeter(a, entry);
+              }
+            }
+          }
+
+          // 4. Sparkline (~20Hz) & Human-Readable Numeric Text Readouts (~8Hz)
+          if (nowMs - lastSparkDrawMs >= 50) {
+            lastSparkDrawMs = nowMs;
+            const avgMs = drawSparkline();
+            if (nowMs - lastTextTickMs >= 140) {
+              lastTextTickMs = nowMs;
+
+              elFrameMs.textContent = avgMs.toFixed(1) + "ms";
+              elFrameMs.className = "telem-val mono " + (avgMs > 22 ? "rec" : avgMs > 18.8 ? "warn" : "ok");
+
+              elDrop.textContent = String(state.droppedFrames);
+              elQueue.textContent = String(state.encodeQueue);
+
+              if (state.recording) {
+                const mbMin = totalArmedMbps() * 7.5;
+                elWrite.textContent = mbMin.toFixed(1) + " MB/min";
+              }
+
+              // Update visual tile numeric readouts
+              for (let i = 0; i < state.visualSources.length; i++) {
+                const s = state.visualSources[i];
+                const entry = paneDomMap.get(s.id);
+                if (!entry) continue;
+                entry.tRate.textContent = s.liveMbps.toFixed(1) + " Mb/s";
+                entry.tMb.textContent = fmtMB(s.bytesWritten);
+              }
+
+              // Update audio row numeric dBFS / clips / MB
+              for (let i = 0; i < state.audioSources.length; i++) {
+                const a = state.audioSources[i];
+                const entry = audioRowDomMap.get(a.id);
+                if (!entry) continue;
+                if (a.mute) {
+                  entry.dbfsEl.textContent = "-∞ dBFS";
+                  entry.dbfsEl.className = "audio-dbfs muted";
+                } else {
+                  const pk = Math.max(a.peakL, a.channels === 2 ? a.peakR : -60);
+                  entry.dbfsEl.textContent = pk.toFixed(1) + " dBFS";
+                  entry.dbfsEl.className = "audio-dbfs" + (pk >= -3 ? " clip" : pk >= -12 ? " warn" : "");
+                }
+                if (a.clips > 0) {
+                  entry.clipBtn.textContent = "C" + a.clips;
+                  entry.clipBtn.classList.add("has-clip");
+                }
+                entry.mbEl.textContent = fmtMB(a.bytesWritten);
+                entry.mbEl.classList.toggle("active", state.recording && a.armed);
+              }
+            }
+          }
+
+          requestAnimationFrame(frameLoop);
+        }
+
+        /* ══════════════════════════════════════════════════════════════
+         11. EVENT WIRING & KEYBOARD SHORTCUTS
+         ══════════════════════════════════════════════════════════════ */
+        // Layout Preset Buttons
+        document.getElementById("preset-group").addEventListener("click", function (e) {
+          const btn = e.target.closest(".seg-btn");
+          if (!btn) return;
+          applyPreset(btn.dataset.preset);
+        });
+
+        // Add Source Buttons
+        document.getElementById("btn-add-cam").addEventListener("click", addCameraSource);
+        document.getElementById("btn-add-scr").addEventListener("click", addScreenSource);
+        document.getElementById("btn-add-mic").addEventListener("click", addMicSource);
+        document.getElementById("btn-add-sys").addEventListener("click", addSysSource);
+
+        // REC PREVIEW: [Live | 15fps | Off]
+        document.getElementById("rec-preview-group").addEventListener("click", function (e) {
+          const btn = e.target.closest(".seg-btn");
+          if (!btn) return;
+          const mode = btn.dataset.mode;
+          state.recPreview = mode;
+
+          const all = document.querySelectorAll("#rec-preview-group .seg-btn");
+          for (let i = 0; i < all.length; i++) {
+            const isMatch = all[i].dataset.mode === mode;
+            all[i].classList.toggle("active", isMatch && mode === "live");
+            all[i].classList.toggle("warn-active", isMatch && mode !== "live");
+          }
+          updatePreviewStateTags();
+          if (state.recording) {
+            showToast(
+              mode === "off" ? "REC PREVIEW PAUSED · MAX ENCODE HEADROOM" : mode === "15fps" ? "REC PREVIEW THROTTLED TO 15 FPS" : "REC PREVIEW LIVE 60 FPS",
+              mode === "live" ? "ok" : "warn",
+            );
+          } else {
+            showToast("REC PREVIEW SET TO " + mode.toUpperCase() + " (ENGAGES ON REC)", "ok");
+          }
+        });
+
+        // Transport Buttons
+        elBtnRec.addEventListener("click", toggleRecording);
+        document.getElementById("btn-snap-all").addEventListener("click", function () {
+          captureSnapshot(state.visualSources);
+        });
+        elZoomPill.addEventListener("click", function () {
+          state.zoomedPaneId = null;
+          updateZoomUI();
+          renderWorkspace();
+        });
+
+        // Take Bar Actions
+        document.getElementById("btn-copy-manifest").addEventListener("click", function () {
+          const json = JSON.stringify(buildManifestObject(), null, 2);
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard
+              .writeText(json)
+              .then(function () {
+                showToast("MANIFEST COPIED TO CLIPBOARD", "ok");
+              })
+              .catch(function () {
+                showToast("MANIFEST GENERATED (CLIPBOARD RESTRICTED)", "warn");
+              });
+          } else {
+            showToast("MANIFEST READY — USE JSON ↓ TO SAVE", "ok");
+          }
+        });
+
+        document.getElementById("btn-dl-manifest").addEventListener("click", function () {
+          const obj = buildManifestObject();
+          const blob = new Blob([JSON.stringify(obj, null, 2)], { type: "application/json" });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url;
+          const num = obj.activeTake ? String(obj.activeTake.number).padStart(2, "0") : "stills";
+          a.download = "take-" + num + "-manifest.json";
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+          showToast("DOWNLOADED take-" + num + "-manifest.json", "ok");
+        });
+
+        document.getElementById("btn-hide-takebar").addEventListener("click", function () {
+          state.takeBarDismissed = true;
+          renderTakeBar();
+        });
+
+        // Snapshot Modal Close
+        document.getElementById("modal-close").addEventListener("click", closeSnapModal);
+        elModal.addEventListener("click", function (e) {
+          if (e.target === elModal) closeSnapModal();
+        });
+
+        // Global Keyboard Shortcuts
+        window.addEventListener("keydown", function (e) {
+          if (e.metaKey || e.ctrlKey || e.altKey) return;
+          const active = document.activeElement;
+          const isTyping = active && (active.tagName === "INPUT" || active.tagName === "TEXTAREA");
+
+          if (e.key === "Escape") {
+            if (isTyping) {
+              active.blur();
+              return;
+            }
+            if (elModal.classList.contains("visible")) {
+              e.preventDefault();
+              closeSnapModal();
+              return;
+            }
+            if (state.zoomedPaneId) {
+              e.preventDefault();
+              state.zoomedPaneId = null;
+              updateZoomUI();
+              renderWorkspace();
+            }
+            return;
+          }
+
+          if (isTyping) return;
+
+          if (e.code === "Space") {
+            e.preventDefault();
+            toggleRecording();
+          } else if (e.key === "p" || e.key === "P") {
+            e.preventDefault();
+            captureSnapshot(state.visualSources);
+          } else if (e.key === "1") {
+            e.preventDefault();
+            applyPreset("balanced");
+          } else if (e.key === "2") {
+            e.preventDefault();
+            applyPreset("screen-lead");
+          } else if (e.key === "3") {
+            e.preventDefault();
+            applyPreset("dual-cam");
+          } else if (e.key === "4") {
+            e.preventDefault();
+            applyPreset("audio-heavy");
+          }
+        });
+
+        /* ══════════════════════════════════════════════════════════════
+         12. INITIAL BOOTSTRAP
+         ══════════════════════════════════════════════════════════════ */
+        for (let i = 0; i < state.visualSources.length; i++) {
+          createVisualTile(state.visualSources[i]);
+        }
+        createAudioMatrixPane();
+        renderWorkspace();
+        updateTransportSummary();
+        updateZoomUI();
+        requestAnimationFrame(frameLoop);
+      })();
+    </script>
+  </body>
+</html>

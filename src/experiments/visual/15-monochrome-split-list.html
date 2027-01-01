@@ -1,0 +1,3407 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>15 · Monochrome List (Side Enlarge)</title>
+    <style>
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+
+      :root {
+        --bg: #111111;
+        --surface: #181818;
+        --active: #1d1d1d;
+        --canvas-bg: #0b0b0b;
+        --ink: #eaeaea;
+        --ink-dim: #888888;
+        --ink-muted: #555555;
+        --line: #282828;
+        --line-strong: #444444;
+        --rec: #e03e3e;
+        --sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      }
+
+      html,
+      body {
+        height: 100%;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: var(--sans);
+        font-size: 13px;
+        line-height: 1.4;
+        -webkit-font-smoothing: antialiased;
+        overflow: hidden;
+      }
+
+      .mono {
+        font-family: var(--mono);
+        font-variant-numeric: tabular-nums;
+      }
+
+      button,
+      input {
+        font-family: inherit;
+        font-size: inherit;
+        color: inherit;
+      }
+
+      /* App shell */
+      .app {
+        display: flex;
+        flex-direction: column;
+        height: 100vh;
+        width: 100vw;
+        overflow: hidden;
+      }
+
+      /* Top bar (~40px) */
+      .topbar {
+        height: 40px;
+        flex-shrink: 0;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 0 12px;
+        border-bottom: 1px solid var(--line);
+        background: var(--bg);
+        user-select: none;
+      }
+
+      .topbar-left,
+      .topbar-right {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+      }
+
+      .back-link {
+        color: var(--ink-dim);
+        text-decoration: none;
+        font-size: 12px;
+        white-space: nowrap;
+        padding: 3px 4px;
+      }
+
+      .back-link:hover {
+        color: var(--ink);
+      }
+
+      .sep {
+        color: var(--ink-muted);
+        font-size: 12px;
+      }
+
+      .app-title {
+        font-size: 12px;
+        font-weight: 500;
+        color: var(--ink);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .v-rule {
+        width: 1px;
+        height: 16px;
+        background: var(--line);
+        flex-shrink: 0;
+      }
+
+      .add-group {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+      }
+
+      /* Flat monochrome buttons */
+      .btn {
+        appearance: none;
+        background: transparent;
+        border: 1px solid var(--line);
+        color: var(--ink-dim);
+        height: 24px;
+        padding: 0 8px;
+        font-size: 11px;
+        line-height: 22px;
+        cursor: pointer;
+        white-space: nowrap;
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+      }
+
+      .btn:hover:not(:disabled) {
+        background: var(--surface);
+        color: var(--ink);
+        border-color: var(--line-strong);
+      }
+
+      .btn:disabled {
+        opacity: 0.35;
+        cursor: not-allowed;
+      }
+
+      .btn.active {
+        background: var(--ink);
+        color: var(--bg);
+        border-color: var(--ink);
+      }
+
+      .btn.active:hover:not(:disabled) {
+        background: #ffffff;
+        color: var(--bg);
+        border-color: #ffffff;
+      }
+
+      .btn.subtle-active {
+        background: var(--active);
+        color: var(--ink);
+        border-color: var(--line-strong);
+      }
+
+      .btn-record {
+        color: var(--ink);
+        border-color: var(--line-strong);
+        padding: 0 10px;
+        font-weight: 500;
+      }
+
+      .btn-record.recording {
+        background: var(--surface);
+        border-color: var(--ink);
+        color: var(--ink);
+      }
+
+      .kbd {
+        font-family: var(--mono);
+        font-size: 10px;
+        color: var(--ink-muted);
+        letter-spacing: 0.02em;
+      }
+
+      .btn.active .kbd {
+        color: #555555;
+      }
+
+      .timecode-wrap {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 0 6px;
+        font-size: 12px;
+        color: var(--ink-dim);
+      }
+
+      .timecode-wrap.recording {
+        color: var(--ink);
+      }
+
+      .rec-dot {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: var(--line-strong);
+        flex-shrink: 0;
+      }
+
+      .rec-dot.live {
+        background: var(--rec);
+      }
+
+      /* Main content area below topbar */
+      .main {
+        flex: 1;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+      }
+
+      /* Two-level workspace */
+      .workspace {
+        flex: 1;
+        min-height: 0;
+        display: flex;
+        overflow: hidden;
+        position: relative;
+      }
+
+      /* Overview Mode (centered compact list) */
+      .workspace.mode-overview {
+        justify-content: center;
+      }
+
+      .workspace.mode-overview .list-pane {
+        width: 100%;
+        max-width: 880px;
+        border-right: none;
+        padding: 16px 24px 24px;
+      }
+
+      .workspace.mode-overview .detail-pane {
+        display: none;
+      }
+
+      /* Split / Inspect Mode (fixed 340px list left + flex detail right) */
+      .workspace.mode-split .list-pane {
+        width: 340px;
+        flex-shrink: 0;
+        border-right: 1px solid var(--line);
+        padding: 0;
+      }
+
+      .workspace.mode-split .detail-pane {
+        display: flex;
+        flex: 1;
+        min-width: 0;
+      }
+
+      /* Level 1: Compact Source List */
+      .list-pane {
+        height: 100%;
+        overflow-y: auto;
+        display: flex;
+        flex-direction: column;
+      }
+
+      .list-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 8px 12px;
+        border-bottom: 1px solid var(--line);
+        font-size: 11px;
+        color: var(--ink-dim);
+        flex-shrink: 0;
+        user-select: none;
+      }
+
+      .workspace.mode-overview .list-header {
+        padding: 8px 4px;
+      }
+
+      .list-hint {
+        color: var(--ink-muted);
+        font-size: 11px;
+      }
+
+      .workspace.mode-split .list-hint {
+        display: none;
+      }
+
+      .source-list {
+        display: flex;
+        flex-direction: column;
+      }
+
+      .source-row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-height: 54px;
+        padding: 4px 10px 4px 8px;
+        border-bottom: 1px solid var(--line);
+        border-left: 2px solid transparent;
+        cursor: pointer;
+        user-select: none;
+        background: transparent;
+      }
+
+      .workspace.mode-overview .source-row {
+        padding: 5px 8px 5px 6px;
+        gap: 14px;
+      }
+
+      .source-row:hover {
+        background: var(--surface);
+      }
+
+      .source-row.selected {
+        background: var(--active);
+        border-left-color: var(--ink);
+      }
+
+      .source-row.disarmed .row-name,
+      .source-row.disarmed .row-meta {
+        color: var(--ink-muted);
+      }
+
+      /* Fixed 80px live-monitor column */
+      .row-monitor {
+        width: 80px;
+        flex-shrink: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      .thumb-canvas {
+        width: 80px;
+        height: 45px;
+        display: block;
+        background: var(--canvas-bg);
+        border: 1px solid var(--line);
+      }
+
+      .mini-meter-canvas {
+        width: 80px;
+        height: 18px;
+        display: block;
+        background: var(--canvas-bg);
+        border: 1px solid var(--line);
+      }
+
+      /* Arm checkbox/dot */
+      .arm-btn {
+        appearance: none;
+        background: transparent;
+        border: none;
+        width: 18px;
+        height: 18px;
+        flex-shrink: 0;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        padding: 0;
+      }
+
+      .arm-btn:disabled {
+        cursor: not-allowed;
+        opacity: 0.6;
+      }
+
+      .arm-dot {
+        width: 9px;
+        height: 9px;
+        border: 1px solid var(--ink-muted);
+        background: transparent;
+        display: block;
+      }
+
+      .arm-btn[aria-pressed="true"] .arm-dot {
+        border-color: var(--ink);
+        background: var(--ink);
+      }
+
+      .arm-btn.rec-active[aria-pressed="true"] .arm-dot {
+        border-color: var(--rec);
+        background: var(--rec);
+      }
+
+      .row-info {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+
+      .row-top {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 8px;
+        min-width: 0;
+      }
+
+      .row-name {
+        font-size: 13px;
+        font-weight: 500;
+        color: var(--ink);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .row-size {
+        font-size: 11px;
+        color: var(--ink);
+        white-space: nowrap;
+        flex-shrink: 0;
+      }
+
+      .row-meta {
+        font-size: 11px;
+        color: var(--ink-dim);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .row-meta.clipping {
+        color: var(--rec);
+      }
+
+      .row-actions {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-shrink: 0;
+      }
+
+      .row-inspect-hint {
+        font-size: 11px;
+        color: var(--ink-muted);
+        display: none;
+      }
+
+      .workspace.mode-overview .source-row:hover .row-inspect-hint {
+        display: inline;
+      }
+
+      .row-remove {
+        appearance: none;
+        background: transparent;
+        border: none;
+        color: var(--ink-muted);
+        width: 20px;
+        height: 20px;
+        line-height: 18px;
+        font-size: 14px;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      .row-remove:hover:not(:disabled) {
+        color: var(--ink);
+      }
+
+      .row-remove:disabled {
+        opacity: 0.25;
+        cursor: not-allowed;
+      }
+
+      .empty-state {
+        padding: 48px 16px;
+        text-align: center;
+        color: var(--ink-muted);
+        font-size: 12px;
+      }
+
+      /* Level 2: Enlarged Inspector Pane */
+      .detail-pane {
+        flex-direction: column;
+        height: 100%;
+        overflow-y: auto;
+        background: var(--bg);
+      }
+
+      .detail-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 10px 20px;
+        border-bottom: 1px solid var(--line);
+        flex-shrink: 0;
+        flex-wrap: wrap;
+      }
+
+      .detail-header-left {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-width: 0;
+        flex: 1;
+        flex-wrap: wrap;
+      }
+
+      .detail-name-input {
+        background: transparent;
+        border: 1px solid transparent;
+        color: var(--ink);
+        font-size: 14px;
+        font-weight: 500;
+        padding: 2px 6px;
+        margin-left: -6px;
+        width: 210px;
+        max-width: 100%;
+        outline: none;
+      }
+
+      .detail-name-input:hover {
+        border-color: var(--line);
+      }
+
+      .detail-name-input:focus {
+        border-color: var(--line-strong);
+        background: var(--surface);
+      }
+
+      .type-tag {
+        font-family: var(--mono);
+        font-size: 10px;
+        letter-spacing: 0.05em;
+        color: var(--ink-dim);
+        border: 1px solid var(--line);
+        padding: 1px 5px;
+        text-transform: uppercase;
+        white-space: nowrap;
+      }
+
+      .detail-telemetry {
+        font-size: 11px;
+        color: var(--ink-dim);
+        white-space: nowrap;
+      }
+
+      .detail-header-right {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-shrink: 0;
+      }
+
+      .detail-body {
+        padding: 18px 20px 28px;
+        max-width: 820px;
+        width: 100%;
+        display: flex;
+        flex-direction: column;
+        gap: 18px;
+      }
+
+      /* Enlarged video stage */
+      .video-stage {
+        width: 100%;
+        aspect-ratio: 16 / 9;
+        background: var(--canvas-bg);
+        border: 1px solid var(--line);
+        position: relative;
+        overflow: hidden;
+      }
+
+      .video-stage canvas {
+        width: 100%;
+        height: 100%;
+        display: block;
+      }
+
+      /* Enlarged audio stage */
+      .audio-stage {
+        border: 1px solid var(--line);
+        background: var(--canvas-bg);
+        padding: 14px 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+
+      .audio-readout-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        font-size: 12px;
+      }
+
+      .audio-metrics {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        flex-wrap: wrap;
+      }
+
+      .metric-item {
+        display: inline-flex;
+        align-items: baseline;
+        gap: 6px;
+      }
+
+      .metric-label {
+        font-size: 11px;
+        color: var(--ink-dim);
+      }
+
+      .metric-value {
+        font-size: 13px;
+        color: var(--ink);
+      }
+
+      .metric-value.clip-alert {
+        color: var(--rec);
+      }
+
+      .wide-meter-canvas {
+        width: 100%;
+        height: 36px;
+        display: block;
+      }
+
+      .waveform-canvas {
+        width: 100%;
+        height: 88px;
+        display: block;
+        border-top: 1px solid var(--line);
+        margin-top: 2px;
+      }
+
+      /* Controls 2-column grid */
+      .controls-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 16px 24px;
+        border-top: 1px solid var(--line);
+        padding-top: 16px;
+      }
+
+      @media (max-width: 1060px) {
+        .app-title {
+          max-width: 140px;
+        }
+        .btn {
+          padding: 0 6px;
+        }
+      }
+
+      @media (max-width: 820px) {
+        .controls-grid {
+          grid-template-columns: 1fr;
+        }
+        .workspace.mode-split .list-pane {
+          width: 280px;
+        }
+      }
+
+      .control-block {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      .control-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+
+      .control-label {
+        font-size: 11px;
+        color: var(--ink-dim);
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+      }
+
+      .control-val {
+        font-size: 12px;
+        color: var(--ink);
+      }
+
+      .control-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+
+      /* Minimal monochrome range input */
+      input[type="range"] {
+        -webkit-appearance: none;
+        appearance: none;
+        flex: 1;
+        min-width: 110px;
+        height: 20px;
+        background: transparent;
+        cursor: pointer;
+        outline: none;
+      }
+
+      input[type="range"]::-webkit-slider-runnable-track {
+        height: 1px;
+        background: var(--line-strong);
+      }
+
+      input[type="range"]::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 10px;
+        height: 14px;
+        background: var(--ink);
+        border: none;
+        margin-top: -6.5px;
+        cursor: pointer;
+      }
+
+      input[type="range"]:hover::-webkit-slider-thumb {
+        background: #ffffff;
+      }
+
+      input[type="range"]::-moz-range-track {
+        height: 1px;
+        background: var(--line-strong);
+        border: none;
+      }
+
+      input[type="range"]::-moz-range-thumb {
+        width: 10px;
+        height: 14px;
+        background: var(--ink);
+        border: none;
+        border-radius: 0;
+        cursor: pointer;
+      }
+
+      /* Plain checkboxes */
+      .check-list {
+        display: flex;
+        flex-direction: column;
+        gap: 7px;
+      }
+
+      .check-item {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 12px;
+        color: var(--ink);
+        cursor: pointer;
+        user-select: none;
+      }
+
+      .check-item input[type="checkbox"] {
+        appearance: none;
+        -webkit-appearance: none;
+        width: 13px;
+        height: 13px;
+        border: 1px solid var(--line-strong);
+        background: transparent;
+        cursor: pointer;
+        position: relative;
+        flex-shrink: 0;
+      }
+
+      .check-item input[type="checkbox"]:checked {
+        border-color: var(--ink);
+        background: var(--ink);
+      }
+
+      .check-item input[type="checkbox"]:checked::after {
+        content: "";
+        position: absolute;
+        left: 3px;
+        top: 1px;
+        width: 4px;
+        height: 7px;
+        border: solid var(--bg);
+        border-width: 0 1.5px 1.5px 0;
+        transform: rotate(45deg);
+      }
+
+      /* Segmented flat monochrome buttons */
+      .seg-group {
+        display: inline-flex;
+        align-items: center;
+      }
+
+      .seg-group .btn {
+        margin-left: -1px;
+      }
+
+      .seg-group .btn:first-child {
+        margin-left: 0;
+      }
+
+      /* Minimal Captures Strip (bottom, only visible once takes/stills exist) */
+      .captures-strip {
+        flex-shrink: 0;
+        border-top: 1px solid var(--line);
+        background: var(--bg);
+        max-height: 148px;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+      }
+
+      .captures-strip.hidden {
+        display: none;
+      }
+
+      .captures-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 5px 12px;
+        border-bottom: 1px solid var(--line);
+        font-size: 11px;
+        color: var(--ink-dim);
+        flex-shrink: 0;
+      }
+
+      .captures-body {
+        overflow-y: auto;
+        padding: 6px 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+
+      .take-row {
+        display: flex;
+        align-items: baseline;
+        gap: 10px;
+        font-size: 11px;
+        line-height: 1.5;
+        flex-wrap: wrap;
+      }
+
+      .take-label {
+        color: var(--ink);
+        white-space: nowrap;
+      }
+
+      .stem-list {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+        color: var(--ink-dim);
+      }
+
+      .stem-item {
+        white-space: nowrap;
+      }
+
+      .stem-size {
+        color: var(--ink-muted);
+      }
+
+      .stills-row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+        padding-top: 2px;
+      }
+
+      .still-item {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        border: 1px solid var(--line);
+        background: var(--surface);
+        padding: 3px 7px 3px 3px;
+        cursor: pointer;
+        color: var(--ink-dim);
+        font-size: 11px;
+      }
+
+      .still-item:hover {
+        border-color: var(--line-strong);
+        color: var(--ink);
+      }
+
+      .still-thumb {
+        width: 48px;
+        height: 27px;
+        object-fit: cover;
+        display: block;
+        background: var(--canvas-bg);
+        border: 1px solid var(--line);
+      }
+
+      /* Minimal monochrome lightbox for snapped PNG stills */
+      .modal-overlay {
+        position: fixed;
+        inset: 0;
+        background: rgba(10, 10, 10, 0.88);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+        z-index: 100;
+      }
+
+      .modal-overlay.hidden {
+        display: none;
+      }
+
+      .modal-box {
+        background: var(--bg);
+        border: 1px solid var(--line-strong);
+        max-width: 760px;
+        width: 100%;
+        display: flex;
+        flex-direction: column;
+      }
+
+      .modal-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 8px 12px;
+        border-bottom: 1px solid var(--line);
+        font-size: 12px;
+      }
+
+      .modal-img-wrap {
+        padding: 12px;
+        background: var(--canvas-bg);
+        display: flex;
+        justify-content: center;
+      }
+
+      .modal-img-wrap img {
+        max-width: 100%;
+        max-height: 70vh;
+        display: block;
+        border: 1px solid var(--line);
+      }
+
+      /* Subtle scrollbars */
+      ::-webkit-scrollbar {
+        width: 6px;
+        height: 6px;
+      }
+      ::-webkit-scrollbar-track {
+        background: var(--bg);
+      }
+      ::-webkit-scrollbar-thumb {
+        background: var(--line);
+      }
+      ::-webkit-scrollbar-thumb:hover {
+        background: var(--line-strong);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="app">
+      <!-- Top Bar (~40px) -->
+      <header class="topbar">
+        <div class="topbar-left">
+          <a href="../../../" class="back-link">← Index</a>
+          <span class="sep">·</span>
+          <span class="app-title">15 · Monochrome List (Side Enlarge)</span>
+          <span class="v-rule"></span>
+          <div class="add-group" id="addGroup">
+            <button type="button" class="btn" data-add="camera">+ Camera</button>
+            <button type="button" class="btn" data-add="screen">+ Screen</button>
+            <button type="button" class="btn" data-add="mic">+ Mic</button>
+            <button type="button" class="btn" data-add="system">+ System Audio</button>
+          </div>
+        </div>
+
+        <div class="topbar-right">
+          <button type="button" class="btn" id="btnRecPreview" title="Toggle live video canvas redraws while recording">Rec Preview: Live</button>
+          <span class="v-rule"></span>
+          <div class="timecode-wrap mono" id="timecodeWrap">
+            <span class="rec-dot" id="recDot"></span>
+            <span id="timecodeText">00:00:00</span>
+          </div>
+          <button type="button" class="btn" id="btnSnap" title="Snap still frame (P)">Snap <span class="kbd">P</span></button>
+          <button type="button" class="btn btn-record" id="btnRecord" title="Start / Stop recording (Space)">
+            <span id="recordLabel">Record 5</span> <span class="kbd">Space</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Main Workspace + Optional Captures Strip -->
+      <div class="main">
+        <div class="workspace mode-overview" id="workspace">
+          <!-- Level 1: Always-Visible Compact Source List -->
+          <aside class="list-pane" id="listPane">
+            <div class="list-header">
+              <span class="mono" id="listSummary">SOURCES (5 · 5 ARMED)</span>
+              <span class="list-hint">Click any source to inspect &amp; adjust · ↑↓ navigate</span>
+            </div>
+            <div class="source-list" id="sourceList"></div>
+          </aside>
+
+          <!-- Level 2: On-Demand Enlarged Inspector Pane -->
+          <section class="detail-pane" id="detailPane" aria-label="Source inspector"></section>
+        </div>
+
+        <!-- Minimal Captures Strip (hidden until captures exist) -->
+        <footer class="captures-strip hidden" id="capturesStrip">
+          <div class="captures-head">
+            <span class="mono" id="capturesSummary">CAPTURES</span>
+            <button type="button" class="btn" id="btnClearCaptures">Clear</button>
+          </div>
+          <div class="captures-body" id="capturesBody"></div>
+        </footer>
+      </div>
+    </div>
+
+    <!-- Minimal Still Preview Lightbox -->
+    <div class="modal-overlay hidden" id="stillModal" role="dialog" aria-modal="true">
+      <div class="modal-box">
+        <div class="modal-head">
+          <span class="mono" id="modalTitle">still.png</span>
+          <div style="display: flex; gap: 6px; align-items: center">
+            <a id="modalDownload" class="btn" download="still.png" style="text-decoration: none">Download PNG</a>
+            <button type="button" class="btn" id="modalClose">Close <span class="kbd">Esc</span></button>
+          </div>
+        </div>
+        <div class="modal-img-wrap">
+          <img id="modalImg" alt="Captured still frame" />
+        </div>
+      </div>
+    </div>
+
+    <script>
+      (function () {
+        "use strict";
+
+        // --- State ---
+        var nextId = 1;
+        var takeCounter = 0;
+        var stillCounter = 0;
+        var cameraAddIndex = 2; // A and B exist by default
+        var screenAddIndex = 1;
+        var micAddIndex = 1;
+        var sysAddIndex = 1;
+
+        var state = {
+          sources: [],
+          selectedId: null,
+          isRecording: false,
+          recStartMs: 0,
+          recPreviewLive: true,
+          takes: [],
+          stills: [],
+          openStillId: null,
+        };
+
+        // Offscreen reusable buffers for lightweight optical softness + ISO grain
+        var blurCanvas = document.createElement("canvas");
+        var blurCtx = blurCanvas.getContext("2d");
+
+        var grainCanvas = document.createElement("canvas");
+        grainCanvas.width = 64;
+        grainCanvas.height = 64;
+        var grainCtx = grainCanvas.getContext("2d");
+        (function buildGrainTile() {
+          var img = grainCtx.createImageData(64, 64);
+          var d = img.data;
+          var seed = 1337;
+          for (var i = 0; i < d.length; i += 4) {
+            seed = (seed * 16807) % 2147483647;
+            var v = seed & 255;
+            d[i] = v;
+            d[i + 1] = v;
+            d[i + 2] = v;
+            d[i + 3] = 255;
+          }
+          grainCtx.putImageData(img, 0, 0);
+        })();
+
+        // DOM references
+        var elWorkspace = document.getElementById("workspace");
+        var elSourceList = document.getElementById("sourceList");
+        var elListSummary = document.getElementById("listSummary");
+        var elDetailPane = document.getElementById("detailPane");
+        var elAddGroup = document.getElementById("addGroup");
+        var elBtnRecPreview = document.getElementById("btnRecPreview");
+        var elTimecodeWrap = document.getElementById("timecodeWrap");
+        var elRecDot = document.getElementById("recDot");
+        var elTimecodeText = document.getElementById("timecodeText");
+        var elBtnSnap = document.getElementById("btnSnap");
+        var elBtnRecord = document.getElementById("btnRecord");
+        var elRecordLabel = document.getElementById("recordLabel");
+        var elCapturesStrip = document.getElementById("capturesStrip");
+        var elCapturesSummary = document.getElementById("capturesSummary");
+        var elCapturesBody = document.getElementById("capturesBody");
+        var elBtnClearCaptures = document.getElementById("btnClearCaptures");
+        var elStillModal = document.getElementById("stillModal");
+        var elModalTitle = document.getElementById("modalTitle");
+        var elModalImg = document.getElementById("modalImg");
+        var elModalDownload = document.getElementById("modalDownload");
+        var elModalClose = document.getElementById("modalClose");
+
+        // Cached per-row DOM elements for zero-thrash RAF updates
+        var rowRefs = {};
+        var detailRefs = null;
+
+        // --- Source Factories ---
+        function createCamera(name, scene, opts) {
+          opts = opts || {};
+          return {
+            id: "src-" + nextId++,
+            type: "camera",
+            name: name,
+            scene: scene,
+            armed: opts.armed !== undefined ? opts.armed : true,
+            focusMode: opts.focusMode || "auto", // 'auto' | 'manual'
+            focusDist: opts.focusDist !== undefined ? opts.focusDist : scene === "overhead" ? 0.45 : scene === "wide" ? 1.8 : 0.65,
+            subjectDist: scene === "overhead" ? 0.45 : scene === "wide" ? 1.8 : 0.65,
+            ev: opts.ev !== undefined ? opts.ev : 0.0,
+            iso: opts.iso !== undefined ? opts.iso : 400,
+            wbAuto: opts.wbAuto !== undefined ? opts.wbAuto : true,
+            kelvin: opts.kelvin !== undefined ? opts.kelvin : 5600,
+            flipH: false,
+            flipV: false,
+            rotate: 0, // 0, 90, 180, 270
+            resolution: opts.resolution || "1080p60", // '1080p60' | '4K30' | '720p60'
+            drops: 0,
+            recBytes: 0,
+            flashUntil: 0,
+            lastDrawMs: 0,
+            pausedOverlayDrawn: false,
+          };
+        }
+
+        function createScreen(name, scene, opts) {
+          opts = opts || {};
+          return {
+            id: "src-" + nextId++,
+            type: "screen",
+            name: name,
+            scene: scene || "desktop",
+            armed: opts.armed !== undefined ? opts.armed : true,
+            fps: opts.fps || 60, // 30 | 60
+            cursor: opts.cursor || "always", // 'always' | 'never'
+            audioMode: opts.audioMode || "split", // 'split' | 'muxed' | 'none'
+            flipH: false,
+            rotate: 0,
+            drops: 0,
+            recBytes: 0,
+            flashUntil: 0,
+            lastDrawMs: 0,
+            pausedOverlayDrawn: false,
+          };
+        }
+
+        function createAudio(type, name, opts) {
+          opts = opts || {};
+          var waveLen = 140;
+          var wave = new Float32Array(waveLen);
+          return {
+            id: "src-" + nextId++,
+            type: type, // 'mic' | 'system'
+            name: name,
+            armed: opts.armed !== undefined ? opts.armed : true,
+            gain: opts.gain !== undefined ? opts.gain : 0, // -24 to +12
+            nr: opts.nr !== undefined ? opts.nr : true,
+            aec: opts.aec !== undefined ? opts.aec : true,
+            agc: opts.agc !== undefined ? opts.agc : false,
+            restrictOwn: opts.restrictOwn !== undefined ? opts.restrictOwn : true,
+            suppressLocal: opts.suppressLocal !== undefined ? opts.suppressLocal : false,
+            muted: false,
+            monitor: false,
+            format: opts.format || "wav", // 'wav' | 'opus'
+            seed: opts.seed || Math.random() * 100 + 1,
+            levelDb: -60,
+            peakDb: -60,
+            peakHoldDb: -60,
+            peakHoldUntil: 0,
+            clips: 0,
+            wasClipping: false,
+            waveform: wave,
+            waveIdx: 0,
+            lastWaveMs: 0,
+            recBytes: 0,
+          };
+        }
+
+        // Initialize default 5 sources
+        state.sources = [
+          createCamera("Camera A (Face)", "face", { focusMode: "auto", focusDist: 0.65, ev: 0.0, iso: 400, wbAuto: true, kelvin: 5600, resolution: "1080p60" }),
+          createScreen("Screen (Desktop)", "desktop", { fps: 60, cursor: "always", audioMode: "split" }),
+          createCamera("Camera B (Overhead)", "overhead", {
+            focusMode: "manual",
+            focusDist: 0.45,
+            ev: 0.3,
+            iso: 200,
+            wbAuto: false,
+            kelvin: 5000,
+            resolution: "4K30",
+          }),
+          createAudio("mic", "Mic 1 (Desk)", { gain: 0, nr: true, aec: true, agc: false, format: "wav", seed: 3.1 }),
+          createAudio("system", "System Audio", { gain: -3, restrictOwn: true, suppressLocal: false, format: "wav", seed: 11.7 }),
+        ];
+
+        // --- Helpers ---
+        function getSourceById(id) {
+          for (var i = 0; i < state.sources.length; i++) {
+            if (state.sources[i].id === id) return state.sources[i];
+          }
+          return null;
+        }
+
+        function getArmedCount() {
+          var n = 0;
+          for (var i = 0; i < state.sources.length; i++) {
+            if (state.sources[i].armed) n++;
+          }
+          return n;
+        }
+
+        function slugify(name) {
+          return (
+            (name || "source")
+              .toLowerCase()
+              .replace(/[^a-z0-9]+/g, "-")
+              .replace(/^-+|-+$/g, "") || "source"
+          );
+        }
+
+        function formatEV(v) {
+          return (v >= 0 ? "+" : "") + v.toFixed(1);
+        }
+
+        function formatDb(db) {
+          if (db <= -59.5) return "-∞ dB";
+          return (db >= 0 ? "+" : "") + db.toFixed(0) + " dB";
+        }
+
+        function formatDbPrecise(db) {
+          if (db <= -59.5) return "-∞ dBFS";
+          return (db >= 0 ? "+" : "") + db.toFixed(1) + " dBFS";
+        }
+
+        function formatBytes(bytes) {
+          if (bytes < 1024 * 1024) {
+            return (bytes / 1024).toFixed(0) + " KB";
+          }
+          return (bytes / (1024 * 1024)).toFixed(1) + " MB";
+        }
+
+        function formatTimecode(ms) {
+          var totalSec = Math.floor(ms / 1000);
+          var h = Math.floor(totalSec / 3600);
+          var m = Math.floor((totalSec % 3600) / 60);
+          var s = totalSec % 60;
+          return (h < 10 ? "0" : "") + h + ":" + (m < 10 ? "0" : "") + m + ":" + (s < 10 ? "0" : "") + s;
+        }
+
+        function getCameraResSpec(res) {
+          if (res === "4K30") return { dims: "3840×2160", fps: 30, mbps: 3.2 };
+          if (res === "720p60") return { dims: "1280×720", fps: 60, mbps: 0.85 };
+          return { dims: "1920×1080", fps: 60, mbps: 1.6 };
+        }
+
+        function getSourceMetaLine(src) {
+          if (src.type === "camera") {
+            var parts = [src.resolution, "EV " + formatEV(src.ev), src.kelvin + "K"];
+            if (src.focusMode === "manual") parts.push("MF " + src.focusDist.toFixed(2) + "m");
+            if (src.rotate) parts.push(src.rotate + "°");
+            if (src.flipH) parts.push("H");
+            if (src.flipV) parts.push("V");
+            return parts.join(" · ");
+          }
+          if (src.type === "screen") {
+            var cur = src.cursor === "always" ? "Cursor" : "No Cursor";
+            var aud = src.audioMode === "split" ? "Split" : src.audioMode === "muxed" ? "Muxed" : "Video Only";
+            var sParts = ["1440p" + src.fps, cur, aud];
+            if (src.rotate) sParts.push(src.rotate + "°");
+            return sParts.join(" · ");
+          }
+          if (src.type === "mic") {
+            var mParts = [src.muted ? "MUTED" : formatDb(src.levelDb), src.format === "wav" ? "WAV" : "Opus"];
+            if (src.nr) mParts.push("NR");
+            if (src.aec) mParts.push("AEC");
+            if (src.agc) mParts.push("AGC");
+            return mParts.join(" · ");
+          }
+          // system audio
+          var syParts = [src.muted ? "MUTED" : formatDb(src.levelDb), src.format === "wav" ? "WAV" : "Opus"];
+          if (src.restrictOwn) syParts.push("Own");
+          if (src.suppressLocal) syParts.push("Mute Local");
+          return syParts.join(" · ");
+        }
+
+        function getDetailTelemetry(src) {
+          var recStr = state.isRecording && src.armed ? " · " + formatBytes(src.recBytes) : "";
+          if (src.type === "camera") {
+            var spec = getCameraResSpec(src.resolution);
+            return spec.dims + " @ " + spec.fps + "fps · " + src.drops + " drop · RAW" + recStr;
+          }
+          if (src.type === "screen") {
+            return "2560×1440 @ " + src.fps + "fps · " + src.drops + " drop · VP9" + recStr;
+          }
+          var fmt = src.format === "wav" ? "48 kHz · 24-bit · WAV" : "48 kHz · 128 kbps · OPUS";
+          return fmt + " · " + src.clips + (src.clips === 1 ? " clip" : " clips") + recStr;
+        }
+
+        function getSourceBitrateMBs(src) {
+          if (src.type === "camera") return getCameraResSpec(src.resolution).mbps;
+          if (src.type === "screen") {
+            var base = src.fps === 60 ? 1.15 : 0.65;
+            if (src.audioMode === "muxed") base += 0.08;
+            return base;
+          }
+          return src.format === "wav" ? 0.288 : 0.016;
+        }
+
+        function getTypeLabel(type) {
+          if (type === "camera") return "CAMERA";
+          if (type === "screen") return "SCREEN";
+          if (type === "mic") return "MIC";
+          return "SYSTEM AUDIO";
+        }
+
+        // --- Rendering Top Bar & Summary ---
+        function updateTopBar() {
+          var armedCount = getArmedCount();
+          var total = state.sources.length;
+          elListSummary.textContent = "SOURCES (" + total + " · " + armedCount + " ARMED)";
+
+          elBtnRecPreview.textContent = "Rec Preview: " + (state.recPreviewLive ? "Live" : "Off");
+          elBtnRecPreview.classList.toggle("subtle-active", !state.recPreviewLive);
+
+          if (state.isRecording) {
+            elRecordLabel.textContent = "Stop";
+            elBtnRecord.classList.add("recording");
+            elBtnRecord.disabled = false;
+            elTimecodeWrap.classList.add("recording");
+            elRecDot.classList.add("live");
+          } else {
+            elRecordLabel.textContent = "Record " + armedCount;
+            elBtnRecord.classList.remove("recording");
+            elBtnRecord.disabled = armedCount === 0;
+            elTimecodeWrap.classList.remove("recording");
+            elRecDot.classList.remove("live");
+            elTimecodeText.textContent = "00:00:00";
+          }
+
+          // Disable add buttons while recording so takes stay clean
+          var addBtns = elAddGroup.querySelectorAll("button");
+          for (var i = 0; i < addBtns.length; i++) {
+            addBtns[i].disabled = state.isRecording;
+          }
+
+          // Snap enabled if any video source exists
+          var hasVideo = false;
+          for (var j = 0; j < state.sources.length; j++) {
+            if (state.sources[j].type === "camera" || state.sources[j].type === "screen") {
+              hasVideo = true;
+              break;
+            }
+          }
+          elBtnSnap.disabled = !hasVideo;
+        }
+
+        // --- Level 1 Compact Source List Rendering ---
+        function renderSourceList() {
+          rowRefs = {};
+          elSourceList.innerHTML = "";
+
+          elWorkspace.classList.toggle("mode-overview", state.selectedId === null);
+          elWorkspace.classList.toggle("mode-split", state.selectedId !== null);
+
+          if (state.sources.length === 0) {
+            var empty = document.createElement("div");
+            empty.className = "empty-state";
+            empty.textContent = "No sources configured. Add a Camera, Screen, Mic, or System Audio above.";
+            elSourceList.appendChild(empty);
+            updateTopBar();
+            return;
+          }
+
+          for (var i = 0; i < state.sources.length; i++) {
+            var src = state.sources[i];
+            var row = document.createElement("div");
+            row.className = "source-row" + (src.id === state.selectedId ? " selected" : "") + (!src.armed ? " disarmed" : "");
+            row.dataset.id = src.id;
+
+            // Fixed 80px live monitor column
+            var mon = document.createElement("div");
+            mon.className = "row-monitor";
+            var canvas = document.createElement("canvas");
+            if (src.type === "camera" || src.type === "screen") {
+              canvas.className = "thumb-canvas";
+              canvas.width = 160;
+              canvas.height = 90;
+            } else {
+              canvas.className = "mini-meter-canvas";
+              canvas.width = 160;
+              canvas.height = 36;
+            }
+            mon.appendChild(canvas);
+
+            // Arm checkbox/dot
+            var armBtn = document.createElement("button");
+            armBtn.type = "button";
+            armBtn.className = "arm-btn" + (state.isRecording && src.armed ? " rec-active" : "");
+            armBtn.setAttribute("aria-pressed", src.armed ? "true" : "false");
+            armBtn.title = src.armed ? "Armed for recording (click to disarm)" : "Disarmed (click to arm)";
+            armBtn.disabled = state.isRecording;
+            var armDot = document.createElement("span");
+            armDot.className = "arm-dot";
+            armBtn.appendChild(armDot);
+            (function (sourceId) {
+              armBtn.addEventListener("click", function (e) {
+                e.stopPropagation();
+                if (state.isRecording) return;
+                var target = getSourceById(sourceId);
+                if (!target) return;
+                target.armed = !target.armed;
+                updateRowStatic(target);
+                updateTopBar();
+                if (state.selectedId === sourceId) renderDetailPane();
+              });
+            })(src.id);
+
+            // Info column
+            var info = document.createElement("div");
+            info.className = "row-info";
+
+            var topLine = document.createElement("div");
+            topLine.className = "row-top";
+
+            var nameEl = document.createElement("span");
+            nameEl.className = "row-name";
+            nameEl.textContent = src.name;
+
+            var sizeEl = document.createElement("span");
+            sizeEl.className = "row-size mono";
+            sizeEl.textContent = state.isRecording && src.armed ? formatBytes(src.recBytes) : "";
+
+            topLine.appendChild(nameEl);
+            topLine.appendChild(sizeEl);
+
+            var metaEl = document.createElement("div");
+            metaEl.className = "row-meta mono";
+            metaEl.textContent = getSourceMetaLine(src);
+
+            info.appendChild(topLine);
+            info.appendChild(metaEl);
+
+            // Right actions
+            var actions = document.createElement("div");
+            actions.className = "row-actions";
+
+            var hintEl = document.createElement("span");
+            hintEl.className = "row-inspect-hint";
+            hintEl.textContent = "Inspect →";
+
+            var rmBtn = document.createElement("button");
+            rmBtn.type = "button";
+            rmBtn.className = "row-remove";
+            rmBtn.textContent = "×";
+            rmBtn.title = "Remove source";
+            rmBtn.disabled = state.isRecording;
+            (function (sourceId) {
+              rmBtn.addEventListener("click", function (e) {
+                e.stopPropagation();
+                removeSource(sourceId);
+              });
+            })(src.id);
+
+            actions.appendChild(hintEl);
+            actions.appendChild(rmBtn);
+
+            row.appendChild(mon);
+            row.appendChild(armBtn);
+            row.appendChild(info);
+            row.appendChild(actions);
+
+            (function (sourceId) {
+              row.addEventListener("click", function () {
+                selectSource(sourceId);
+              });
+            })(src.id);
+
+            elSourceList.appendChild(row);
+
+            rowRefs[src.id] = {
+              row: row,
+              canvas: canvas,
+              ctx: canvas.getContext("2d"),
+              armBtn: armBtn,
+              nameEl: nameEl,
+              sizeEl: sizeEl,
+              metaEl: metaEl,
+              rmBtn: rmBtn,
+              lastMeta: metaEl.textContent,
+              lastSize: sizeEl.textContent,
+            };
+          }
+
+          updateTopBar();
+        }
+
+        function updateRowStatic(src) {
+          var ref = rowRefs[src.id];
+          if (!ref) return;
+          ref.row.classList.toggle("selected", src.id === state.selectedId);
+          ref.row.classList.toggle("disarmed", !src.armed);
+          ref.armBtn.setAttribute("aria-pressed", src.armed ? "true" : "false");
+          ref.armBtn.classList.toggle("rec-active", state.isRecording && src.armed);
+          ref.armBtn.disabled = state.isRecording;
+          ref.rmBtn.disabled = state.isRecording;
+          ref.nameEl.textContent = src.name;
+          src.pausedOverlayDrawn = false;
+          var meta = getSourceMetaLine(src);
+          ref.metaEl.textContent = meta;
+          ref.lastMeta = meta;
+        }
+
+        function selectSource(id) {
+          if (state.selectedId === id) return;
+          var prevId = state.selectedId;
+          state.selectedId = id;
+
+          elWorkspace.classList.toggle("mode-overview", state.selectedId === null);
+          elWorkspace.classList.toggle("mode-split", state.selectedId !== null);
+
+          if (prevId && rowRefs[prevId]) {
+            rowRefs[prevId].row.classList.remove("selected");
+          }
+          if (id && rowRefs[id]) {
+            rowRefs[id].row.classList.add("selected");
+            rowRefs[id].row.scrollIntoView({ block: "nearest" });
+          }
+
+          renderDetailPane();
+        }
+
+        function removeSource(id) {
+          if (state.isRecording) return;
+          var idx = -1;
+          for (var i = 0; i < state.sources.length; i++) {
+            if (state.sources[i].id === id) {
+              idx = i;
+              break;
+            }
+          }
+          if (idx === -1) return;
+          state.sources.splice(idx, 1);
+          if (state.selectedId === id) {
+            state.selectedId = null;
+          }
+          renderSourceList();
+          renderDetailPane();
+        }
+
+        function addSource(type) {
+          if (state.isRecording) return;
+          var src;
+          if (type === "camera") {
+            cameraAddIndex++;
+            var letter = String.fromCharCode(64 + cameraAddIndex);
+            var scenes = ["wide", "workbench", "face", "overhead"];
+            var sceneLabels = ["Wide", "Desk", "Close", "Angle"];
+            var sIdx = (cameraAddIndex - 3) % scenes.length;
+            src = createCamera("Camera " + letter + " (" + sceneLabels[sIdx] + ")", scenes[sIdx]);
+          } else if (type === "screen") {
+            screenAddIndex++;
+            src = createScreen("Screen " + screenAddIndex + " (Display)", screenAddIndex % 2 === 0 ? "terminal" : "desktop");
+          } else if (type === "mic") {
+            micAddIndex++;
+            src = createAudio("mic", "Mic " + micAddIndex + (micAddIndex === 2 ? " (Boom)" : ""), { seed: 4.7 * micAddIndex });
+          } else {
+            sysAddIndex++;
+            src = createAudio("system", "System Audio " + sysAddIndex, { gain: -3, seed: 9.3 * sysAddIndex });
+          }
+          state.sources.push(src);
+          renderSourceList();
+          if (rowRefs[src.id]) {
+            rowRefs[src.id].row.scrollIntoView({ block: "nearest" });
+          }
+        }
+
+        // --- Level 2 Enlarged Inspector Pane Rendering ---
+        function renderDetailPane() {
+          detailRefs = null;
+          elDetailPane.innerHTML = "";
+
+          if (!state.selectedId) return;
+          var src = getSourceById(state.selectedId);
+          if (!src) {
+            state.selectedId = null;
+            elWorkspace.classList.add("mode-overview");
+            elWorkspace.classList.remove("mode-split");
+            return;
+          }
+          src.pausedOverlayDrawn = false;
+
+          // Header
+          var header = document.createElement("div");
+          header.className = "detail-header";
+
+          var hLeft = document.createElement("div");
+          hLeft.className = "detail-header-left";
+
+          var nameInput = document.createElement("input");
+          nameInput.type = "text";
+          nameInput.className = "detail-name-input";
+          nameInput.value = src.name;
+          nameInput.setAttribute("aria-label", "Source name");
+          nameInput.addEventListener("input", function () {
+            src.name = nameInput.value;
+            if (rowRefs[src.id]) rowRefs[src.id].nameEl.textContent = src.name || "Untitled";
+          });
+          nameInput.addEventListener("blur", function () {
+            if (!nameInput.value.trim()) {
+              src.name = "Untitled";
+              nameInput.value = src.name;
+              if (rowRefs[src.id]) rowRefs[src.id].nameEl.textContent = src.name;
+            }
+          });
+
+          var tag = document.createElement("span");
+          tag.className = "type-tag";
+          tag.textContent = getTypeLabel(src.type);
+
+          var armToggle = document.createElement("button");
+          armToggle.type = "button";
+          armToggle.className = "btn" + (src.armed ? " subtle-active" : "");
+          armToggle.disabled = state.isRecording;
+          armToggle.textContent = src.armed ? "● Armed" : "○ Disarmed";
+          armToggle.addEventListener("click", function () {
+            if (state.isRecording) return;
+            src.armed = !src.armed;
+            armToggle.textContent = src.armed ? "● Armed" : "○ Disarmed";
+            armToggle.classList.toggle("subtle-active", src.armed);
+            updateRowStatic(src);
+            updateTopBar();
+          });
+
+          var telemetry = document.createElement("span");
+          telemetry.className = "detail-telemetry mono";
+          telemetry.textContent = getDetailTelemetry(src);
+
+          hLeft.appendChild(nameInput);
+          hLeft.appendChild(tag);
+          hLeft.appendChild(armToggle);
+          hLeft.appendChild(telemetry);
+
+          var hRight = document.createElement("div");
+          hRight.className = "detail-header-right";
+
+          var rmBtn = document.createElement("button");
+          rmBtn.type = "button";
+          rmBtn.className = "btn";
+          rmBtn.textContent = "Remove";
+          rmBtn.disabled = state.isRecording;
+          rmBtn.addEventListener("click", function () {
+            removeSource(src.id);
+          });
+
+          var closeBtn = document.createElement("button");
+          closeBtn.type = "button";
+          closeBtn.className = "btn";
+          closeBtn.innerHTML = 'Close <span class="kbd">Esc</span>';
+          closeBtn.addEventListener("click", function () {
+            selectSource(null);
+          });
+
+          hRight.appendChild(rmBtn);
+          hRight.appendChild(closeBtn);
+
+          header.appendChild(hLeft);
+          header.appendChild(hRight);
+          elDetailPane.appendChild(header);
+
+          // Body
+          var body = document.createElement("div");
+          body.className = "detail-body";
+
+          detailRefs = {
+            sourceId: src.id,
+            telemetryEl: telemetry,
+            lastTelemetry: telemetry.textContent,
+            videoCanvas: null,
+            videoCtx: null,
+            meterCanvas: null,
+            meterCtx: null,
+            waveCanvas: null,
+            waveCtx: null,
+            curDbEl: null,
+            peakDbEl: null,
+            clipsEl: null,
+          };
+
+          if (src.type === "camera") {
+            buildCameraInspector(src, body);
+          } else if (src.type === "screen") {
+            buildScreenInspector(src, body);
+          } else {
+            buildAudioInspector(src, body);
+          }
+
+          elDetailPane.appendChild(body);
+        }
+
+        function makeControlBlock(labelText, initialValueText) {
+          var block = document.createElement("div");
+          block.className = "control-block";
+          var head = document.createElement("div");
+          head.className = "control-head";
+          var lbl = document.createElement("span");
+          lbl.className = "control-label";
+          lbl.textContent = labelText;
+          var val = document.createElement("span");
+          val.className = "control-val mono";
+          val.textContent = initialValueText || "";
+          head.appendChild(lbl);
+          head.appendChild(val);
+          block.appendChild(head);
+          return { block: block, valEl: val };
+        }
+
+        function makeSegButtons(options, currentVal, onSelect) {
+          var group = document.createElement("div");
+          group.className = "seg-group";
+          var btns = [];
+          for (var i = 0; i < options.length; i++) {
+            (function (opt) {
+              var b = document.createElement("button");
+              b.type = "button";
+              b.className = "btn" + (opt.value === currentVal ? " active" : "");
+              b.textContent = opt.label;
+              b.addEventListener("click", function () {
+                for (var k = 0; k < btns.length; k++) {
+                  btns[k].el.classList.toggle("active", btns[k].value === opt.value);
+                }
+                onSelect(opt.value);
+              });
+              btns.push({ value: opt.value, el: b });
+              group.appendChild(b);
+            })(options[i]);
+          }
+          return {
+            group: group,
+            setActive: function (v) {
+              for (var k = 0; k < btns.length; k++) {
+                btns[k].el.classList.toggle("active", btns[k].value === v);
+              }
+            },
+          };
+        }
+
+        function buildCameraInspector(src, body) {
+          // Stage
+          var stage = document.createElement("div");
+          stage.className = "video-stage";
+          var canvas = document.createElement("canvas");
+          canvas.width = 640;
+          canvas.height = 360;
+          stage.appendChild(canvas);
+          body.appendChild(stage);
+
+          detailRefs.videoCanvas = canvas;
+          detailRefs.videoCtx = canvas.getContext("2d");
+
+          var grid = document.createElement("div");
+          grid.className = "controls-grid";
+
+          // 1. Focus (Auto / Manual + Distance 0.15m - 5.0m)
+          var focusText = function () {
+            return (src.focusMode === "auto" ? "Auto · " : "Manual · ") + src.focusDist.toFixed(2) + " m";
+          };
+          var focusCtrl = makeControlBlock("Focus", focusText());
+          var focusRow = document.createElement("div");
+          focusRow.className = "control-row";
+
+          var focusRange = document.createElement("input");
+          focusRange.type = "range";
+          focusRange.min = "0.15";
+          focusRange.max = "5.00";
+          focusRange.step = "0.05";
+          focusRange.value = String(src.focusDist);
+
+          var focusSeg = makeSegButtons(
+            [
+              { label: "Auto", value: "auto" },
+              { label: "Manual", value: "manual" },
+            ],
+            src.focusMode,
+            function (mode) {
+              src.focusMode = mode;
+              if (mode === "auto") {
+                src.focusDist = src.subjectDist;
+                focusRange.value = String(src.focusDist);
+              }
+              focusCtrl.valEl.textContent = focusText();
+              updateRowStatic(src);
+            },
+          );
+
+          focusRange.addEventListener("input", function () {
+            src.focusMode = "manual";
+            src.focusDist = parseFloat(focusRange.value);
+            focusSeg.setActive("manual");
+            focusCtrl.valEl.textContent = focusText();
+            updateRowStatic(src);
+          });
+
+          focusRow.appendChild(focusSeg.group);
+          focusRow.appendChild(focusRange);
+          focusCtrl.block.appendChild(focusRow);
+          grid.appendChild(focusCtrl.block);
+
+          // 2. Exposure (-2.0 to +2.0 EV)
+          var evCtrl = makeControlBlock("Exposure", formatEV(src.ev) + " EV");
+          var evRow = document.createElement("div");
+          evRow.className = "control-row";
+
+          var evRange = document.createElement("input");
+          evRange.type = "range";
+          evRange.min = "-2.0";
+          evRange.max = "2.0";
+          evRange.step = "0.1";
+          evRange.value = String(src.ev);
+          evRange.addEventListener("input", function () {
+            src.ev = parseFloat(evRange.value);
+            evCtrl.valEl.textContent = formatEV(src.ev) + " EV";
+            updateRowStatic(src);
+          });
+
+          var evReset = document.createElement("button");
+          evReset.type = "button";
+          evReset.className = "btn mono";
+          evReset.textContent = "0.0";
+          evReset.addEventListener("click", function () {
+            src.ev = 0.0;
+            evRange.value = "0";
+            evCtrl.valEl.textContent = formatEV(src.ev) + " EV";
+            updateRowStatic(src);
+          });
+
+          evRow.appendChild(evRange);
+          evRow.appendChild(evReset);
+          evCtrl.block.appendChild(evRow);
+          grid.appendChild(evCtrl.block);
+
+          // 3. ISO (100 - 3200)
+          var isoCtrl = makeControlBlock("ISO", "ISO " + src.iso);
+          var isoRow = document.createElement("div");
+          isoRow.className = "control-row";
+          var isoRange = document.createElement("input");
+          isoRange.type = "range";
+          isoRange.min = "100";
+          isoRange.max = "3200";
+          isoRange.step = "100";
+          isoRange.value = String(src.iso);
+          isoRange.addEventListener("input", function () {
+            src.iso = parseInt(isoRange.value, 10);
+            isoCtrl.valEl.textContent = "ISO " + src.iso;
+            src.pausedOverlayDrawn = false;
+          });
+          isoRow.appendChild(isoRange);
+          isoCtrl.block.appendChild(isoRow);
+          grid.appendChild(isoCtrl.block);
+
+          // 4. White Balance (2800K - 7500K + Auto)
+          var wbText = function () {
+            return (src.wbAuto ? "Auto · " : "") + src.kelvin + "K";
+          };
+          var wbCtrl = makeControlBlock("White Balance", wbText());
+          var wbRow = document.createElement("div");
+          wbRow.className = "control-row";
+
+          var wbAutoBtn = document.createElement("button");
+          wbAutoBtn.type = "button";
+          wbAutoBtn.className = "btn" + (src.wbAuto ? " active" : "");
+          wbAutoBtn.textContent = "Auto";
+
+          var wbRange = document.createElement("input");
+          wbRange.type = "range";
+          wbRange.min = "2800";
+          wbRange.max = "7500";
+          wbRange.step = "100";
+          wbRange.value = String(src.kelvin);
+
+          wbAutoBtn.addEventListener("click", function () {
+            src.wbAuto = !src.wbAuto;
+            if (src.wbAuto) {
+              src.kelvin = 5600;
+              wbRange.value = "5600";
+            }
+            wbAutoBtn.classList.toggle("active", src.wbAuto);
+            wbCtrl.valEl.textContent = wbText();
+            updateRowStatic(src);
+          });
+
+          wbRange.addEventListener("input", function () {
+            src.wbAuto = false;
+            src.kelvin = parseInt(wbRange.value, 10);
+            wbAutoBtn.classList.remove("active");
+            wbCtrl.valEl.textContent = wbText();
+            updateRowStatic(src);
+          });
+
+          wbRow.appendChild(wbAutoBtn);
+          wbRow.appendChild(wbRange);
+          wbCtrl.block.appendChild(wbRow);
+          grid.appendChild(wbCtrl.block);
+
+          // 5. Orientation (Flip H, Flip V, Rotate 90°, Reset)
+          var orientSummary = function () {
+            var o = [];
+            if (src.flipH) o.push("Flip H");
+            if (src.flipV) o.push("Flip V");
+            if (src.rotate) o.push(src.rotate + "°");
+            return o.length ? o.join(" · ") : "Normal";
+          };
+          var orientCtrl = makeControlBlock("Orientation", orientSummary());
+          var orientRow = document.createElement("div");
+          orientRow.className = "control-row";
+
+          var btnFlipH = document.createElement("button");
+          btnFlipH.type = "button";
+          btnFlipH.className = "btn" + (src.flipH ? " active" : "");
+          btnFlipH.textContent = "Flip H";
+          btnFlipH.addEventListener("click", function () {
+            src.flipH = !src.flipH;
+            btnFlipH.classList.toggle("active", src.flipH);
+            orientCtrl.valEl.textContent = orientSummary();
+            updateRowStatic(src);
+          });
+
+          var btnFlipV = document.createElement("button");
+          btnFlipV.type = "button";
+          btnFlipV.className = "btn" + (src.flipV ? " active" : "");
+          btnFlipV.textContent = "Flip V";
+          btnFlipV.addEventListener("click", function () {
+            src.flipV = !src.flipV;
+            btnFlipV.classList.toggle("active", src.flipV);
+            orientCtrl.valEl.textContent = orientSummary();
+            updateRowStatic(src);
+          });
+
+          var btnRot = document.createElement("button");
+          btnRot.type = "button";
+          btnRot.className = "btn" + (src.rotate ? " subtle-active" : "");
+          btnRot.textContent = "Rotate 90°";
+          btnRot.addEventListener("click", function () {
+            src.rotate = (src.rotate + 90) % 360;
+            btnRot.classList.toggle("subtle-active", src.rotate !== 0);
+            orientCtrl.valEl.textContent = orientSummary();
+            updateRowStatic(src);
+          });
+
+          var btnOrientReset = document.createElement("button");
+          btnOrientReset.type = "button";
+          btnOrientReset.className = "btn";
+          btnOrientReset.textContent = "Reset";
+          btnOrientReset.addEventListener("click", function () {
+            src.flipH = false;
+            src.flipV = false;
+            src.rotate = 0;
+            btnFlipH.classList.remove("active");
+            btnFlipV.classList.remove("active");
+            btnRot.classList.remove("subtle-active");
+            orientCtrl.valEl.textContent = orientSummary();
+            updateRowStatic(src);
+          });
+
+          orientRow.appendChild(btnFlipH);
+          orientRow.appendChild(btnFlipV);
+          orientRow.appendChild(btnRot);
+          orientRow.appendChild(btnOrientReset);
+          orientCtrl.block.appendChild(orientRow);
+          grid.appendChild(orientCtrl.block);
+
+          // 6. Resolution + Snap Photo
+          var resCtrl = makeControlBlock("Resolution", src.resolution);
+          var resRow = document.createElement("div");
+          resRow.className = "control-row";
+
+          var resSeg = makeSegButtons(
+            [
+              { label: "1080p60", value: "1080p60" },
+              { label: "4K30", value: "4K30" },
+              { label: "720p60", value: "720p60" },
+            ],
+            src.resolution,
+            function (val) {
+              src.resolution = val;
+              resCtrl.valEl.textContent = val;
+              updateRowStatic(src);
+              if (detailRefs && detailRefs.telemetryEl) {
+                detailRefs.telemetryEl.textContent = getDetailTelemetry(src);
+              }
+            },
+          );
+
+          var snapOneBtn = document.createElement("button");
+          snapOneBtn.type = "button";
+          snapOneBtn.className = "btn";
+          snapOneBtn.style.marginLeft = "auto";
+          snapOneBtn.textContent = "Snap Photo";
+          snapOneBtn.addEventListener("click", function () {
+            snapSources([src]);
+          });
+
+          resRow.appendChild(resSeg.group);
+          resRow.appendChild(snapOneBtn);
+          resCtrl.block.appendChild(resRow);
+          grid.appendChild(resCtrl.block);
+
+          body.appendChild(grid);
+        }
+
+        function buildScreenInspector(src, body) {
+          var stage = document.createElement("div");
+          stage.className = "video-stage";
+          var canvas = document.createElement("canvas");
+          canvas.width = 640;
+          canvas.height = 360;
+          stage.appendChild(canvas);
+          body.appendChild(stage);
+
+          detailRefs.videoCanvas = canvas;
+          detailRefs.videoCtx = canvas.getContext("2d");
+
+          var grid = document.createElement("div");
+          grid.className = "controls-grid";
+
+          // 1. Frame Rate
+          var fpsCtrl = makeControlBlock("Frame Rate", src.fps + " fps");
+          var fpsRow = document.createElement("div");
+          fpsRow.className = "control-row";
+          var fpsSeg = makeSegButtons(
+            [
+              { label: "30", value: 30 },
+              { label: "60", value: 60 },
+            ],
+            src.fps,
+            function (val) {
+              src.fps = val;
+              fpsCtrl.valEl.textContent = val + " fps";
+              updateRowStatic(src);
+              if (detailRefs && detailRefs.telemetryEl) {
+                detailRefs.telemetryEl.textContent = getDetailTelemetry(src);
+              }
+            },
+          );
+          fpsRow.appendChild(fpsSeg.group);
+          fpsCtrl.block.appendChild(fpsRow);
+          grid.appendChild(fpsCtrl.block);
+
+          // 2. Cursor
+          var curCtrl = makeControlBlock("Cursor", src.cursor === "always" ? "Always" : "Never");
+          var curRow = document.createElement("div");
+          curRow.className = "control-row";
+          var curSeg = makeSegButtons(
+            [
+              { label: "Always", value: "always" },
+              { label: "Never", value: "never" },
+            ],
+            src.cursor,
+            function (val) {
+              src.cursor = val;
+              curCtrl.valEl.textContent = val === "always" ? "Always" : "Never";
+              updateRowStatic(src);
+            },
+          );
+          curRow.appendChild(curSeg.group);
+          curCtrl.block.appendChild(curRow);
+          grid.appendChild(curCtrl.block);
+
+          // 3. Audio Routing
+          var audioLabels = { split: "Split File", muxed: "Muxed", none: "Video Only" };
+          var audCtrl = makeControlBlock("Audio", audioLabels[src.audioMode]);
+          var audRow = document.createElement("div");
+          audRow.className = "control-row";
+          var audSeg = makeSegButtons(
+            [
+              { label: "Split File", value: "split" },
+              { label: "Muxed", value: "muxed" },
+              { label: "Video Only", value: "none" },
+            ],
+            src.audioMode,
+            function (val) {
+              src.audioMode = val;
+              audCtrl.valEl.textContent = audioLabels[val];
+              updateRowStatic(src);
+            },
+          );
+          audRow.appendChild(audSeg.group);
+          audCtrl.block.appendChild(audRow);
+          grid.appendChild(audCtrl.block);
+
+          // 4. Orientation
+          var orientSummary = function () {
+            var o = [];
+            if (src.flipH) o.push("Flip H");
+            if (src.rotate) o.push(src.rotate + "°");
+            return o.length ? o.join(" · ") : "Normal";
+          };
+          var orientCtrl = makeControlBlock("Orientation", orientSummary());
+          var orientRow = document.createElement("div");
+          orientRow.className = "control-row";
+
+          var btnFlipH = document.createElement("button");
+          btnFlipH.type = "button";
+          btnFlipH.className = "btn" + (src.flipH ? " active" : "");
+          btnFlipH.textContent = "Flip H";
+          btnFlipH.addEventListener("click", function () {
+            src.flipH = !src.flipH;
+            btnFlipH.classList.toggle("active", src.flipH);
+            orientCtrl.valEl.textContent = orientSummary();
+            updateRowStatic(src);
+          });
+
+          var btnRot = document.createElement("button");
+          btnRot.type = "button";
+          btnRot.className = "btn" + (src.rotate ? " subtle-active" : "");
+          btnRot.textContent = "Rotate 90°";
+          btnRot.addEventListener("click", function () {
+            src.rotate = (src.rotate + 90) % 360;
+            btnRot.classList.toggle("subtle-active", src.rotate !== 0);
+            orientCtrl.valEl.textContent = orientSummary();
+            updateRowStatic(src);
+          });
+
+          var btnReset = document.createElement("button");
+          btnReset.type = "button";
+          btnReset.className = "btn";
+          btnReset.textContent = "Reset";
+          btnReset.addEventListener("click", function () {
+            src.flipH = false;
+            src.rotate = 0;
+            btnFlipH.classList.remove("active");
+            btnRot.classList.remove("subtle-active");
+            orientCtrl.valEl.textContent = orientSummary();
+            updateRowStatic(src);
+          });
+
+          orientRow.appendChild(btnFlipH);
+          orientRow.appendChild(btnRot);
+          orientRow.appendChild(btnReset);
+          orientCtrl.block.appendChild(orientRow);
+          grid.appendChild(orientCtrl.block);
+
+          body.appendChild(grid);
+        }
+
+        function buildAudioInspector(src, body) {
+          var stage = document.createElement("div");
+          stage.className = "audio-stage";
+
+          // Numeric telemetry bar
+          var rBar = document.createElement("div");
+          rBar.className = "audio-readout-bar";
+
+          var metrics = document.createElement("div");
+          metrics.className = "audio-metrics";
+
+          var mCur = document.createElement("span");
+          mCur.className = "metric-item";
+          mCur.innerHTML = '<span class="metric-label">LEVEL</span>';
+          var curVal = document.createElement("span");
+          curVal.className = "metric-value mono";
+          curVal.textContent = src.muted ? "MUTED" : formatDbPrecise(src.levelDb);
+          mCur.appendChild(curVal);
+
+          var mPeak = document.createElement("span");
+          mPeak.className = "metric-item";
+          mPeak.innerHTML = '<span class="metric-label">PEAK</span>';
+          var peakVal = document.createElement("span");
+          peakVal.className = "metric-value mono";
+          peakVal.textContent = formatDbPrecise(src.peakDb);
+          mPeak.appendChild(peakVal);
+
+          var mClips = document.createElement("span");
+          mClips.className = "metric-item";
+          mClips.innerHTML = '<span class="metric-label">CLIPS</span>';
+          var clipsVal = document.createElement("span");
+          clipsVal.className = "metric-value mono" + (src.clips > 0 ? " clip-alert" : "");
+          clipsVal.textContent = String(src.clips);
+          mClips.appendChild(clipsVal);
+
+          metrics.appendChild(mCur);
+          metrics.appendChild(mPeak);
+          metrics.appendChild(mClips);
+
+          var resetPeakBtn = document.createElement("button");
+          resetPeakBtn.type = "button";
+          resetPeakBtn.className = "btn";
+          resetPeakBtn.textContent = "Reset Peak";
+          resetPeakBtn.addEventListener("click", function () {
+            src.peakDb = -60;
+            src.peakHoldDb = -60;
+            src.clips = 0;
+            peakVal.textContent = formatDbPrecise(-60);
+            clipsVal.textContent = "0";
+            clipsVal.classList.remove("clip-alert");
+            if (detailRefs && detailRefs.telemetryEl) {
+              detailRefs.telemetryEl.textContent = getDetailTelemetry(src);
+            }
+          });
+
+          rBar.appendChild(metrics);
+          rBar.appendChild(resetPeakBtn);
+
+          var meterCanvas = document.createElement("canvas");
+          meterCanvas.className = "wide-meter-canvas";
+          meterCanvas.width = 720;
+          meterCanvas.height = 36;
+
+          var waveCanvas = document.createElement("canvas");
+          waveCanvas.className = "waveform-canvas";
+          waveCanvas.width = 720;
+          waveCanvas.height = 88;
+
+          stage.appendChild(rBar);
+          stage.appendChild(meterCanvas);
+          stage.appendChild(waveCanvas);
+          body.appendChild(stage);
+
+          detailRefs.meterCanvas = meterCanvas;
+          detailRefs.meterCtx = meterCanvas.getContext("2d");
+          detailRefs.waveCanvas = waveCanvas;
+          detailRefs.waveCtx = waveCanvas.getContext("2d");
+          detailRefs.curDbEl = curVal;
+          detailRefs.peakDbEl = peakVal;
+          detailRefs.clipsEl = clipsVal;
+
+          // Controls grid
+          var grid = document.createElement("div");
+          grid.className = "controls-grid";
+
+          // 1. Gain (-24 dB to +12 dB + 0 dB reset)
+          var gainFmt = function (g) {
+            return (g >= 0 ? "+" : "") + g.toFixed(1) + " dB";
+          };
+          var gainCtrl = makeControlBlock("Gain", gainFmt(src.gain));
+          var gainRow = document.createElement("div");
+          gainRow.className = "control-row";
+
+          var gainRange = document.createElement("input");
+          gainRange.type = "range";
+          gainRange.min = "-24";
+          gainRange.max = "12";
+          gainRange.step = "0.5";
+          gainRange.value = String(src.gain);
+          gainRange.addEventListener("input", function () {
+            src.gain = parseFloat(gainRange.value);
+            gainCtrl.valEl.textContent = gainFmt(src.gain);
+          });
+
+          var gainReset = document.createElement("button");
+          gainReset.type = "button";
+          gainReset.className = "btn mono";
+          gainReset.textContent = "0 dB";
+          gainReset.addEventListener("click", function () {
+            src.gain = 0;
+            gainRange.value = "0";
+            gainCtrl.valEl.textContent = gainFmt(0);
+          });
+
+          gainRow.appendChild(gainRange);
+          gainRow.appendChild(gainReset);
+          gainCtrl.block.appendChild(gainRow);
+          grid.appendChild(gainCtrl.block);
+
+          // 2. Monitoring & Mute
+          var stateCtrl = makeControlBlock("Channel", src.muted ? "Muted" : src.monitor ? "Monitoring" : "Live");
+          var stateRow = document.createElement("div");
+          stateRow.className = "control-row";
+
+          var updateChannelText = function () {
+            stateCtrl.valEl.textContent = src.muted ? "Muted" : src.monitor ? "Monitoring" : "Live";
+          };
+
+          var muteBtn = document.createElement("button");
+          muteBtn.type = "button";
+          muteBtn.className = "btn" + (src.muted ? " active" : "");
+          muteBtn.textContent = "Mute";
+          muteBtn.addEventListener("click", function () {
+            src.muted = !src.muted;
+            muteBtn.classList.toggle("active", src.muted);
+            updateChannelText();
+            updateRowStatic(src);
+          });
+
+          var monBtn = document.createElement("button");
+          monBtn.type = "button";
+          monBtn.className = "btn" + (src.monitor ? " active" : "");
+          monBtn.textContent = "Monitor";
+          monBtn.addEventListener("click", function () {
+            src.monitor = !src.monitor;
+            monBtn.classList.toggle("active", src.monitor);
+            updateChannelText();
+          });
+
+          stateRow.appendChild(muteBtn);
+          stateRow.appendChild(monBtn);
+          stateCtrl.block.appendChild(stateRow);
+          grid.appendChild(stateCtrl.block);
+
+          // 3. Processing Checkboxes
+          var procCtrl = makeControlBlock(src.type === "mic" ? "Processing" : "Capture Options", "");
+          var checkList = document.createElement("div");
+          checkList.className = "check-list";
+
+          function addCheckbox(labelText, propKey) {
+            var lbl = document.createElement("label");
+            lbl.className = "check-item";
+            var cb = document.createElement("input");
+            cb.type = "checkbox";
+            cb.checked = !!src[propKey];
+            cb.addEventListener("change", function () {
+              src[propKey] = cb.checked;
+              updateRowStatic(src);
+            });
+            var sp = document.createElement("span");
+            sp.textContent = labelText;
+            lbl.appendChild(cb);
+            lbl.appendChild(sp);
+            checkList.appendChild(lbl);
+          }
+
+          if (src.type === "mic") {
+            addCheckbox("Noise Suppression (NR)", "nr");
+            addCheckbox("Echo Cancellation (AEC)", "aec");
+            addCheckbox("Auto Gain (AGC)", "agc");
+          } else {
+            addCheckbox("Restrict Own Audio", "restrictOwn");
+            addCheckbox("Suppress Local Playback", "suppressLocal");
+          }
+
+          procCtrl.block.appendChild(checkList);
+          grid.appendChild(procCtrl.block);
+
+          // 4. Format (WAV 48kHz / Opus)
+          var fmtCtrl = makeControlBlock("Format", src.format === "wav" ? "WAV 48kHz" : "Opus");
+          var fmtRow = document.createElement("div");
+          fmtRow.className = "control-row";
+          var fmtSeg = makeSegButtons(
+            [
+              { label: "WAV 48kHz", value: "wav" },
+              { label: "Opus", value: "opus" },
+            ],
+            src.format,
+            function (val) {
+              src.format = val;
+              fmtCtrl.valEl.textContent = val === "wav" ? "WAV 48kHz" : "Opus";
+              updateRowStatic(src);
+              if (detailRefs && detailRefs.telemetryEl) {
+                detailRefs.telemetryEl.textContent = getDetailTelemetry(src);
+              }
+            },
+          );
+          fmtRow.appendChild(fmtSeg.group);
+          fmtCtrl.block.appendChild(fmtRow);
+          grid.appendChild(fmtCtrl.block);
+
+          body.appendChild(grid);
+        }
+
+        // --- Recording & Snapping ---
+        function toggleRecording() {
+          if (state.isRecording) {
+            stopRecording();
+          } else {
+            startRecording();
+          }
+        }
+
+        function startRecording() {
+          if (getArmedCount() === 0) return;
+          state.isRecording = true;
+          state.recStartMs = performance.now();
+          for (var i = 0; i < state.sources.length; i++) {
+            state.sources[i].recBytes = 0;
+            state.sources[i].pausedOverlayDrawn = false;
+            updateRowStatic(state.sources[i]);
+          }
+          updateTopBar();
+          if (state.selectedId) renderDetailPane();
+        }
+
+        function stopRecording() {
+          if (!state.isRecording) return;
+          var elapsedMs = Math.max(1000, performance.now() - state.recStartMs);
+          state.isRecording = false;
+          takeCounter++;
+
+          var stems = [];
+          for (var i = 0; i < state.sources.length; i++) {
+            var src = state.sources[i];
+            if (!src.armed) continue;
+            var slug = slugify(src.name);
+            if (src.type === "camera") {
+              stems.push({ name: slug + ".webm", bytes: Math.max(65536, src.recBytes) });
+            } else if (src.type === "screen") {
+              stems.push({ name: slug + ".webm", bytes: Math.max(65536, src.recBytes) });
+              if (src.audioMode === "split") {
+                var splitAudioBytes = Math.round((elapsedMs / 1000) * 0.288 * 1024 * 1024);
+                stems.push({ name: slug + "-audio.wav", bytes: Math.max(32768, splitAudioBytes) });
+              }
+            } else {
+              var ext = src.format === "wav" ? ".wav" : ".opus";
+              stems.push({ name: slug + ext, bytes: Math.max(16384, src.recBytes) });
+            }
+            src.recBytes = 0;
+            src.pausedOverlayDrawn = false;
+            if (rowRefs[src.id]) {
+              rowRefs[src.id].sizeEl.textContent = "";
+              rowRefs[src.id].lastSize = "";
+            }
+            updateRowStatic(src);
+          }
+
+          if (stems.length > 0) {
+            state.takes.unshift({
+              id: "take-" + takeCounter,
+              label: "Take " + (takeCounter < 10 ? "0" : "") + takeCounter,
+              duration: formatTimecode(elapsedMs),
+              stems: stems,
+            });
+          }
+
+          updateTopBar();
+          renderCapturesStrip();
+          if (state.selectedId) renderDetailPane();
+        }
+
+        function snapSources(targets) {
+          var now = performance.now();
+          var capturedAny = false;
+          for (var i = 0; i < targets.length; i++) {
+            var src = targets[i];
+            if (src.type !== "camera" && src.type !== "screen") continue;
+
+            // Render crisp full-res frame to a temporary canvas for clean PNG export
+            var snapCanvas = document.createElement("canvas");
+            snapCanvas.width = 640;
+            snapCanvas.height = 360;
+            var sctx = snapCanvas.getContext("2d");
+            renderVideoSource(src, sctx, 640, 360, now, false);
+
+            var dataUrl = snapCanvas.toDataURL("image/png");
+            var approxBytes = Math.round((dataUrl.length - 22) * 0.75);
+
+            // Trigger shutter flash on live canvases
+            src.flashUntil = now + 180;
+            src.pausedOverlayDrawn = false;
+
+            stillCounter++;
+            var num = (stillCounter < 10 ? "00" : stillCounter < 100 ? "0" : "") + stillCounter;
+            state.stills.unshift({
+              id: "still-" + stillCounter,
+              name: slugify(src.name) + "-" + num + ".png",
+              sourceName: src.name,
+              spec: src.type === "camera" ? getCameraResSpec(src.resolution).dims : "2560×1440",
+              bytes: approxBytes,
+              dataUrl: dataUrl,
+            });
+            capturedAny = true;
+          }
+
+          if (capturedAny) {
+            renderCapturesStrip();
+          }
+        }
+
+        function triggerGlobalSnap() {
+          // Snap all armed video sources; if none armed, snap selected video source or first video source
+          var targets = [];
+          for (var i = 0; i < state.sources.length; i++) {
+            var s = state.sources[i];
+            if (s.armed && (s.type === "camera" || s.type === "screen")) {
+              targets.push(s);
+            }
+          }
+          if (targets.length === 0 && state.selectedId) {
+            var sel = getSourceById(state.selectedId);
+            if (sel && (sel.type === "camera" || sel.type === "screen")) targets.push(sel);
+          }
+          if (targets.length === 0) {
+            for (var j = 0; j < state.sources.length; j++) {
+              if (state.sources[j].type === "camera" || state.sources[j].type === "screen") {
+                targets.push(state.sources[j]);
+                break;
+              }
+            }
+          }
+          snapSources(targets);
+        }
+
+        function renderCapturesStrip() {
+          var totalTakes = state.takes.length;
+          var totalStills = state.stills.length;
+          if (totalTakes === 0 && totalStills === 0) {
+            elCapturesStrip.classList.add("hidden");
+            return;
+          }
+          elCapturesStrip.classList.remove("hidden");
+
+          var stemCount = 0;
+          for (var t = 0; t < totalTakes; t++) stemCount += state.takes[t].stems.length;
+
+          var parts = [];
+          if (totalTakes > 0) parts.push(totalTakes + (totalTakes === 1 ? " take" : " takes") + " (" + stemCount + " stems)");
+          if (totalStills > 0) parts.push(totalStills + (totalStills === 1 ? " still" : " stills"));
+          elCapturesSummary.textContent = "CAPTURES · " + parts.join(" · ");
+
+          elCapturesBody.innerHTML = "";
+
+          for (var i = 0; i < totalTakes; i++) {
+            var take = state.takes[i];
+            var row = document.createElement("div");
+            row.className = "take-row mono";
+
+            var lbl = document.createElement("span");
+            lbl.className = "take-label";
+            lbl.textContent = take.label + " [" + take.duration + "]";
+            row.appendChild(lbl);
+
+            var list = document.createElement("div");
+            list.className = "stem-list";
+            for (var j = 0; j < take.stems.length; j++) {
+              var st = take.stems[j];
+              var item = document.createElement("span");
+              item.className = "stem-item";
+              item.innerHTML = escapeHtml(st.name) + ' <span class="stem-size">(' + formatBytes(st.bytes) + ")</span>";
+              list.appendChild(item);
+            }
+            row.appendChild(list);
+            elCapturesBody.appendChild(row);
+          }
+
+          if (totalStills > 0) {
+            var sRow = document.createElement("div");
+            sRow.className = "stills-row";
+            for (var k = 0; k < totalStills; k++) {
+              (function (still) {
+                var btn = document.createElement("button");
+                btn.type = "button";
+                btn.className = "still-item mono";
+                btn.title = "Inspect " + still.name;
+
+                var img = document.createElement("img");
+                img.className = "still-thumb";
+                img.src = still.dataUrl;
+                img.alt = still.name;
+
+                var txt = document.createElement("span");
+                txt.textContent = still.name + " (" + formatBytes(still.bytes) + ")";
+
+                btn.appendChild(img);
+                btn.appendChild(txt);
+                btn.addEventListener("click", function () {
+                  openStillModal(still);
+                });
+                sRow.appendChild(btn);
+              })(state.stills[k]);
+            }
+            elCapturesBody.appendChild(sRow);
+          }
+        }
+
+        function escapeHtml(str) {
+          return String(str).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+        }
+
+        function openStillModal(still) {
+          state.openStillId = still.id;
+          elModalTitle.textContent = still.name + " · " + still.spec + " · " + formatBytes(still.bytes);
+          elModalImg.src = still.dataUrl;
+          elModalDownload.href = still.dataUrl;
+          elModalDownload.setAttribute("download", still.name);
+          elStillModal.classList.remove("hidden");
+        }
+
+        function closeStillModal() {
+          state.openStillId = null;
+          elStillModal.classList.add("hidden");
+        }
+
+        // --- Lightweight Procedural 2D Canvas Renderers ---
+        function drawCameraSceneRaw(src, ctx, w, h, tSec) {
+          // Clean geometric monochrome-toned studio scenes (zero heavy effects)
+          ctx.fillStyle = "#181818";
+          ctx.fillRect(0, 0, w, h);
+
+          if (src.scene === "face") {
+            // Backdrop wall panels
+            ctx.fillStyle = "#1D1D1D";
+            ctx.fillRect(0, 0, w, h * 0.72);
+            ctx.strokeStyle = "#2A2A2A";
+            ctx.lineWidth = Math.max(1, w / 320);
+            ctx.beginPath();
+            ctx.moveTo(w * 0.22, 0);
+            ctx.lineTo(w * 0.22, h * 0.72);
+            ctx.moveTo(w * 0.78, 0);
+            ctx.lineTo(w * 0.78, h * 0.72);
+            ctx.stroke();
+
+            // Subtle bookshelf / studio frame left
+            ctx.fillStyle = "#252525";
+            ctx.fillRect(w * 0.05, h * 0.16, w * 0.13, h * 0.34);
+            ctx.fillStyle = "#323232";
+            ctx.fillRect(w * 0.065, h * 0.22, w * 0.1, h * 0.04);
+            ctx.fillRect(w * 0.065, h * 0.3, w * 0.08, h * 0.04);
+            ctx.fillRect(w * 0.065, h * 0.38, w * 0.1, h * 0.04);
+
+            // Soft studio key light panel right
+            ctx.fillStyle = "#2E2E2E";
+            ctx.fillRect(w * 0.83, h * 0.14, w * 0.11, h * 0.28);
+            ctx.fillStyle = "#484848";
+            ctx.fillRect(w * 0.84, h * 0.16, w * 0.09, h * 0.24);
+
+            // Desk plane
+            ctx.fillStyle = "#222222";
+            ctx.fillRect(0, h * 0.72, w, h * 0.28);
+            ctx.fillStyle = "#343434";
+            ctx.fillRect(0, h * 0.72, w, Math.max(1, h * 0.008));
+
+            // Subject silhouette (subtle breathing + head tilt)
+            var swayX = Math.sin(tSec * 0.85) * w * 0.008;
+            var breatheY = Math.sin(tSec * 1.4) * h * 0.009;
+            var cx = w * 0.5 + swayX;
+            var sy = h * 0.72 + breatheY;
+
+            // Shoulders / torso
+            ctx.fillStyle = "#363636";
+            ctx.beginPath();
+            ctx.moveTo(cx - w * 0.19, h);
+            ctx.quadraticCurveTo(cx - w * 0.17, sy - h * 0.14, cx - w * 0.05, sy - h * 0.16);
+            ctx.lineTo(cx + w * 0.05, sy - h * 0.16);
+            ctx.quadraticCurveTo(cx + w * 0.17, sy - h * 0.14, cx + w * 0.19, h);
+            ctx.closePath();
+            ctx.fill();
+
+            // Collar highlight
+            ctx.fillStyle = "#525252";
+            ctx.beginPath();
+            ctx.moveTo(cx - w * 0.04, sy - h * 0.16);
+            ctx.lineTo(cx, sy - h * 0.08);
+            ctx.lineTo(cx + w * 0.04, sy - h * 0.16);
+            ctx.closePath();
+            ctx.fill();
+
+            // Neck
+            ctx.fillStyle = "#7C7C7C";
+            ctx.fillRect(cx - w * 0.028, sy - h * 0.24, w * 0.056, h * 0.09);
+
+            // Head
+            ctx.fillStyle = "#A4A4A4";
+            ctx.beginPath();
+            ctx.ellipse(cx, sy - h * 0.34, w * 0.068, h * 0.145, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Subtle key-side face highlight
+            ctx.fillStyle = "#BDBDBD";
+            ctx.beginPath();
+            ctx.ellipse(cx + w * 0.014, sy - h * 0.34, w * 0.042, h * 0.115, 0, -Math.PI * 0.45, Math.PI * 0.45);
+            ctx.fill();
+
+            // Minimal eyeglasses / brow line for crisp focus reference
+            ctx.strokeStyle = "#222222";
+            ctx.lineWidth = Math.max(1, w / 260);
+            var eyeY = sy - h * 0.355;
+            ctx.strokeRect(cx - w * 0.046, eyeY - h * 0.022, w * 0.036, h * 0.042);
+            ctx.strokeRect(cx + w * 0.01, eyeY - h * 0.022, w * 0.036, h * 0.042);
+            ctx.beginPath();
+            ctx.moveTo(cx - w * 0.01, eyeY - h * 0.004);
+            ctx.lineTo(cx + w * 0.01, eyeY - h * 0.004);
+            ctx.stroke();
+
+            // Desk microphone silhouette foreground left
+            ctx.fillStyle = "#151515";
+            ctx.fillRect(w * 0.24, h * 0.66, w * 0.03, h * 0.16);
+            ctx.fillStyle = "#4A4A4A";
+            ctx.fillRect(w * 0.245, h * 0.67, w * 0.02, h * 0.07);
+          } else if (src.scene === "overhead") {
+            // Top-down desk mat
+            ctx.fillStyle = "#202020";
+            ctx.fillRect(w * 0.06, h * 0.08, w * 0.88, h * 0.84);
+            ctx.strokeStyle = "#333333";
+            ctx.lineWidth = Math.max(1, w / 320);
+            ctx.strokeRect(w * 0.06, h * 0.08, w * 0.88, h * 0.84);
+
+            // Notebook on left
+            ctx.fillStyle = "#B8B8B8";
+            ctx.fillRect(w * 0.12, h * 0.16, w * 0.3, h * 0.66);
+            ctx.strokeStyle = "#8C8C8C";
+            ctx.lineWidth = Math.max(1, w / 640);
+            for (var ln = 0; ln < 10; ln++) {
+              var ly = h * (0.24 + ln * 0.055);
+              ctx.beginPath();
+              ctx.moveTo(w * 0.145, ly);
+              ctx.lineTo(w * 0.395, ly);
+              ctx.stroke();
+            }
+
+            // Mechanical keyboard top-right
+            ctx.fillStyle = "#2D2D2D";
+            ctx.fillRect(w * 0.48, h * 0.18, w * 0.4, h * 0.28);
+            ctx.fillStyle = "#4C4C4C";
+            for (var r = 0; r < 4; r++) {
+              for (var c = 0; c < 11; c++) {
+                ctx.fillRect(w * (0.495 + c * 0.034), h * (0.205 + r * 0.058), w * 0.026, h * 0.042);
+              }
+            }
+
+            // Mug bottom-right
+            ctx.fillStyle = "#888888";
+            ctx.beginPath();
+            ctx.arc(w * 0.78, h * 0.68, h * 0.11, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = "#2A2A2A";
+            ctx.beginPath();
+            ctx.arc(w * 0.78, h * 0.68, h * 0.085, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Animated stylus / pen sliding subtly over notebook
+            var px = w * (0.25 + Math.sin(tSec * 1.1) * 0.06);
+            var py = h * (0.46 + Math.cos(tSec * 0.9) * 0.07);
+            ctx.strokeStyle = "#1E1E1E";
+            ctx.lineWidth = Math.max(2, w / 90);
+            ctx.beginPath();
+            ctx.moveTo(px, py);
+            ctx.lineTo(px + w * 0.1, py + h * 0.16);
+            ctx.stroke();
+            ctx.fillStyle = "#EAEAEA";
+            ctx.beginPath();
+            ctx.arc(px, py, Math.max(1.5, w / 220), 0, Math.PI * 2);
+            ctx.fill();
+          } else if (src.scene === "wide") {
+            // Wide studio room
+            ctx.fillStyle = "#1A1A1A";
+            ctx.fillRect(0, 0, w, h * 0.66);
+            // Acoustic wall grid
+            ctx.fillStyle = "#242424";
+            for (var gx = 0; gx < 5; gx++) {
+              ctx.fillRect(w * (0.14 + gx * 0.15), h * 0.12, w * 0.12, h * 0.24);
+            }
+            // Floor / desk
+            ctx.fillStyle = "#282828";
+            ctx.fillRect(w * 0.1, h * 0.62, w * 0.8, h * 0.06);
+            // Dual monitors
+            ctx.fillStyle = "#3A3A3A";
+            ctx.fillRect(w * 0.26, h * 0.36, w * 0.22, h * 0.22);
+            ctx.fillRect(w * 0.51, h * 0.36, w * 0.22, h * 0.22);
+            ctx.fillStyle = "#555555";
+            ctx.fillRect(w * 0.275, h * 0.38, w * 0.19, h * 0.17);
+            ctx.fillRect(w * 0.525, h * 0.38, w * 0.19, h * 0.17);
+            // Subtle animated bar on monitor
+            var barW = w * (0.04 + (Math.sin(tSec * 2) * 0.5 + 0.5) * 0.11);
+            ctx.fillStyle = "#999999";
+            ctx.fillRect(w * 0.29, h * 0.45, barW, h * 0.025);
+          } else {
+            // Workbench / focus calibration chart
+            ctx.fillStyle = "#222222";
+            ctx.fillRect(0, 0, w, h);
+            ctx.strokeStyle = "#9A9A9A";
+            ctx.lineWidth = Math.max(1, w / 320);
+            ctx.strokeRect(w * 0.12, h * 0.12, w * 0.76, h * 0.76);
+            // Crosshair + resolution bars
+            ctx.beginPath();
+            ctx.moveTo(w * 0.5, h * 0.18);
+            ctx.lineTo(w * 0.5, h * 0.82);
+            ctx.moveTo(w * 0.22, h * 0.5);
+            ctx.lineTo(w * 0.78, h * 0.5);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(w * 0.5, h * 0.5, h * 0.22, 0, Math.PI * 2);
+            ctx.stroke();
+            // Moving timing marker
+            var mx = w * (0.25 + ((tSec * 0.22) % 1) * 0.5);
+            ctx.fillStyle = "#EAEAEA";
+            ctx.fillRect(mx - w * 0.015, h * 0.78, w * 0.03, h * 0.04);
+          }
+        }
+
+        function drawScreenSceneRaw(src, ctx, w, h, tSec) {
+          ctx.fillStyle = "#121212";
+          ctx.fillRect(0, 0, w, h);
+
+          // Top OS menu bar
+          ctx.fillStyle = "#1C1C1C";
+          ctx.fillRect(0, 0, w, h * 0.065);
+          ctx.fillStyle = "#555555";
+          ctx.fillRect(w * 0.02, h * 0.022, w * 0.08, h * 0.02);
+          ctx.fillRect(w * 0.86, h * 0.022, w * 0.11, h * 0.02);
+
+          // Left editor window
+          ctx.fillStyle = "#181818";
+          ctx.fillRect(w * 0.03, h * 0.1, w * 0.58, h * 0.82);
+          ctx.strokeStyle = "#303030";
+          ctx.lineWidth = Math.max(1, w / 320);
+          ctx.strokeRect(w * 0.03, h * 0.1, w * 0.58, h * 0.82);
+
+          // Editor sidebar
+          ctx.fillStyle = "#141414";
+          ctx.fillRect(w * 0.03, h * 0.1, w * 0.12, h * 0.82);
+          ctx.fillStyle = "#3B3B3B";
+          for (var s = 0; s < 8; s++) {
+            ctx.fillRect(w * 0.045, h * (0.14 + s * 0.065), w * (0.05 + (s % 3) * 0.018), h * 0.02);
+          }
+
+          // Animated monochrome code lines
+          var scrollLines = Math.floor(tSec * (src.fps === 60 ? 2.2 : 1.1));
+          for (var i = 0; i < 14; i++) {
+            var idx = (i + scrollLines) % 18;
+            var indent = (idx % 4) * 0.024;
+            var len = 0.08 + ((idx * 37) % 24) * 0.011;
+            ctx.fillStyle = i === 5 ? "#D4D4D4" : idx % 5 === 0 ? "#787878" : "#4C4C4C";
+            ctx.fillRect(w * (0.18 + indent), h * (0.14 + i * 0.052), w * len, h * 0.018);
+          }
+
+          // Right terminal / inspector window
+          ctx.fillStyle = "#161616";
+          ctx.fillRect(w * 0.64, h * 0.1, w * 0.33, h * 0.82);
+          ctx.strokeStyle = "#303030";
+          ctx.strokeRect(w * 0.64, h * 0.1, w * 0.33, h * 0.82);
+
+          if (src.scene === "terminal") {
+            for (var k = 0; k < 12; k++) {
+              var lw = 0.08 + (((k + scrollLines) * 19) % 17) * 0.011;
+              ctx.fillStyle = k === 11 ? "#EAEAEA" : "#666666";
+              ctx.fillRect(w * 0.665, h * (0.15 + k * 0.058), w * lw, h * 0.018);
+            }
+          } else {
+            // Waveform / monitor preview block inside desktop screen
+            ctx.fillStyle = "#222222";
+            ctx.fillRect(w * 0.665, h * 0.15, w * 0.28, h * 0.3);
+            ctx.strokeStyle = "#888888";
+            ctx.beginPath();
+            for (var x = 0; x <= 28; x++) {
+              var px = w * (0.67 + x * 0.0096);
+              var py = h * (0.3 + Math.sin(x * 0.45 + tSec * 3.5) * 0.08);
+              if (x === 0) ctx.moveTo(px, py);
+              else ctx.lineTo(px, py);
+            }
+            ctx.stroke();
+
+            // Log lines underneath
+            for (var j = 0; j < 6; j++) {
+              ctx.fillStyle = j === 0 ? "#A0A0A0" : "#4A4A4A";
+              ctx.fillRect(w * 0.665, h * (0.51 + j * 0.06), w * (0.11 + ((j * 7) % 12) * 0.012), h * 0.018);
+            }
+          }
+
+          // Animated pointer cursor (only when Cursor === 'always')
+          if (src.cursor === "always") {
+            var curX = w * (0.45 + Math.sin(tSec * 0.7) * 0.22);
+            var curY = h * (0.48 + Math.cos(tSec * 0.55) * 0.2);
+            var cs = Math.max(5, w * 0.018);
+            ctx.fillStyle = "#FFFFFF";
+            ctx.strokeStyle = "#111111";
+            ctx.lineWidth = Math.max(1, w / 420);
+            ctx.beginPath();
+            ctx.moveTo(curX, curY);
+            ctx.lineTo(curX, curY + cs * 1.45);
+            ctx.lineTo(curX + cs * 0.42, curY + cs * 1.05);
+            ctx.lineTo(curX + cs * 0.95, curY + cs * 1.02);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+          }
+        }
+
+        function renderVideoSource(src, ctx, w, h, nowMs, showPausedBadge) {
+          var tSec = nowMs / 1000;
+          ctx.save();
+          ctx.fillStyle = "#0B0B0B";
+          ctx.fillRect(0, 0, w, h);
+
+          // Compute defocus softness (cameras only) via fast bilinear downscale/upscale
+          var defocus = 0;
+          if (src.type === "camera" && src.focusMode === "manual") {
+            defocus = Math.min(1, Math.abs(src.focusDist - src.subjectDist) / 1.6);
+          }
+
+          // Apply Orientation transform
+          ctx.save();
+          ctx.translate(w / 2, h / 2);
+          if (src.rotate) {
+            ctx.rotate((src.rotate * Math.PI) / 180);
+            if (src.rotate === 90 || src.rotate === 270) {
+              var fitScale = h / w;
+              ctx.scale(fitScale, fitScale);
+            }
+          }
+          var sx = src.flipH ? -1 : 1;
+          var sy = src.type === "camera" && src.flipV ? -1 : 1;
+          if (sx !== 1 || sy !== 1) ctx.scale(sx, sy);
+          ctx.translate(-w / 2, -h / 2);
+
+          if (defocus > 0.04) {
+            // Ultra-lightweight downscale + smooth upscale for real optical softness (zero blur shaders)
+            var scaleFactor = Math.max(0.14, 1 - defocus * 0.84);
+            var bw = Math.max(20, Math.round(w * scaleFactor));
+            var bh = Math.max(12, Math.round(h * scaleFactor));
+            if (blurCanvas.width !== bw || blurCanvas.height !== bh) {
+              blurCanvas.width = bw;
+              blurCanvas.height = bh;
+            }
+            drawCameraSceneRaw(src, blurCtx, bw, bh, tSec);
+            ctx.imageSmoothingEnabled = true;
+            ctx.drawImage(blurCanvas, 0, 0, bw, bh, 0, 0, w, h);
+          } else if (src.type === "camera") {
+            drawCameraSceneRaw(src, ctx, w, h, tSec);
+          } else {
+            drawScreenSceneRaw(src, ctx, w, h, tSec);
+          }
+
+          // Camera optical adjustments: Exposure EV, ISO lift & grain, White Balance Kelvin
+          if (src.type === "camera") {
+            // Combined exposure + subtle ISO sensitivity lift
+            var isoLift = ((src.iso - 400) / 2800) * 0.25;
+            var effEv = src.ev + isoLift;
+            if (effEv < -0.02) {
+              ctx.fillStyle = "rgba(0, 0, 0, " + Math.min(0.82, Math.abs(effEv) * 0.34).toFixed(3) + ")";
+              ctx.fillRect(0, 0, w, h);
+            } else if (effEv > 0.02) {
+              ctx.fillStyle = "rgba(255, 255, 255, " + Math.min(0.62, effEv * 0.22).toFixed(3) + ")";
+              ctx.fillRect(0, 0, w, h);
+            }
+
+            // White Balance Kelvin shift (neutral at 5600K; warm/cool cast inside feed)
+            var k = src.wbAuto ? 5600 : src.kelvin;
+            var kDelta = (k - 5600) / 2800; // ~ -1.0 (2800K) to +0.68 (7500K)
+            if (Math.abs(kDelta) > 0.03) {
+              ctx.save();
+              ctx.globalCompositeOperation = "source-atop";
+              if (kDelta < 0) {
+                // Lower Kelvin -> cooler blue shift
+                ctx.fillStyle = "rgba(130, 175, 255, " + Math.min(0.24, Math.abs(kDelta) * 0.22).toFixed(3) + ")";
+              } else {
+                // Higher Kelvin -> warmer amber shift
+                ctx.fillStyle = "rgba(255, 190, 120, " + Math.min(0.24, kDelta * 0.28).toFixed(3) + ")";
+              }
+              ctx.fillRect(0, 0, w, h);
+              ctx.restore();
+            }
+
+            // ISO fine monochrome grain (cached 64x64 tile, zero per-pixel loops)
+            if (src.iso > 400) {
+              var grainAlpha = Math.min(0.22, ((src.iso - 400) / 2800) * 0.22);
+              var ox = Math.floor((nowMs * 0.37) % 64);
+              var oy = Math.floor((nowMs * 0.53) % 64);
+              ctx.save();
+              ctx.globalAlpha = grainAlpha;
+              for (var gy = -oy; gy < h; gy += 64) {
+                for (var gx = -ox; gx < w; gx += 64) {
+                  ctx.drawImage(grainCanvas, gx, gy);
+                }
+              }
+              ctx.restore();
+            }
+          }
+
+          ctx.restore(); // end orientation transform
+
+          // Shutter flash on Snap
+          if (nowMs < src.flashUntil) {
+            var flashAlpha = (src.flashUntil - nowMs) / 180;
+            ctx.fillStyle = "rgba(255, 255, 255, " + Math.max(0, Math.min(1, flashAlpha)).toFixed(3) + ")";
+            ctx.fillRect(0, 0, w, h);
+          }
+
+          // Optional Rec Preview Off badge
+          if (showPausedBadge) {
+            ctx.fillStyle = "rgba(17, 17, 17, 0.78)";
+            var bw2 = w > 240 ? 186 : w;
+            var bh2 = w > 240 ? 24 : 20;
+            ctx.fillRect((w - bw2) / 2, (h - bh2) / 2, bw2, bh2);
+            ctx.fillStyle = "#EAEAEA";
+            ctx.font = (w > 240 ? "11px " : "10px ") + "ui-monospace, SFMono-Regular, Menlo, monospace";
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.fillText(w > 240 ? "REC · PREVIEW PAUSED" : "PAUSED", w / 2, h / 2 + 0.5);
+          }
+
+          ctx.restore();
+        }
+
+        // --- Audio Simulation & Monochrome Meter Renderers ---
+        function updateAudioSignal(src, nowMs, dtSec) {
+          var t = nowMs / 1000 + src.seed;
+          var db = -60;
+
+          if (!src.muted) {
+            var baseEnv;
+            if (src.type === "mic") {
+              // Organic speech syllables + pauses (healthy -16 to -8 dBFS at 0 dB gain)
+              var phrase = Math.sin(t * 0.9) * 0.5 + 0.5;
+              var syllable = Math.abs(Math.sin(t * 5.2 + Math.sin(t * 1.7) * 2.0));
+              var active = phrase > 0.24 ? 0.35 + 0.65 * syllable : 0.04;
+              var noiseFloor = src.nr ? -56 : -44;
+              baseEnv = noiseFloor + active * (src.nr ? 48 : 36);
+            } else {
+              // System audio: steady program playback dynamics
+              var beat = Math.abs(Math.sin(t * 3.1)) * 0.45 + Math.abs(Math.sin(t * 7.3)) * 0.35 + 0.2;
+              var section = Math.sin(t * 0.45) * 0.35 + 0.65;
+              baseEnv = -38 + beat * section * 31;
+            }
+
+            // Apply Gain
+            db = baseEnv + src.gain;
+
+            // Subtle AGC leveling for Mic
+            if (src.type === "mic" && src.agc && db > -20) {
+              db = -14 + (db + 14) * 0.35;
+            }
+          }
+
+          // Clamp to realistic range [-60, +3]
+          if (db < -60) db = -60;
+          if (db > 3) db = 3;
+
+          // Smooth meter ballistics (fast attack, controlled release)
+          if (db > src.levelDb) {
+            src.levelDb = src.levelDb + (db - src.levelDb) * Math.min(1, dtSec * 28);
+          } else {
+            src.levelDb = Math.max(db, src.levelDb - dtSec * 36);
+          }
+
+          // Peak hold & clip detection
+          if (src.levelDb >= src.peakHoldDb || nowMs > src.peakHoldUntil) {
+            src.peakHoldDb = src.levelDb;
+            src.peakHoldUntil = nowMs + 1100;
+          }
+          if (src.levelDb > src.peakDb) {
+            src.peakDb = src.levelDb;
+          }
+
+          var isClip = !src.muted && src.levelDb >= -0.2;
+          if (isClip && !src.wasClipping) {
+            src.clips++;
+          }
+          src.wasClipping = isClip;
+
+          // Push sample into scrolling waveform buffer (~30 Hz)
+          if (nowMs - src.lastWaveMs >= 33) {
+            src.lastWaveMs = nowMs;
+            var norm = src.muted ? 0 : Math.max(0, Math.min(1.05, (src.levelDb + 60) / 60));
+            src.waveform[src.waveIdx] = norm;
+            src.waveIdx = (src.waveIdx + 1) % src.waveform.length;
+          }
+        }
+
+        function dbToNorm(db) {
+          return Math.max(0, Math.min(1, (db + 60) / 60));
+        }
+
+        function drawMiniAudioMeter(src, ctx, w, h) {
+          ctx.fillStyle = "#0B0B0B";
+          ctx.fillRect(0, 0, w, h);
+
+          // Subtle scale reference ticks (-24, -12, -6 dB)
+          ctx.fillStyle = "#242424";
+          var ticks = [-24, -12, -6];
+          for (var i = 0; i < ticks.length; i++) {
+            var tx = Math.round(dbToNorm(ticks[i]) * w);
+            ctx.fillRect(tx, 0, 1, h);
+          }
+
+          if (src.muted) {
+            ctx.fillStyle = "#383838";
+            ctx.fillRect(0, Math.floor(h / 2) - 1, w, 2);
+            return;
+          }
+
+          var norm = dbToNorm(src.levelDb);
+          var peakNorm = dbToNorm(src.peakHoldDb);
+          var barW = Math.round(norm * w);
+          var isClip = src.peakHoldDb >= -0.2;
+
+          // Bar fill (strict monochrome; dimmed if disarmed)
+          ctx.fillStyle = src.armed ? "#D4D4D4" : "#666666";
+          if (barW > 0) {
+            ctx.fillRect(0, 5, barW, h - 10);
+          }
+
+          // Crisp peak tick (crimson ONLY when clipping)
+          if (peakNorm > 0.02) {
+            var px = Math.min(w - 3, Math.round(peakNorm * w));
+            ctx.fillStyle = isClip ? "#E03E3E" : "#FFFFFF";
+            ctx.fillRect(px, 2, 3, h - 4);
+          }
+        }
+
+        function drawWideAudioMeter(src, ctx, w, h) {
+          ctx.fillStyle = "#0B0B0B";
+          ctx.fillRect(0, 0, w, h);
+
+          var barY = 4;
+          var barH = 14;
+
+          // Track outline
+          ctx.fillStyle = "#151515";
+          ctx.fillRect(0, barY, w, barH);
+          ctx.strokeStyle = "#282828";
+          ctx.lineWidth = 1;
+          ctx.strokeRect(0.5, barY + 0.5, w - 1, barH - 1);
+
+          // Scale ticks and labels below bar
+          var marks = [-60, -48, -36, -24, -18, -12, -6, -3, 0];
+          ctx.font = "10px ui-monospace, SFMono-Regular, Menlo, monospace";
+          ctx.textBaseline = "top";
+          for (var i = 0; i < marks.length; i++) {
+            var m = marks[i];
+            var x = Math.round(dbToNorm(m) * (w - 2)) + 1;
+            ctx.fillStyle = "#282828";
+            ctx.fillRect(x, barY, 1, barH + 3);
+            ctx.fillStyle = m === 0 ? "#888888" : "#555555";
+            ctx.textAlign = m === -60 ? "left" : m === 0 ? "right" : "center";
+            ctx.fillText(String(m), x, barY + barH + 5);
+          }
+
+          if (src.muted) {
+            ctx.fillStyle = "#555555";
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.fillText("MUTED", w / 2, barY + barH / 2 + 0.5);
+            return;
+          }
+
+          var norm = dbToNorm(src.levelDb);
+          var peakNorm = dbToNorm(src.peakHoldDb);
+          var fillW = Math.round(norm * (w - 2));
+          var isClip = src.peakHoldDb >= -0.2;
+
+          if (fillW > 0) {
+            ctx.fillStyle = "#EAEAEA";
+            ctx.fillRect(1, barY + 2, fillW, barH - 4);
+          }
+
+          if (peakNorm > 0.01) {
+            var px = Math.min(w - 3, Math.max(1, Math.round(peakNorm * (w - 2))));
+            ctx.fillStyle = isClip ? "#E03E3E" : "#FFFFFF";
+            ctx.fillRect(px, barY + 1, 2, barH - 2);
+          }
+        }
+
+        function drawAudioWaveform(src, ctx, w, h) {
+          ctx.fillStyle = "#0B0B0B";
+          ctx.fillRect(0, 0, w, h);
+
+          var midY = Math.floor(h / 2) + 0.5;
+          ctx.strokeStyle = "#222222";
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(0, midY);
+          ctx.lineTo(w, midY);
+          ctx.stroke();
+
+          var buf = src.waveform;
+          var len = buf.length;
+          var step = w / len;
+          var barW = Math.max(1, Math.floor(step) - 1);
+          var maxAmp = h / 2 - 4;
+
+          for (var i = 0; i < len; i++) {
+            var idx = (src.waveIdx + i) % len;
+            var v = buf[idx];
+            if (v <= 0.01) continue;
+            var amp = Math.min(maxAmp, Math.round(v * maxAmp));
+            var x = Math.floor(i * step);
+            var clipping = v >= 0.995;
+
+            ctx.fillStyle = src.muted ? "#333333" : "#9A9A9A";
+            ctx.fillRect(x, midY - amp, barW, amp * 2);
+
+            if (clipping && !src.muted) {
+              ctx.fillStyle = "#E03E3E";
+              ctx.fillRect(x, midY - amp, barW, 2);
+              ctx.fillRect(x, midY + amp - 2, barW, 2);
+            }
+          }
+        }
+
+        // --- Main Single RAF Loop ---
+        var lastFrameMs = performance.now();
+        var lastTextUpdateMs = 0;
+
+        function tick(nowMs) {
+          var dtSec = Math.min(0.1, (nowMs - lastFrameMs) / 1000);
+          lastFrameMs = nowMs;
+
+          var pauseVideoForRec = state.isRecording && !state.recPreviewLive;
+          var shouldUpdateText = nowMs - lastTextUpdateMs >= 120;
+          if (shouldUpdateText) lastTextUpdateMs = nowMs;
+
+          // Recording timecode & live stem byte accumulation
+          if (state.isRecording) {
+            var elapsed = nowMs - state.recStartMs;
+            if (shouldUpdateText) {
+              elTimecodeText.textContent = formatTimecode(elapsed);
+            }
+          }
+
+          for (var i = 0; i < state.sources.length; i++) {
+            var src = state.sources[i];
+            var ref = rowRefs[src.id];
+            var isSelected = detailRefs && detailRefs.sourceId === src.id;
+
+            // Accumulate recording stem size
+            if (state.isRecording && src.armed) {
+              src.recBytes += getSourceBitrateMBs(src) * 1024 * 1024 * dtSec;
+              if (shouldUpdateText && ref) {
+                var szStr = formatBytes(src.recBytes);
+                if (szStr !== ref.lastSize) {
+                  ref.sizeEl.textContent = szStr;
+                  ref.lastSize = szStr;
+                }
+              }
+            }
+
+            if (src.type === "camera" || src.type === "screen") {
+              if (pauseVideoForRec) {
+                // Freeze video canvas redraws during recording for performance
+                if (!src.pausedOverlayDrawn) {
+                  src.pausedOverlayDrawn = true;
+                  if (ref) renderVideoSource(src, ref.ctx, 160, 90, nowMs, true);
+                  if (isSelected && detailRefs.videoCtx) {
+                    renderVideoSource(src, detailRefs.videoCtx, 640, 360, nowMs, true);
+                  }
+                }
+              } else {
+                src.pausedOverlayDrawn = false;
+                // Target cadence: enlarged view runs at source fps (30 or 60), compact thumbs at ~20fps
+                var targetInterval = src.type === "screen" ? 1000 / src.fps : src.resolution === "4K30" ? 33 : 16;
+                var flashActive = nowMs < src.flashUntil;
+
+                if (isSelected && detailRefs.videoCtx && (flashActive || nowMs - src.lastDrawMs >= targetInterval)) {
+                  renderVideoSource(src, detailRefs.videoCtx, 640, 360, nowMs, false);
+                  if (ref) renderVideoSource(src, ref.ctx, 160, 90, nowMs, false);
+                  src.lastDrawMs = nowMs;
+                } else if (ref && (flashActive || nowMs - src.lastDrawMs >= 50)) {
+                  renderVideoSource(src, ref.ctx, 160, 90, nowMs, false);
+                  src.lastDrawMs = nowMs;
+                }
+              }
+            } else {
+              // Audio sources ALWAYS keep meters, waveform, and telemetry live!
+              updateAudioSignal(src, nowMs, dtSec);
+              if (ref) {
+                drawMiniAudioMeter(src, ref.ctx, 160, 36);
+              }
+              if (isSelected && detailRefs.meterCtx && detailRefs.waveCtx) {
+                drawWideAudioMeter(src, detailRefs.meterCtx, 720, 36);
+                drawAudioWaveform(src, detailRefs.waveCtx, 720, 88);
+              }
+              if (shouldUpdateText && ref) {
+                var meta = getSourceMetaLine(src);
+                if (meta !== ref.lastMeta) {
+                  ref.metaEl.textContent = meta;
+                  ref.lastMeta = meta;
+                }
+                ref.metaEl.classList.toggle("clipping", !src.muted && src.peakHoldDb >= -0.2);
+              }
+              if (shouldUpdateText && isSelected && detailRefs.curDbEl) {
+                detailRefs.curDbEl.textContent = src.muted ? "MUTED" : formatDbPrecise(src.levelDb);
+                detailRefs.peakDbEl.textContent = formatDbPrecise(src.peakDb);
+                detailRefs.clipsEl.textContent = String(src.clips);
+                detailRefs.clipsEl.classList.toggle("clip-alert", src.clips > 0);
+              }
+            }
+
+            if (shouldUpdateText && isSelected && detailRefs.telemetryEl) {
+              var tel = getDetailTelemetry(src);
+              if (tel !== detailRefs.lastTelemetry) {
+                detailRefs.telemetryEl.textContent = tel;
+                detailRefs.lastTelemetry = tel;
+              }
+            }
+          }
+
+          requestAnimationFrame(tick);
+        }
+
+        // --- Wire Global Controls & Keyboard Shortcuts ---
+        elAddGroup.addEventListener("click", function (e) {
+          var btn = e.target.closest("button[data-add]");
+          if (!btn) return;
+          addSource(btn.dataset.add);
+          btn.blur();
+        });
+
+        elBtnRecPreview.addEventListener("click", function () {
+          state.recPreviewLive = !state.recPreviewLive;
+          for (var i = 0; i < state.sources.length; i++) {
+            state.sources[i].pausedOverlayDrawn = false;
+          }
+          updateTopBar();
+          elBtnRecPreview.blur();
+        });
+
+        elBtnSnap.addEventListener("click", function () {
+          triggerGlobalSnap();
+          elBtnSnap.blur();
+        });
+
+        elBtnRecord.addEventListener("click", function () {
+          toggleRecording();
+          elBtnRecord.blur();
+        });
+
+        elBtnClearCaptures.addEventListener("click", function () {
+          state.takes = [];
+          state.stills = [];
+          closeStillModal();
+          renderCapturesStrip();
+          elBtnClearCaptures.blur();
+        });
+
+        elModalClose.addEventListener("click", closeStillModal);
+        elStillModal.addEventListener("click", function (e) {
+          if (e.target === elStillModal) closeStillModal();
+        });
+
+        document.addEventListener("keydown", function (e) {
+          var active = document.activeElement;
+          var isTextInput = active && ((active.tagName === "INPUT" && active.type === "text") || active.tagName === "TEXTAREA");
+
+          if (e.key === "Escape") {
+            if (state.openStillId) {
+              e.preventDefault();
+              closeStillModal();
+              return;
+            }
+            if (isTextInput) {
+              active.blur();
+              return;
+            }
+            if (state.selectedId !== null) {
+              e.preventDefault();
+              selectSource(null);
+            }
+            return;
+          }
+
+          if (isTextInput || e.metaKey || e.ctrlKey || e.altKey) return;
+
+          if (e.code === "Space") {
+            e.preventDefault();
+            toggleRecording();
+            return;
+          }
+
+          if (e.key === "p" || e.key === "P") {
+            e.preventDefault();
+            triggerGlobalSnap();
+            return;
+          }
+
+          if ((e.key === "ArrowUp" || e.key === "ArrowDown") && state.selectedId !== null) {
+            // Do not hijack arrow keys if user is actively adjusting a range input
+            if (active && active.tagName === "INPUT" && active.type === "range") return;
+            if (state.sources.length === 0) return;
+            e.preventDefault();
+            var idx = -1;
+            for (var i = 0; i < state.sources.length; i++) {
+              if (state.sources[i].id === state.selectedId) {
+                idx = i;
+                break;
+              }
+            }
+            if (idx === -1) return;
+            var delta = e.key === "ArrowDown" ? 1 : -1;
+            var nextIdx = (idx + delta + state.sources.length) % state.sources.length;
+            selectSource(state.sources[nextIdx].id);
+          }
+        });
+
+        // --- Boot ---
+        renderSourceList();
+        requestAnimationFrame(tick);
+      })();
+    </script>
+  </body>
+</html>

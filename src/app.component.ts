@@ -100,6 +100,41 @@ const VISUAL_EXPERIMENTS: readonly ExperimentLink[] = [
     href: `${BASE_URL}src/experiments/visual/10-fluid-timeline.html`,
     summary: "Daylight parallel stem streamer where every source streams live onto its own mineral-ink scrolling waveform or keyframe/bitrate tape lane.",
   },
+  {
+    title: "11 · Magnetic Desk",
+    tag: "Light · Spatial v2",
+    href: `${BASE_URL}src/experiments/visual/11-magnetic-desk.html`,
+    summary:
+      "Performance-first evolution of Spatial Desk: 1px magnetic alignment guides, zero blur/shadows, REC preview throttling, flat scrub/type controls, all sources live.",
+  },
+  {
+    title: "12 · Elastic Tiling",
+    tag: "Dark · Split Tiler",
+    href: `${BASE_URL}src/experiments/visual/12-elastic-tiling.html`,
+    summary:
+      "Zero-overlap recursive split-pane tiler with draggable gutters, drag-to-swap tiles, live frame-timing sparkline, REC preview throttle, and simultaneous audio matrix.",
+  },
+  {
+    title: "13 · Telemetry Grid",
+    tag: "Light · Spec Sheet",
+    href: `${BASE_URL}src/experiments/visual/13-telemetry-grid.html`,
+    summary:
+      "High-density editorial telemetry sheet pairing a resizable visual ribbon with a unified zero-tab control & live monitoring matrix for every source.",
+  },
+  {
+    title: "14 · Monochrome List (Inline)",
+    tag: "Light · Minimal List",
+    href: `${BASE_URL}src/experiments/visual/14-monochrome-accordion.html`,
+    summary:
+      "Bare-bones monochrome vertical list with compact live thumbnails/meters at Level 1 and in-place inline expansion at Level 2 for tweaking any source.",
+  },
+  {
+    title: "15 · Monochrome List (Split)",
+    tag: "Dark · Minimal List",
+    href: `${BASE_URL}src/experiments/visual/15-monochrome-split-list.html`,
+    summary:
+      "Minimal dark monochrome compact overview list that opens an on-demand right-hand enlarge pane while keeping every sibling thumbnail & meter fixed on the left.",
+  },
 ];
 
 const AppComponent = component(() => {
