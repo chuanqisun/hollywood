@@ -1,0 +1,96 @@
+.region-lab {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-subtle);
+  margin-bottom: var(--space-sm);
+
+  summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-sm);
+    padding: var(--space-xs) var(--space-sm);
+    cursor: pointer;
+    font-weight: 600;
+    font-size: 12px;
+  }
+
+  .lab-support-note {
+    font-weight: 400;
+    font-size: 11px;
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+  }
+
+  .lab-body {
+    padding: 0 var(--space-sm) var(--space-sm);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-xs);
+  }
+
+  .lab-hint {
+    margin: 0;
+    font-size: 11px;
+    color: var(--text-muted);
+  }
+
+  .lab-stage {
+    position: relative;
+    padding-top: 0.4rem;
+  }
+
+  .lab-target-box {
+    /* isolation + contain ensure Chromium RestrictionTarget.fromElement eligibility */
+    isolation: isolate;
+    contain: layout style;
+    border: 2px dashed var(--accent);
+    border-radius: var(--radius-sm);
+    background: var(--bg);
+    padding: var(--space-sm);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-xs);
+    max-width: 420px;
+  }
+
+  .target-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 12px;
+  }
+
+  .target-counter {
+    font-family: var(--font-mono);
+    font-size: 18px;
+    font-weight: 700;
+    color: var(--accent);
+  }
+
+  .target-bar-track {
+    height: 8px;
+    border-radius: var(--radius-sm);
+    background: var(--bg-inset);
+    overflow: hidden;
+  }
+
+  .target-bar-fill {
+    height: 100%;
+    background: var(--accent);
+  }
+
+  .lab-occluder {
+    position: absolute;
+    top: 0;
+    left: 220px;
+    padding: 0.15rem 0.45rem;
+    font-size: 10px;
+    font-weight: 600;
+    border: 1px solid var(--warn);
+    border-radius: var(--radius-sm);
+    background: var(--warn-bg);
+    color: var(--warn);
+    pointer-events: none;
+  }
+}

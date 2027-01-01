@@ -1,0 +1,85 @@
+:root {
+  color-scheme: dark;
+  --vr-bg: #0e1116;
+  --vr-surface: #151a22;
+  --vr-surface-2: #1c232e;
+  --vr-border: #2a3444;
+  --vr-border-strong: #3b495e;
+  --vr-text: #e6edf3;
+  --vr-text-muted: #93a1b5;
+  --vr-text-dim: #6c7a8e;
+  --vr-accent: #4c8dff;
+  --vr-accent-bg: #182a4a;
+  --vr-danger: #ef5350;
+  --vr-danger-bg: #3b171b;
+  --vr-ok: #34c77b;
+  --vr-ok-bg: #122d20;
+  --vr-warn: #f0b429;
+  --vr-warn-bg: #33270d;
+  --vr-radius: 5px;
+  --vr-gap-xs: 4px;
+  --vr-gap-sm: 8px;
+  --vr-gap-md: 12px;
+  --vr-font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --vr-font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--vr-bg);
+  color: var(--vr-text);
+  font-family: var(--vr-font-sans);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+button,
+select,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  background: var(--vr-surface-2);
+  border: 1px solid var(--vr-border);
+  border-radius: var(--vr-radius);
+  padding: 4px 9px;
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    border-color: var(--vr-border-strong);
+    background: #242d3b;
+  }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+}
+
+select,
+input[type="text"],
+input[type="number"] {
+  background: var(--vr-bg);
+  border: 1px solid var(--vr-border);
+  border-radius: var(--vr-radius);
+  padding: 4px 6px;
+}
+
+code,
+pre {
+  font-family: var(--vr-font-mono);
+}

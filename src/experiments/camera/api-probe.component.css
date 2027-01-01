@@ -1,0 +1,138 @@
+.api-probe-component {
+  background: var(--cam-surface);
+  border: 1px solid var(--cam-border);
+  border-radius: var(--cam-radius);
+
+  .probe-summary {
+    display: flex;
+    align-items: center;
+    gap: var(--cam-space-2);
+    padding: var(--cam-space-2) var(--cam-space-3);
+    cursor: pointer;
+    user-select: none;
+    list-style: disclosure-closed;
+  }
+
+  &[open] > .probe-summary {
+    list-style: disclosure-open;
+    border-bottom: 1px solid var(--cam-border);
+  }
+
+  .probe-title {
+    font-weight: 600;
+  }
+
+  .probe-badge {
+    font-family: var(--cam-font-mono);
+    font-size: 11px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    border: 1px solid var(--cam-border);
+    background: var(--cam-surface-alt);
+  }
+
+  .probe-time {
+    color: var(--cam-text-muted);
+    font-size: 11px;
+    margin-left: auto;
+  }
+
+  .probe-refresh {
+    padding: 2px 8px;
+    font-size: 12px;
+    border: 1px solid var(--cam-border);
+    border-radius: var(--cam-radius);
+    background: var(--cam-surface-alt);
+  }
+
+  .probe-body {
+    padding: var(--cam-space-3);
+    display: flex;
+    flex-direction: column;
+    gap: var(--cam-space-3);
+  }
+
+  .probe-section h3 {
+    margin: 0 0 var(--cam-space-2);
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: var(--cam-text-muted);
+  }
+
+  .probe-grid {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    gap: var(--cam-space-1);
+
+    &.is-compact {
+      grid-template-columns: repeat(auto-fill, minmax(185px, 1fr));
+    }
+  }
+
+  .probe-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 7px;
+    border: 1px solid var(--cam-border);
+    border-radius: 4px;
+    background: var(--cam-surface-alt);
+    font-size: 12px;
+
+    &.is-supported {
+      .probe-dot,
+      .probe-status {
+        color: var(--cam-ok);
+      }
+    }
+
+    &.is-unsupported {
+      .probe-dot,
+      .probe-status {
+        color: var(--cam-text-muted);
+      }
+      .probe-name {
+        color: var(--cam-text-muted);
+      }
+    }
+  }
+
+  .probe-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    flex: 1;
+    font-size: 11px;
+  }
+
+  .probe-status {
+    font-size: 11px;
+    font-weight: 600;
+  }
+
+  .probe-raw {
+    border-top: 1px solid var(--cam-border);
+    padding-top: var(--cam-space-2);
+
+    summary {
+      cursor: pointer;
+      color: var(--cam-text-muted);
+      font-size: 12px;
+    }
+
+    pre {
+      margin: var(--cam-space-2) 0 0;
+      padding: var(--cam-space-2);
+      background: var(--cam-surface-alt);
+      border: 1px solid var(--cam-border);
+      border-radius: 4px;
+      max-height: 180px;
+      overflow: auto;
+      font-size: 11px;
+    }
+  }
+}

@@ -1,0 +1,173 @@
+.recordings-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--vr-gap-sm);
+  padding: var(--vr-gap-sm);
+
+  .panel-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--vr-gap-xs);
+
+    button {
+      font-size: 12px;
+      padding: 4px 8px;
+    }
+  }
+
+  .saved-note {
+    font-size: 11px;
+    color: var(--vr-ok);
+  }
+
+  .empty-state {
+    padding: 18px 10px;
+    border: 1px dashed var(--vr-border);
+    border-radius: var(--vr-radius);
+    text-align: center;
+    color: var(--vr-text-muted);
+
+    p {
+      margin: 0 0 6px;
+    }
+
+    .empty-sub {
+      margin: 0;
+      font-size: 12px;
+      color: var(--vr-text-dim);
+    }
+  }
+
+  .clips-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--vr-gap-sm);
+  }
+
+  .clip-card {
+    background: var(--vr-bg);
+    border: 1px solid var(--vr-border);
+    border-radius: var(--vr-radius);
+    padding: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+
+  .clip-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 6px;
+  }
+
+  .clip-title {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+
+    strong {
+      font-size: 12px;
+    }
+  }
+
+  .clip-filename {
+    font-size: 10px;
+    color: var(--vr-text-dim);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .clip-header-badges {
+    display: flex;
+    gap: 4px;
+    flex-shrink: 0;
+  }
+
+  .pill {
+    font-family: var(--vr-font-mono);
+    font-size: 10px;
+    padding: 1px 5px;
+    border-radius: 3px;
+    border: 1px solid var(--vr-border);
+    color: var(--vr-text-muted);
+
+    &.is-folder {
+      background: var(--vr-ok-bg);
+      border-color: var(--vr-ok);
+      color: #8ce5b4;
+    }
+  }
+
+  .clip-player {
+    width: 100%;
+    max-height: 190px;
+    background: #000;
+    border-radius: 4px;
+  }
+
+  .clip-no-preview {
+    padding: 12px;
+    text-align: center;
+    font-size: 11px;
+    color: var(--vr-text-dim);
+    background: var(--vr-surface);
+    border-radius: 4px;
+  }
+
+  .clip-meta {
+    margin: 0;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px 8px;
+    font-size: 11px;
+
+    dt {
+      color: var(--vr-text-dim);
+    }
+
+    dd {
+      margin: 0;
+      color: var(--vr-text);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  }
+
+  .ffmpeg-hint {
+    background: var(--vr-surface);
+    border: 1px solid var(--vr-border);
+    border-radius: 4px;
+    padding: 5px 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    font-size: 11px;
+    color: var(--vr-text-muted);
+
+    code {
+      font-size: 10px;
+      color: #a9c7ff;
+      word-break: break-all;
+      user-select: all;
+    }
+  }
+
+  .clip-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 6px;
+
+    button {
+      font-size: 12px;
+      padding: 3px 8px;
+    }
+
+    .delete-btn {
+      border-color: var(--vr-danger-bg);
+      color: #ff9c9c;
+    }
+  }
+}

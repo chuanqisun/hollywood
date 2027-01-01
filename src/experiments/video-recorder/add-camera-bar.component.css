@@ -1,0 +1,57 @@
+.add-camera-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--vr-gap-sm);
+  padding: 6px var(--vr-gap-md);
+  background: var(--vr-bg);
+  border-bottom: 1px solid var(--vr-border);
+
+  .bar-group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--vr-gap-sm);
+  }
+
+  .field {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    color: var(--vr-text-muted);
+
+    select {
+      color: var(--vr-text);
+    }
+  }
+
+  .device-select {
+    min-width: 210px;
+    max-width: 300px;
+  }
+
+  .check-field {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    color: var(--vr-text-muted);
+    cursor: pointer;
+
+    code {
+      font-size: 11px;
+      color: var(--vr-text);
+    }
+  }
+
+  .add-btn {
+    background: var(--vr-accent-bg);
+    border-color: var(--vr-accent);
+    color: #dbeafe;
+    font-weight: 600;
+
+    &:hover:not(:disabled) {
+      background: #203b6b;
+    }
+  }
+}

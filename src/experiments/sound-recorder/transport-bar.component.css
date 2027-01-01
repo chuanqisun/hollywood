@@ -1,0 +1,130 @@
+.transport-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+
+  .transport-main {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 14px;
+  }
+
+  .transport-buttons {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .btn-record {
+    font-weight: 600;
+    border-color: var(--danger);
+    background: var(--danger);
+    color: #ffffff;
+
+    &:disabled {
+      opacity: 0.45;
+    }
+  }
+
+  .btn-stop {
+    font-weight: 600;
+  }
+
+  .transport-telemetry {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-variant-numeric: tabular-nums;
+    padding: 3px 8px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--surface-alt);
+  }
+
+  .status-pill {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    padding: 2px 6px;
+    border-radius: var(--radius);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text-muted);
+
+    &.is-rec {
+      background: var(--danger);
+      border-color: var(--danger);
+      color: #ffffff;
+    }
+
+    &.is-paused {
+      background: var(--warn);
+      border-color: var(--warn);
+      color: #111111;
+    }
+  }
+
+  .telemetry-value {
+    font-size: 14px;
+    font-weight: 700;
+    min-width: 56px;
+  }
+
+  .telemetry-meta {
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+
+  .transport-engine,
+  .transport-routing {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+
+    label {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 12px;
+      color: var(--text-muted);
+
+      span {
+        font-weight: 600;
+      }
+    }
+  }
+
+  .dir-picker-controls {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+  }
+
+  .dir-chosen {
+    color: var(--ok-text);
+  }
+
+  .dir-unsupported {
+    font-size: 11px;
+    color: var(--text-muted);
+  }
+
+  .dir-error,
+  .transport-error {
+    font-size: 12px;
+    color: var(--danger);
+  }
+
+  .transport-error {
+    padding: 5px 8px;
+    border: 1px solid var(--danger);
+    border-radius: var(--radius);
+    background: var(--danger-bg);
+  }
+}

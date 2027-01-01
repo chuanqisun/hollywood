@@ -1,0 +1,198 @@
+.gallery-component {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  border-left: 1px solid var(--cam-border);
+  background: var(--cam-surface);
+
+  .gallery-header {
+    padding: var(--cam-space-2) var(--cam-space-3);
+    border-bottom: 1px solid var(--cam-border);
+    background: var(--cam-surface-alt);
+    display: flex;
+    flex-direction: column;
+    gap: var(--cam-space-2);
+  }
+
+  .gallery-title-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--cam-space-2);
+
+    h2 {
+      margin: 0;
+      font-size: 14px;
+    }
+  }
+
+  .gallery-count {
+    font-family: var(--cam-font-mono);
+    font-size: 11px;
+    color: var(--cam-text-muted);
+  }
+
+  .gallery-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+
+    button {
+      padding: 3px 8px;
+      font-size: 11px;
+      border: 1px solid var(--cam-border);
+      border-radius: 4px;
+      background: var(--cam-surface);
+
+      &.is-danger {
+        color: var(--cam-danger);
+      }
+    }
+  }
+
+  .gallery-status {
+    font-size: 11px;
+    color: var(--cam-ok);
+    padding: 3px 6px;
+    border: 1px solid var(--cam-border);
+    border-radius: 4px;
+    background: var(--cam-surface);
+  }
+
+  .gallery-scroll {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: var(--cam-space-2);
+  }
+
+  .gallery-empty {
+    margin: var(--cam-space-4) var(--cam-space-2);
+    color: var(--cam-text-muted);
+    text-align: center;
+    font-size: 12px;
+
+    kbd {
+      padding: 1px 4px;
+      border: 1px solid var(--cam-border);
+      border-radius: 3px;
+      font-family: var(--cam-font-mono);
+      font-size: 11px;
+    }
+  }
+
+  .photo-grid {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    gap: var(--cam-space-2);
+  }
+
+  .photo-card {
+    border: 1px solid var(--cam-border);
+    border-radius: var(--cam-radius);
+    background: var(--cam-surface-alt);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .thumb-btn {
+    position: relative;
+    padding: 0;
+    border: none;
+    background: var(--cam-stage-bg);
+    aspect-ratio: 4 / 3;
+    width: 100%;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+  }
+
+  .thumb-engine,
+  .thumb-burst {
+    position: absolute;
+    font-family: var(--cam-font-mono);
+    font-size: 10px;
+    padding: 1px 5px;
+    border-radius: 3px;
+    background: rgba(0, 0, 0, 0.72);
+    color: #ffffff;
+  }
+
+  .thumb-engine {
+    top: 4px;
+    left: 4px;
+  }
+
+  .thumb-burst {
+    top: 4px;
+    right: 4px;
+  }
+
+  .photo-info {
+    padding: 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+
+  .photo-cam {
+    font-size: 12px;
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .photo-specs {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-wrap: wrap;
+    font-size: 11px;
+    color: var(--cam-text-muted);
+  }
+
+  .photo-transform {
+    font-size: 10px;
+    color: var(--cam-accent);
+  }
+
+  .photo-card-actions {
+    display: flex;
+    gap: 4px;
+    margin-top: 2px;
+
+    button {
+      flex: 1;
+      padding: 2px 4px;
+      font-size: 11px;
+      border: 1px solid var(--cam-border);
+      border-radius: 3px;
+      background: var(--cam-surface);
+
+      &.is-danger {
+        color: var(--cam-danger);
+      }
+    }
+  }
+}
+
+@media (max-width: 960px) {
+  .gallery-component {
+    border-left: none;
+    border-top: 1px solid var(--cam-border);
+  }
+}

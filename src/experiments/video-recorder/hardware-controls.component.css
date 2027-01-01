@@ -1,0 +1,217 @@
+.hardware-controls {
+  display: flex;
+  flex-direction: column;
+  gap: var(--vr-gap-sm);
+
+  .hw-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--vr-gap-xs);
+  }
+
+  .hw-summary {
+    font-size: 12px;
+    font-family: var(--vr-font-mono);
+    color: var(--vr-text-muted);
+  }
+
+  .hw-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--vr-gap-xs);
+
+    button {
+      font-size: 12px;
+      padding: 3px 8px;
+    }
+  }
+
+  .control-error {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--vr-gap-sm);
+    padding: 5px 8px;
+    background: var(--vr-danger-bg);
+    border: 1px solid var(--vr-danger);
+    border-radius: var(--vr-radius);
+    color: #ffd5d5;
+    font-size: 12px;
+
+    .dismiss-btn {
+      padding: 1px 6px;
+      border-color: var(--vr-danger);
+      background: transparent;
+    }
+  }
+
+  .control-groups-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+    gap: var(--vr-gap-sm);
+  }
+
+  .control-group {
+    background: var(--vr-bg);
+    border: 1px solid var(--vr-border);
+    border-radius: var(--vr-radius);
+    padding: 7px 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .group-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px solid var(--vr-border);
+    padding-bottom: 4px;
+
+    h4 {
+      margin: 0;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--vr-text);
+    }
+  }
+
+  .group-count {
+    font-family: var(--vr-font-mono);
+    font-size: 11px;
+    color: var(--vr-text-dim);
+
+    &.has-support {
+      color: var(--vr-ok);
+    }
+  }
+
+  .group-controls {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  .control-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    font-size: 12px;
+
+    &.is-range {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 2px;
+    }
+
+    &.is-unsupported {
+      opacity: 0.65;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      margin: 0;
+    }
+  }
+
+  .range-header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 6px;
+  }
+
+  .control-label {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 4px;
+    color: var(--vr-text);
+
+    code {
+      font-size: 10px;
+      color: var(--vr-text-dim);
+    }
+  }
+
+  .control-input {
+    font-size: 12px;
+    padding: 2px 5px;
+    max-width: 130px;
+  }
+
+  .bool-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    cursor: pointer;
+    color: var(--vr-text-muted);
+  }
+
+  .range-value {
+    font-family: var(--vr-font-mono);
+    font-size: 11px;
+    color: var(--vr-text);
+    white-space: nowrap;
+  }
+
+  .range-bounds {
+    color: var(--vr-text-dim);
+    font-size: 10px;
+  }
+
+  .unsupported-pill {
+    font-size: 10px;
+    padding: 1px 5px;
+    border-radius: 3px;
+    border: 1px solid var(--vr-border);
+    color: var(--vr-text-dim);
+    white-space: nowrap;
+  }
+
+  .raw-inspector {
+    background: var(--vr-bg);
+    border: 1px solid var(--vr-border);
+    border-radius: var(--vr-radius);
+    padding: 5px 8px;
+
+    summary {
+      cursor: pointer;
+      font-size: 12px;
+      color: var(--vr-text-muted);
+    }
+  }
+
+  .json-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: var(--vr-gap-sm);
+    margin-top: 6px;
+  }
+
+  .json-pane {
+    min-width: 0;
+
+    .json-title {
+      font-family: var(--vr-font-mono);
+      font-size: 11px;
+      color: var(--vr-text-muted);
+      margin-bottom: 3px;
+    }
+
+    pre {
+      margin: 0;
+      padding: 6px;
+      max-height: 220px;
+      overflow: auto;
+      background: var(--vr-surface);
+      border: 1px solid var(--vr-border);
+      border-radius: 4px;
+      font-size: 11px;
+      line-height: 1.35;
+      color: #c9d4e3;
+    }
+  }
+}

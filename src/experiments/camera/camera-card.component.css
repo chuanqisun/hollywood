@@ -1,0 +1,247 @@
+.camera-card-component {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--cam-border);
+  border-radius: var(--cam-radius);
+  background: var(--cam-surface);
+  overflow: hidden;
+
+  .card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--cam-space-2);
+    padding: var(--cam-space-2) var(--cam-space-3);
+    border-bottom: 1px solid var(--cam-border);
+    flex-wrap: wrap;
+  }
+
+  .card-title-row {
+    display: flex;
+    align-items: center;
+    gap: var(--cam-space-2);
+    min-width: 0;
+  }
+
+  .camera-name {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .card-meta-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .badge {
+    font-family: var(--cam-font-mono);
+    font-size: 11px;
+    padding: 2px 6px;
+    border-radius: 4px;
+    border: 1px solid var(--cam-border);
+    background: var(--cam-surface-alt);
+
+    &.is-ptz {
+      color: var(--cam-accent);
+      border-color: var(--cam-accent);
+    }
+  }
+
+  .preset-select {
+    padding: 2px 6px;
+    font-size: 12px;
+    border: 1px solid var(--cam-border);
+    border-radius: 4px;
+    background: var(--cam-surface-alt);
+  }
+
+  .close-btn {
+    padding: 2px 8px;
+    font-size: 12px;
+    border: 1px solid var(--cam-border);
+    border-radius: 4px;
+    background: var(--cam-surface-alt);
+    color: var(--cam-danger);
+  }
+
+  .viewfinder-stage {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    max-height: 44vh;
+    background: var(--cam-stage-bg);
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .viewfinder-video {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    transform-origin: center center;
+    transition: transform 140ms ease;
+    display: block;
+  }
+
+  .rule-of-thirds {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+
+    span {
+      position: absolute;
+      background: rgba(255, 255, 255, 0.38);
+    }
+
+    .grid-v-1 {
+      top: 0;
+      bottom: 0;
+      left: 33.3333%;
+      width: 1px;
+    }
+
+    .grid-v-2 {
+      top: 0;
+      bottom: 0;
+      left: 66.6666%;
+      width: 1px;
+    }
+
+    .grid-h-1 {
+      left: 0;
+      right: 0;
+      top: 33.3333%;
+      height: 1px;
+    }
+
+    .grid-h-2 {
+      left: 0;
+      right: 0;
+      top: 66.6666%;
+      height: 1px;
+    }
+  }
+
+  .shutter-flash {
+    position: absolute;
+    inset: 0;
+    background: #ffffff;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 160ms ease-out;
+
+    &.is-flashing {
+      opacity: 0.85;
+      transition: none;
+    }
+  }
+
+  .sequence-overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.45);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--cam-space-2);
+    color: #ffffff;
+
+    &.is-burst {
+      inset: auto var(--cam-space-2) var(--cam-space-2) auto;
+      padding: 6px 10px;
+      border-radius: var(--cam-radius);
+      flex-direction: row;
+      background: rgba(0, 0, 0, 0.72);
+    }
+  }
+
+  .countdown-number {
+    font-size: 64px;
+    font-weight: 700;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .burst-counter {
+    font-family: var(--cam-font-mono);
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .overlay-cancel {
+    padding: 4px 12px;
+    border: 1px solid rgba(255, 255, 255, 0.7);
+    border-radius: 4px;
+    background: rgba(0, 0, 0, 0.65);
+    color: #ffffff;
+    font-size: 12px;
+  }
+
+  .ended-overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.72);
+    color: #ffffff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 600;
+  }
+
+  .viewfinder-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--cam-space-2);
+    padding: var(--cam-space-2) var(--cam-space-3);
+    background: var(--cam-surface-alt);
+    border-top: 1px solid var(--cam-border);
+    flex-wrap: wrap;
+  }
+
+  .snap-btn {
+    padding: 5px 14px;
+    border: 1px solid var(--cam-accent);
+    border-radius: 4px;
+    background: var(--cam-accent);
+    color: var(--cam-accent-contrast);
+    font-weight: 600;
+  }
+
+  .transform-controls {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-wrap: wrap;
+
+    button {
+      padding: 3px 8px;
+      font-size: 12px;
+      border: 1px solid var(--cam-border);
+      border-radius: 4px;
+      background: var(--cam-surface);
+
+      &.is-active {
+        border-color: var(--cam-accent);
+        background: var(--cam-accent);
+        color: var(--cam-accent-contrast);
+      }
+    }
+  }
+
+  .transform-summary {
+    font-family: var(--cam-font-mono);
+    font-size: 11px;
+    color: var(--cam-text-muted);
+    padding-left: 4px;
+  }
+}

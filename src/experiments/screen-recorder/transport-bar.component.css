@@ -1,0 +1,95 @@
+.transport-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  padding: var(--space-xs) var(--space-md);
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+
+  .transport-controls,
+  .recorder-settings,
+  .folder-group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-xs);
+  }
+
+  .btn-record {
+    background: var(--danger);
+    border-color: var(--danger);
+    color: #ffffff;
+    font-weight: 600;
+
+    &:hover:not(:disabled) {
+      filter: brightness(0.92);
+      background: var(--danger);
+      border-color: var(--danger);
+    }
+  }
+
+  .btn-stop {
+    font-weight: 600;
+  }
+
+  .status-badge {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 700;
+    padding: 0.15rem 0.4rem;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border);
+
+    &.is-idle {
+      color: var(--text-muted);
+      background: var(--bg-subtle);
+    }
+
+    &.is-recording {
+      color: var(--danger);
+      background: var(--danger-bg);
+      border-color: var(--danger);
+    }
+
+    &.is-paused {
+      color: var(--warn);
+      background: var(--warn-bg);
+      border-color: var(--warn);
+    }
+  }
+
+  .timer {
+    font-family: var(--font-mono);
+    font-size: 13px;
+    font-weight: 600;
+    min-width: 4.5rem;
+    text-align: right;
+  }
+
+  label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    font-size: 12px;
+
+    span {
+      color: var(--text-muted);
+    }
+
+    select {
+      font-size: 12px;
+      padding: 0.15rem 0.3rem;
+    }
+  }
+
+  .folder-pill {
+    font-size: 11px;
+    padding: 0.15rem 0.4rem;
+    border: 1px solid var(--ok);
+    border-radius: var(--radius-sm);
+    background: var(--ok-bg);
+    color: var(--ok);
+  }
+}

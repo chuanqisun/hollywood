@@ -1,0 +1,190 @@
+.camera-controls-component {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cam-space-2);
+  padding: var(--cam-space-2) var(--cam-space-3) var(--cam-space-3);
+  border-top: 1px solid var(--cam-border);
+
+  .controls-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--cam-space-2);
+    flex-wrap: wrap;
+
+    h3 {
+      margin: 0;
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      color: var(--cam-text-muted);
+    }
+  }
+
+  .controls-actions {
+    display: flex;
+    gap: var(--cam-space-1);
+
+    button {
+      padding: 2px 8px;
+      font-size: 12px;
+      border: 1px solid var(--cam-border);
+      border-radius: 4px;
+      background: var(--cam-surface-alt);
+    }
+  }
+
+  .control-error {
+    padding: 5px 8px;
+    border: 1px solid var(--cam-danger);
+    border-radius: 4px;
+    color: var(--cam-danger);
+    font-size: 12px;
+    background: var(--cam-surface-alt);
+  }
+
+  .controls-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+    gap: var(--cam-space-2);
+  }
+
+  .control-group {
+    margin: 0;
+    padding: var(--cam-space-2);
+    border: 1px solid var(--cam-border);
+    border-radius: 4px;
+    background: var(--cam-surface-alt);
+
+    legend {
+      padding: 0 4px;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--cam-text-muted);
+    }
+
+    &.is-photo-group {
+      grid-column: 1 / -1;
+    }
+  }
+
+  .control-list {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  .control-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--cam-space-2);
+    min-height: 24px;
+    font-size: 12px;
+
+    &.is-unsupported {
+      opacity: 0.72;
+    }
+  }
+
+  .control-label {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-wrap: wrap;
+    min-width: 120px;
+  }
+
+  .control-key {
+    font-size: 10px;
+    color: var(--cam-text-muted);
+  }
+
+  .control-hint {
+    font-size: 10px;
+    color: var(--cam-accent);
+    border: 1px solid var(--cam-border);
+    border-radius: 3px;
+    padding: 0 4px;
+  }
+
+  .unsupported-badge {
+    font-size: 11px;
+    color: var(--cam-text-muted);
+    font-style: italic;
+    text-align: right;
+  }
+
+  .range-input-wrap {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: 1;
+    justify-content: flex-end;
+    min-width: 140px;
+
+    input[type="range"] {
+      flex: 1;
+      max-width: 160px;
+      min-width: 70px;
+    }
+  }
+
+  .range-value {
+    font-family: var(--cam-font-mono);
+    font-size: 11px;
+    min-width: 58px;
+    text-align: right;
+  }
+
+  .photo-num-input {
+    width: 68px;
+    padding: 1px 4px;
+    font-family: var(--cam-font-mono);
+    font-size: 11px;
+    border: 1px solid var(--cam-border);
+    border-radius: 3px;
+    background: var(--cam-surface);
+  }
+
+  .range-unit {
+    font-size: 11px;
+    color: var(--cam-text-muted);
+  }
+
+  select {
+    padding: 2px 6px;
+    font-size: 12px;
+    border: 1px solid var(--cam-border);
+    border-radius: 4px;
+    background: var(--cam-surface);
+  }
+
+  .bool-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+
+  .json-inspector {
+    border-top: 1px solid var(--cam-border);
+    padding-top: var(--cam-space-2);
+
+    summary {
+      cursor: pointer;
+      font-size: 12px;
+      color: var(--cam-text-muted);
+    }
+
+    pre {
+      margin: var(--cam-space-2) 0 0;
+      padding: var(--cam-space-2);
+      border: 1px solid var(--cam-border);
+      border-radius: 4px;
+      background: var(--cam-surface-alt);
+      max-height: 240px;
+      overflow: auto;
+      font-size: 11px;
+    }
+  }
+}

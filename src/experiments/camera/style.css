@@ -1,0 +1,63 @@
+:root {
+  color-scheme: light dark;
+  --cam-bg: light-dark(#f6f7f9, #111317);
+  --cam-surface: light-dark(#ffffff, #191d24);
+  --cam-surface-alt: light-dark(#eef1f5, #222731);
+  --cam-border: light-dark(#d4dae3, #313846);
+  --cam-text: light-dark(#151922, #edf1f7);
+  --cam-text-muted: light-dark(#566074, #9aa4b5);
+  --cam-accent: light-dark(#1b63d6, #4d90ff);
+  --cam-accent-contrast: #ffffff;
+  --cam-ok: light-dark(#147a3f, #49c97b);
+  --cam-warn: light-dark(#9e6200, #f0b14b);
+  --cam-danger: light-dark(#c62828, #f06565);
+  --cam-stage-bg: #080a0e;
+  --cam-space-1: 4px;
+  --cam-space-2: 8px;
+  --cam-space-3: 12px;
+  --cam-space-4: 16px;
+  --cam-radius: 6px;
+  --cam-font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  width: 100%;
+  overflow: hidden;
+  background: var(--cam-bg);
+  color: var(--cam-text);
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:disabled,
+input:disabled,
+select:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+code,
+pre {
+  font-family: var(--cam-font-mono);
+}
